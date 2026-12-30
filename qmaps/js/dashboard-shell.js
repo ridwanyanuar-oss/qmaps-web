@@ -5,7 +5,7 @@
 (function () {
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
 
-  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612300006';
+  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612300008';
   const SPEC_ALLOWED_NIK = '20210005';
   let holoBaseAudio = null, portalSparkCanvas = null, portalSparkCtx = null, portalSparks = [], portalSparkRafId = null;
   let __clickCombo = 0, __lastComboTs = 0, __activeSyncTasks = 0, __logoSparkTimer = null;
@@ -154,13 +154,15 @@
     #appShell .sap-sidebar-search{background:linear-gradient(180deg,#255ba1 0%,#1a4680 100%);border-bottom:1px solid rgba(255,255,255,.18);}
     #appShell .sap-sidebar-head{background:linear-gradient(180deg,#133564 0%,#0f2a50 100%);border-bottom:1px solid rgba(255,255,255,.16);color:#f8fafc;}
     #appShell .sap-tree-wrap,#appShell .sap-tree-wrap *{font-family:Consolas,"Courier New",monospace!important;}
-    #appShell .sap-tree-wrap{background:transparent!important;color:#eaf2fc!important;font-size:10.5px!important;line-height:1.25!important;}
-    #appShell .sap-tree-wrap .gnis-tree-node{color:#dbeafe!important;font-size:10.5px!important;border-radius:2px;padding:2px 3px;border:1px solid transparent;}
+    #appShell .sap-tree-wrap{background:transparent!important;color:#eaf2fc!important;font-size:11px!important;line-height:1.3!important;}
+    #appShell .sap-tree-wrap .gnis-tree-sub{padding-left:6px!important;margin-left:2px!important;}
+    #appShell .sap-tree-wrap .gnis-tree-leaf-list{padding-left:7px!important;margin-left:2px!important;}
+    #appShell .sap-tree-wrap .gnis-tree-node{color:#dbeafe!important;font-size:11px!important;border-radius:2px;padding:2px 3px;border:1px solid transparent;gap:4px!important;}
     #appShell .sap-tree-wrap .gnis-tree-node:hover{background:rgba(255,255,255,.14)!important;color:#fff!important;}
     #appShell .sap-tree-wrap .gnis-tree-node.is-active{background:linear-gradient(180deg,#fff 0%,#e5eef9 100%)!important;color:#10305e!important;border-color:#88a4c7!important;font-weight:700;box-shadow:inset 0 1px 0 #fff;}
-    #appShell .sap-tree-wrap .gnis-tree-group-bar{background:rgba(255,255,255,.08)!important;color:#f1f6fd!important;font-size:10.5px!important;border:1px solid rgba(255,255,255,.12);border-radius:2px;padding:2px 4px;margin-bottom:2px;font-weight:700;}
+    #appShell .sap-tree-wrap .gnis-tree-group-bar{background:rgba(255,255,255,.08)!important;color:#f1f6fd!important;font-size:11px!important;border:1px solid rgba(255,255,255,.12);border-radius:2px;padding:2px 4px;margin-bottom:2px;font-weight:700;gap:4px!important;}
     #appShell .sap-tree-wrap .gnis-tree-group-bar:hover,#appShell .sap-tree-wrap .gnis-tree-group-bar.is-expanded{background:rgba(255,255,255,.16)!important;color:#fff!important;}
-    #appShell .sap-tree-wrap .gnis-pm-icon{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:#fff;width:12px;height:12px;line-height:10px;display:inline-flex;align-items:center;justify-content:center;border-radius:2px;font-size:9px;margin-right:2px;}
+    #appShell .sap-tree-wrap .gnis-pm-icon{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:#fff;width:12px;height:12px;line-height:10px;display:inline-flex;align-items:center;justify-content:center;border-radius:2px;font-size:9px;margin-right:1px;flex-shrink:0;}
     #appShell .sap-tab-bar{background:linear-gradient(180deg,#eef3f9 0%,#dce6f2 55%,#c9d6e7 100%)!important;border-bottom:1px solid #96abc4;color:#16345d!important;box-shadow:inset 0 1px 0 #fff;}
     #appShell #bottomStatusBar.sap-statusbar{background:linear-gradient(90deg,#0f2952 0%,#173d74 45%,#2a5c9e 100%)!important;border-top:1px solid #4a7db8!important;color:#f1f6fd!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);padding-bottom:max(4px,env(safe-area-inset-bottom));}
     #appShell #bottomStatusBar .sap-statusbar-btn{background:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.10) 100%)!important;border:1px solid rgba(191,219,254,.45)!important;color:#fff!important;border-radius:2px;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);transition:background .15s;}
@@ -227,10 +229,10 @@
         <button id="toggleLeftTreeSidebarHandle" type="button" onclick="toggleLeftTreeSidebar()" title="Sembunyikan Menu Submenu" class="w-5 h-7 rounded-xs bg-white/10 hover:bg-white/25 border border-white/25 flex items-center justify-center text-amber-200 cursor-pointer transition-colors"><svg id="leftTreeSidebarChevronIcon" class="w-3 h-3 transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg></button>
       </div>
 
-      <aside id="leftTreeMenuSidebar" class="sap-sidebar hidden md:flex md:w-56 shrink-0 flex-col justify-between select-none transition-all duration-300 ease-out overflow-hidden">
-        <div class="w-56 shrink-0 flex flex-col min-h-0 flex-1">
+      <aside id="leftTreeMenuSidebar" class="sap-sidebar hidden md:flex md:w-72 shrink-0 flex-col justify-between select-none transition-all duration-300 ease-out overflow-hidden">
+        <div class="w-72 shrink-0 flex flex-col min-h-0 flex-1">
           <div class="sap-sidebar-search p-2 flex items-center gap-1 shrink-0">
-            <input type="text" placeholder="Cari menu / outlet..." onfocus="setActiveTopRibbon('database'); openCustomerDatabase()" class="w-full px-2 py-1 text-[10.5px] bg-white text-slate-800 border border-[#7c98ba] rounded-xs focus:outline-none" />
+            <input type="text" placeholder="Cari menu / outlet..." onfocus="setActiveTopRibbon('database'); openCustomerDatabase()" class="w-full px-2 py-1 text-[11px] bg-white text-slate-800 border border-[#7c98ba] rounded-xs focus:outline-none" />
             <button type="button" onclick="setActiveTopRibbon('database'); openCustomerDatabase()" class="sap-btn px-2 py-1 text-[10px] font-bold rounded-xs shrink-0 cursor-pointer">Find</button>
           </div>
           <div class="sap-sidebar-head px-2.5 py-1.5 flex items-center justify-between gap-1 shrink-0">
@@ -240,69 +242,69 @@
               <button type="button" onclick="toggleAllSidebarTrees(false)" title="Collapse All Menu" class="w-5 h-5 bg-white/15 hover:bg-white/25 border border-white/35 rounded-xs text-[10px] font-extrabold text-white flex items-center justify-center cursor-pointer">−</button>
             </div>
           </div>
-          <div id="leftSidebarSelectPanel" class="sap-tree-wrap py-1.5 pl-1.5 pr-1 text-[10.5px] flex-1 overflow-y-auto select-none">
+          <div id="leftSidebarSelectPanel" class="sap-tree-wrap py-1.5 pl-1.5 pr-1 text-[11px] flex-1 overflow-y-auto select-none">
             <ul class="gnis-tree-root">
               <li>
-                <div onclick="toggleSidebarMenuGroup('rootPortalSubtree','rootPortalToggleIcon')" class="gnis-tree-node font-bold -ml-[8px] pl-0"><span id="rootPortalToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">🖥️</span><span class="truncate">Sales-Portal MNT.</span></div>
+                <div onclick="toggleSidebarMenuGroup('rootPortalSubtree','rootPortalToggleIcon')" class="gnis-tree-node font-bold -ml-[8px] pl-0"><span id="rootPortalToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">🖥️</span><span class="whitespace-nowrap">Sales-Portal MNT.</span></div>
                 <ul id="rootPortalSubtree" class="gnis-tree-sub space-y-0.5 mt-0.5">
                   <li>
-                    <div onclick="toggleSidebarMenuGroup('fieldOperationSubmenu','fieldOperationToggleIcon',this)" class="gnis-tree-group-bar"><span id="fieldOperationToggleIcon" class="gnis-pm-icon">+</span><span class="truncate">Field Operation MNT.</span></div>
-                    <ul id="fieldOperationSubmenu" class="gnis-tree-leaf-list hidden"><li><button type="button" data-sidebar-leaf="utama" onclick="selectSidebarLeaf(this); switchTab('utama'); window.playEarthToUserZoomIntro?.(true);" class="gnis-tree-node is-active w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Live Map Tracking</span></button></li></ul>
+                    <div onclick="toggleSidebarMenuGroup('fieldOperationSubmenu','fieldOperationToggleIcon',this)" class="gnis-tree-group-bar"><span id="fieldOperationToggleIcon" class="gnis-pm-icon">+</span><span class="whitespace-nowrap">Field Operation MNT.</span></div>
+                    <ul id="fieldOperationSubmenu" class="gnis-tree-leaf-list hidden"><li><button type="button" data-sidebar-leaf="utama" onclick="selectSidebarLeaf(this); switchTab('utama'); window.playEarthToUserZoomIntro?.(true);" class="gnis-tree-node is-active w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Live Map Tracking</span></button></li></ul>
                   </li>
                   <li>
-                    <div onclick="toggleSidebarMenuGroup('masterDataSubmenu','masterDataToggleIcon',this)" class="gnis-tree-group-bar"><span id="masterDataToggleIcon" class="gnis-pm-icon">+</span><span class="truncate">Customer Data MNT.</span></div>
+                    <div onclick="toggleSidebarMenuGroup('masterDataSubmenu','masterDataToggleIcon',this)" class="gnis-tree-group-bar"><span id="masterDataToggleIcon" class="gnis-pm-icon">+</span><span class="whitespace-nowrap">Customer Data MNT.</span></div>
                     <ul id="masterDataSubmenu" class="gnis-tree-leaf-list hidden">
-                      <li><button type="button" data-sidebar-leaf="database" onclick="selectSidebarLeaf(this); setActiveTopRibbon('database'); openCustomerDatabase()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Cust Detail Inquiry</span></button></li>
-                      <li id="menu-operational-plan"><button type="button" id="qmapsSubMenuOperationalPlanBtn" data-sidebar-leaf="operational-plan" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openOperationalPlan()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Operational Plan</span></button></li>
-                      <li id="menu-reroute-project"><button type="button" id="qmapsSubMenuRerouteProjectBtn" data-sidebar-leaf="reroute-project" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openRerouteProject()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Reroute Project</span></button></li>
+                      <li><button type="button" data-sidebar-leaf="database" onclick="selectSidebarLeaf(this); setActiveTopRibbon('database'); openCustomerDatabase()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Cust Detail Inquiry</span></button></li>
+                      <li id="menu-operational-plan"><button type="button" id="qmapsSubMenuOperationalPlanBtn" data-sidebar-leaf="operational-plan" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openOperationalPlan()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Operational Plan</span></button></li>
+                      <li id="menu-reroute-project"><button type="button" id="qmapsSubMenuRerouteProjectBtn" data-sidebar-leaf="reroute-project" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openRerouteProject()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Reroute Project</span></button></li>
                     </ul>
                   </li>
                   <li id="qmapsMenuDepSalesWrap">
-                    <div onclick="toggleSidebarMenuGroup('qmapsDepSalesSubList','qmapsDepSalesIcon',this)" class="gnis-tree-group-bar"><span id="qmapsDepSalesIcon" class="gnis-pm-icon">+</span><span class="truncate">Dep. Sales MNT.</span></div>
+                    <div onclick="toggleSidebarMenuGroup('qmapsDepSalesSubList','qmapsDepSalesIcon',this)" class="gnis-tree-group-bar"><span id="qmapsDepSalesIcon" class="gnis-pm-icon">+</span><span class="whitespace-nowrap">Dep. Sales MNT.</span></div>
                     <ul id="qmapsDepSalesSubList" class="gnis-tree-leaf-list hidden">
-                      <li><button type="button" id="qmapsSubMenuDepStockBtn" data-sidebar-leaf="dep-stock" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openDepStockStatusView();" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Dep. Stock Status</span></button></li>
-                      <li><button type="button" id="qmapsSubMenuProductMntBtn" data-sidebar-leaf="product-mnt" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openProductMntView();" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Product MNT</span></button></li>
+                      <li><button type="button" id="qmapsSubMenuDepStockBtn" data-sidebar-leaf="dep-stock" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openDepStockStatusView();" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Dep. Stock Status</span></button></li>
+                      <li><button type="button" id="qmapsSubMenuProductMntBtn" data-sidebar-leaf="product-mnt" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openProductMntView();" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Product MNT</span></button></li>
                     </ul>
                   </li>
                   <li>
-                    <div onclick="toggleSidebarMenuGroup('reportMntSubmenu','reportMntToggleIcon',this)" class="gnis-tree-group-bar"><span id="reportMntToggleIcon" class="gnis-pm-icon">+</span><span class="truncate">Report MNT.</span></div>
+                    <div onclick="toggleSidebarMenuGroup('reportMntSubmenu','reportMntToggleIcon',this)" class="gnis-tree-group-bar"><span id="reportMntToggleIcon" class="gnis-pm-icon">+</span><span class="whitespace-nowrap">Report MNT.</span></div>
                     <ul id="reportMntSubmenu" class="gnis-tree-leaf-list hidden">
-                      <li><button type="button" data-sidebar-leaf="cmecreport" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openCmEcReportView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">CM EC Report</span></button></li>
-                      <li><button type="button" data-sidebar-leaf="salesreport" onclick="selectSidebarLeaf(this); setActiveTopRibbon('salesreport'); openSalesmanSalesDetailView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Sales Detail View</span></button></li>
-                      <li><button type="button" data-sidebar-leaf="distdetail" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); window.openDistributionDetailView?.()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Distribution Detail View</span></button></li>
-                      <li><button type="button" data-sidebar-leaf="summarydb" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openSummaryReportDbView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Summary Report (DB)</span></button></li>
+                      <li><button type="button" data-sidebar-leaf="cmecreport" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openCmEcReportView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">CM EC Report</span></button></li>
+                      <li><button type="button" data-sidebar-leaf="salesreport" onclick="selectSidebarLeaf(this); setActiveTopRibbon('salesreport'); openSalesmanSalesDetailView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Sales Detail View</span></button></li>
+                      <li><button type="button" data-sidebar-leaf="distdetail" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); window.openDistributionDetailView?.()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Distribution Detail View</span></button></li>
+                      <li><button type="button" data-sidebar-leaf="summarydb" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openSummaryReportDbView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Summary Report (DB)</span></button></li>
                     </ul>
                   </li>
                   <li>
-                    <div onclick="toggleSidebarMenuGroup('masterDataProgramSubmenu','masterDataProgramToggleIcon',this)" class="gnis-tree-group-bar"><span id="masterDataProgramToggleIcon" class="gnis-pm-icon">+</span><span class="truncate">Master Program MNT.</span></div>
+                    <div onclick="toggleSidebarMenuGroup('masterDataProgramSubmenu','masterDataProgramToggleIcon',this)" class="gnis-tree-group-bar"><span id="masterDataProgramToggleIcon" class="gnis-pm-icon">+</span><span class="whitespace-nowrap">Master Program MNT.</span></div>
                     <ul id="masterDataProgramSubmenu" class="gnis-tree-leaf-list hidden">
-                      <li><button type="button" id="qmapsSubMenuStockReservationBtn" data-sidebar-leaf="stock-reservation" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openStockReservationView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Stock Reservation</span></button></li>
-                      <li><button type="button" id="qmapsSubMenuDepStockWeeklyBtn" data-sidebar-leaf="dep-stock-weekly" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openDepStockWeeklyView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Dep. Stock Weekly</span></button></li>
-                      <li><button type="button" id="qmapsSubMenuDepStockDailyBtn" data-sidebar-leaf="dep-stock-daily" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openDepStockDailyView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Dep. Stock Daily</span></button></li>
-                      <li><button type="button" data-sidebar-leaf="salesdetail" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openSalesDetailView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Program Detail View</span></button></li>
+                      <li><button type="button" id="qmapsSubMenuStockReservationBtn" data-sidebar-leaf="stock-reservation" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openStockReservationView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Stock Reservation</span></button></li>
+                      <li><button type="button" id="qmapsSubMenuDepStockWeeklyBtn" data-sidebar-leaf="dep-stock-weekly" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openDepStockWeeklyView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Dep. Stock Weekly</span></button></li>
+                      <li><button type="button" id="qmapsSubMenuDepStockDailyBtn" data-sidebar-leaf="dep-stock-daily" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openDepStockDailyView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Dep. Stock Daily</span></button></li>
+                      <li><button type="button" data-sidebar-leaf="salesdetail" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openSalesDetailView()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Program Detail View</span></button></li>
                     </ul>
                   </li>
                   <li>
-                    <div onclick="toggleSidebarMenuGroup('controlMonitoringSubmenu','controlMonitoringToggleIcon',this)" class="gnis-tree-group-bar"><span id="controlMonitoringToggleIcon" class="gnis-pm-icon">+</span><span class="truncate">Control Monitoring.</span></div>
-                    <ul id="controlMonitoringSubmenu" class="gnis-tree-leaf-list hidden"><li id="sidebarCctvBardiItem"><button type="button" data-sidebar-leaf="cctv-bardi" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openWarehouseCctvSession();" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">📹</span><span class="truncate">Live Mess CCTV</span></button></li></ul>
+                    <div onclick="toggleSidebarMenuGroup('controlMonitoringSubmenu','controlMonitoringToggleIcon',this)" class="gnis-tree-group-bar"><span id="controlMonitoringToggleIcon" class="gnis-pm-icon">+</span><span class="whitespace-nowrap">Control Monitoring.</span></div>
+                    <ul id="controlMonitoringSubmenu" class="gnis-tree-leaf-list hidden"><li id="sidebarCctvBardiItem"><button type="button" data-sidebar-leaf="cctv-bardi" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openWarehouseCctvSession();" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">📹</span><span class="whitespace-nowrap">Live Mess CCTV</span></button></li></ul>
                   </li>
                 </ul>
               </li>
               <li class="mt-1">
-                <div onclick="toggleSidebarMenuGroup('systemManagerSubmenu','systemManagerToggleIcon',this)" class="gnis-tree-group-bar is-expanded"><span id="systemManagerToggleIcon" class="gnis-pm-icon">−</span><span class="truncate">System Manager</span></div>
+                <div onclick="toggleSidebarMenuGroup('systemManagerSubmenu','systemManagerToggleIcon',this)" class="gnis-tree-group-bar is-expanded"><span id="systemManagerToggleIcon" class="gnis-pm-icon">−</span><span class="whitespace-nowrap">System Manager</span></div>
                 <ul id="systemManagerSubmenu" class="gnis-tree-leaf-list">
-                  <li><button type="button" data-sidebar-leaf="org-table" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openOrgChartModule()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">Organization Structure</span></button></li>
-                  <li><button type="button" data-sidebar-leaf="user-mgmt" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openUserManagementModule()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">User Management</span></button></li>
-                  <li><button type="button" data-sidebar-leaf="profile" onclick="selectSidebarLeaf(this); switchTab('profile')" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="truncate">User Information</span></button></li>
-                  <li id="sidebarQmapsStudioItem" class="hidden"><button type="button" data-sidebar-leaf="qmaps-studio" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openQmapsStudioModule()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">▤</span><span class="truncate">Studio Editor</span></button></li>
+                  <li><button type="button" data-sidebar-leaf="org-table" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openOrgChartModule()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Organization Structure</span></button></li>
+                  <li><button type="button" data-sidebar-leaf="user-mgmt" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openUserManagementModule()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">User Management</span></button></li>
+                  <li><button type="button" data-sidebar-leaf="profile" onclick="selectSidebarLeaf(this); switchTab('profile')" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">User Information</span></button></li>
+                  <li id="sidebarQmapsStudioItem" class="hidden"><button type="button" data-sidebar-leaf="qmaps-studio" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openQmapsStudioModule()" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">▤</span><span class="whitespace-nowrap">Studio Editor</span></button></li>
                 </ul>
               </li>
             </ul>
           </div>
-          <div id="leftSidebarMyMenuPanel" class="sap-tree-wrap hidden py-1.5 pl-1.5 pr-1 text-[10.5px] flex-1 overflow-y-auto select-none"><ul class="gnis-tree-root"><li><div onclick="toggleSidebarMenuGroup('myMenuLinksList','myMenuToggleIcon')" class="gnis-tree-node font-bold -ml-[8px] pl-0"><span id="myMenuToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">📁</span><span class="truncate">Monitoring Links</span></div><div id="myMenuLinksList" class="gnis-tree-leaf-list pt-0.5"><p class="text-[9.5px] text-sky-200/80 py-1 px-2">Memuat daftar link...</p></div></li></ul></div>
-          <div id="leftSidebarDatabasePanel" class="sap-tree-wrap hidden py-1.5 pl-1.5 pr-1 text-[10.5px] flex-1 overflow-y-auto select-none"><ul class="gnis-tree-root"><li><div onclick="toggleSidebarMenuGroup('databaseMenuLinksList','dbMenuToggleIcon')" class="gnis-tree-node font-bold -ml-[8px] pl-0"><span id="dbMenuToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">🗄️</span><span class="truncate">Database MNT.</span></div><div id="databaseMenuLinksList" class="gnis-tree-leaf-list pt-0.5"><p class="text-[9.5px] text-sky-200/80 py-1 px-2">Siap ditambahkan menu...</p></div></li></ul></div>
+          <div id="leftSidebarMyMenuPanel" class="sap-tree-wrap hidden py-1.5 pl-1.5 pr-1 text-[11px] flex-1 overflow-y-auto select-none"><ul class="gnis-tree-root"><li><div onclick="toggleSidebarMenuGroup('myMenuLinksList','myMenuToggleIcon')" class="gnis-tree-node font-bold -ml-[8px] pl-0"><span id="myMenuToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">📁</span><span class="truncate">Monitoring Links</span></div><div id="myMenuLinksList" class="gnis-tree-leaf-list pt-0.5"><p class="text-[9.5px] text-sky-200/80 py-1 px-2">Memuat daftar link...</p></div></li></ul></div>
+          <div id="leftSidebarDatabasePanel" class="sap-tree-wrap hidden py-1.5 pl-1.5 pr-1 text-[11px] flex-1 overflow-y-auto select-none"><ul class="gnis-tree-root"><li><div onclick="toggleSidebarMenuGroup('databaseMenuLinksList','dbMenuToggleIcon')" class="gnis-tree-node font-bold -ml-[8px] pl-0"><span id="dbMenuToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">🗄️</span><span class="truncate">Database MNT.</span></div><div id="databaseMenuLinksList" class="gnis-tree-leaf-list pt-0.5"><p class="text-[9.5px] text-sky-200/80 py-1 px-2">Siap ditambahkan menu...</p></div></li></ul></div>
         </div>
-        <div class="w-56 shrink-0 mt-auto p-2 bg-[#0b2144]/90 border-t border-white/15 text-[10px] text-sky-100 space-y-0.5"><p class="font-extrabold text-amber-200 truncate" id="dashboardWelcomeName">User Session</p><p id="dashboardRegionPill" class="text-sky-200/90 truncate">TSPM Enterprise</p></div>
+        <div class="w-72 shrink-0 mt-auto p-2 bg-[#0b2144]/90 border-t border-white/15 text-[11px] text-sky-100 space-y-0.5"><p class="font-extrabold text-amber-200 truncate" id="dashboardWelcomeName">User Session</p><p id="dashboardRegionPill" class="text-sky-200/90 truncate">TSPM Enterprise</p></div>
       </aside>
 
       <div class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
@@ -434,7 +436,7 @@
     window.playPortalWakeupSound();
     const sb = document.getElementById('leftTreeMenuSidebar'), ch = document.getElementById('leftTreeSidebarChevronIcon'), hd = document.getElementById('toggleLeftTreeSidebarHandle');
     if (!sb) return; isLeftTreeSidebarOpen = typeof forceShow === 'boolean' ? forceShow : !isLeftTreeSidebarOpen;
-    sb.classList.toggle('md:w-56', isLeftTreeSidebarOpen); sb.classList.toggle('border-r', isLeftTreeSidebarOpen);
+    sb.classList.toggle('md:w-72', isLeftTreeSidebarOpen); sb.classList.toggle('border-r', isLeftTreeSidebarOpen);
     sb.classList.toggle('md:w-0', !isLeftTreeSidebarOpen); sb.classList.toggle('border-r-0', !isLeftTreeSidebarOpen);
     sb.classList.toggle('opacity-0', !isLeftTreeSidebarOpen); sb.classList.toggle('pointer-events-none', !isLeftTreeSidebarOpen);
     if (ch) ch.style.transform = isLeftTreeSidebarOpen ? 'rotate(0deg)' : 'rotate(180deg)';

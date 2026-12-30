@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS CLOUDFLARE WORKER (worker.js) — COMPACT + CF PROXY FIX + EMAIL + CM EC
+// QMAPS CLOUDFLARE WORKER (worker.js) — COMPACT + CF PROXY FIX + EMAIL + CM EC 
 // =========================================================================
 const SALES_DETAIL_HEADERS = ["No","Org. Code","Org. Name","From W/H","Ws. Name","Region","Sales Man","Sales Man Name","Sales Date","Sales Time","Customer Code","Customer Name","Channel(High)","Channel(Mid)","Channel(Low)","Prod. Code","Batch No.","Prod. Name","Virtual Customer","Virtual Customer Name","Remark","Sales Qty.","Sales Price"];
 const CORS_HEADERS = { "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Methods":"GET, POST, PUT, DELETE, OPTIONS", "Access-Control-Allow-Headers":"Content-Type, Authorization, X-Token" };

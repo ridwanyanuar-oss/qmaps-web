@@ -50,8 +50,8 @@
     #profLocateHereBtn{position:absolute;right:6px;bottom:6px;z-index:450;width:28px;height:28px;border-radius:7px;background:rgba(15,23,42,.78);backdrop-filter:blur(6px);border:1px solid rgba(125,211,252,.55);color:#7dd3fc;display:flex;align-items:center;justify-content:center;cursor:pointer}
     #profLocateHereBtn.is-dir{background:rgba(2,132,199,.9);border-color:#bae6fd;color:#fff}
     .ui-user-pin-icon{background:transparent!important;border:none!important}
-    .ui-user-pin{position:relative;width:44px;height:52px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.55))}
-    .ui-user-pin-img{position:absolute;top:5px;left:6px;width:32px;height:32px;border-radius:9999px;object-fit:cover;background:#0f2544;border:2px solid #fff;display:flex;align-items:center;justify-content:center;color:#bae6fd;font-size:11px;font-weight:800;overflow:hidden}
+    .ui-user-pin{position:relative;width:30px;height:36px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.5))}
+    .ui-user-pin-img{position:absolute;top:3.5px;left:4px;width:22px;height:22px;border-radius:9999px;object-fit:cover;background:#0f2544;border:1.5px solid #fff;display:flex;align-items:center;justify-content:center;color:#bae6fd;font-size:9px!important;font-weight:800;overflow:hidden}
     .ui-arch-box{display:flex;align-items:center;justify-content:center;gap:7px;padding:3px 0 2px;flex-shrink:0}
     .ui-cube-wrap{position:relative;display:flex;align-items:center;justify-content:center;width:24px;height:24px;flex-shrink:0}
     .ui-cube-wrap::before{content:'';position:absolute;inset:-2.5px;border-radius:9999px;background:conic-gradient(from 0deg,transparent 0 18%,rgba(56,189,248,.92) 24%,transparent 31% 66%,rgba(125,211,252,.98) 73%,transparent 81%);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));animation:uiArcSpin 2.3s linear infinite;pointer-events:none}
@@ -433,7 +433,7 @@
   function buildUserPinIcon(user) {
     const url = String(user?.profileUrl || '').trim(), init = String(user?.name || 'U').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
     const inner = /^https?:\/\//i.test(url) ? `<img src="${url}" alt="user" class="ui-user-pin-img" />` : `<div class="ui-user-pin-img">${init || 'U'}</div>`;
-    return L.divIcon({ className: 'ui-user-pin-icon', iconSize: [44, 52], iconAnchor: [22, 50], html: `<div class="ui-user-pin"><svg viewBox="0 0 44 52" width="44" height="52"><path d="M22 1C10.95 1 2 9.95 2 21c0 13.4 20 30 20 30s20-16.6 20-30C42 9.95 33.05 1 22 1z" fill="#e6553f" stroke="#fff" stroke-width="1.5"/><circle cx="22" cy="21" r="16" fill="#fff"/></svg>${inner}</div>` });
+    return L.divIcon({ className: 'ui-user-pin-icon', iconSize: [30, 36], iconAnchor: [15, 35], html: `<div class="ui-user-pin"><svg viewBox="0 0 44 52" width="30" height="36"><path d="M22 1C10.95 1 2 9.95 2 21c0 13.4 20 30 20 30s20-16.6 20-30C42 9.95 33.05 1 22 1z" fill="#e6553f" stroke="#fff" stroke-width="1.8"/><circle cx="22" cy="21" r="16" fill="#fff"/></svg>${inner}</div>` });
   }
 
   async function autoTransparentAvatar(url, reqId) {

@@ -17,3 +17,4 @@ jobs:
           gh run list --repo "${{ github.repository }}" --limit 1000 --json databaseId,status \
             --jq '[.[] | select(.status == "completed")][5:][].databaseId' \
           | xargs -r -n1 -I{} gh run delete {} --repo "${{ github.repository }}"
+

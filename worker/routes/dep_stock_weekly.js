@@ -1,4 +1,3 @@
-
 import { jsonWithCors, isAuthorizedAdmin, normKey, normSalesDate, getIsoWeekFromDate, toSalesNumber } from "../utils.js";
 import { ensureDepStockWeeklyTable, ensureDepStockDailyTable, ensureProgramDetailTable, ensureStockReservationTable, getProgramDetailQtyColIndex, syncRealizationFromProgramDetail } from "../db.js";
 
@@ -38,4 +37,8 @@ export async function handleDepStockWeekly(request, env, url, p, m) {
       for (const pd of pRes.results||[]) { const wk = getIsoWeekFromDate(pd.tanggal); if (!wk) continue; const k = `${normKey(pd.wh)}||${wk}||${normKey(pd.program)}||${normKey(pd.reward)}`; let q = 0; try { q = toSalesNumber(JSON.parse(pd.raw_json||"[]")[qtyIdx]); } catch (_) {} if (q) realM.set(k,(realM.get(k)||0)+q); }
       const rows = (wRes.results||[]).map(w => { const k = `${normKey(w.wh)}||${String(Number(String(w.week||"").trim())||"")}||${normKey(w.program_name)}||${normKey(w.gimmick_name)}`, op0 = toSalesNumber(w.open_stock), rq = reqM.get(k)||0, rt = retM.get(k)||0, rl = realM.get(k)||0, op = op0-rq+rt, rm = rq-rl, gp = rt===0?rq-(rl+rm+rt):rt-rm; return { ...w, closing_stock:toSalesNumber(w.closing_stock), weekly_request:rq, stock_opname:op, weekly_realization:rl, weekly_remaining:rm, weekly_return:rt, weekly_gap:gp, status:(op+rm)>0?"Available":"Out Of Stock", balance:gp===0?"Match":"Need Balance", input_status:gp===0?"Match":gp<0?"Less Input":"Over Input" }; });
       return jsonWithCors({ ok:true, success:true, rows });
-    } catch (e) { return jsonWithCors({ ok:false, success:false,
+    } catch (e) { return jsonWithCors({ ok:false, success:false, message:e.message }, 500); }
+  }
+
+  return null;
+}

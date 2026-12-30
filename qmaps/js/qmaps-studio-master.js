@@ -42,7 +42,6 @@
     manage: [{ id:'deploy', label:'Deploy / APK' }, { id:'backup', label:'Export / Reset' }]
   };
 
-  // Shared Utilities
   Q.loadJson = (k, fb) => { try { const r = localStorage.getItem(k); if (r) return JSON.parse(r); } catch (_) {} return JSON.parse(JSON.stringify(fb)); };
   Q.saveJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
   Q.esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
@@ -74,11 +73,8 @@
   let __filesReady = false, __hdrSparkTimer = null;
 
   Q.MENU_CFG_KEY = MENU_CFG_KEY;
-  Q.getState = () => st;
-  Q.saveState = () => Q.saveJson(STATE_KEY, st);
-  Q.getNav = () => nav;
-  Q.getSubTab = () => subTab;
-  Q.setSubTab = (s) => { subTab = s; };
+  Q.getState = () => st; Q.saveState = () => Q.saveJson(STATE_KEY, st);
+  Q.getNav = () => nav; Q.getSubTab = () => subTab; Q.setSubTab = (s) => { subTab = s; };
 
   function isAllowed() {
     const nik = String(window.state?.currentUser?.nik || '').trim();
@@ -94,22 +90,17 @@
     b.innerHTML = `<div class="font-bold text-sm">✕ Failed to open Q-MAPS Master Studio</div><div>${Q.esc(msg)}</div>`;
   }
 
-  // Blue Glass + Bubble Glass + Global Consolas + Compact Sidebar
   function injectStudioStyle() {
     let s = document.getElementById('qmsGlassHeaderStyle');
     if (!s) { s = document.createElement('style'); s.id = 'qmsGlassHeaderStyle'; document.head.appendChild(s); }
     s.textContent = `
       @keyframes qmsBubbleFloat{0%,100%{transform:translateY(0) scale(1);opacity:.48;}50%{transform:translateY(-6px) scale(1.08);opacity:.82;}}
-      #tab-qmaps-studio, #tab-qmaps-studio *:not(svg):not(path):not(circle), #qmsSpeedPane, #qmsSpeedPane *, #qmsSdvConfirmModal, #qmsSdvConfirmModal * {
-        font-family: Consolas, "Courier New", monospace !important;
-      }
+      #tab-qmaps-studio, #tab-qmaps-studio *:not(svg):not(path):not(circle), #qmsSpeedPane, #qmsSpeedPane *, #qmsSdvConfirmModal, #qmsSdvConfirmModal * { font-family: Consolas, "Courier New", monospace !important; }
       #tab-qmaps-studio { font-size: 10.5px !important; }
       #tab-qmaps-studio #asSideNav button { font-size: 10px !important; padding: 3px 6px !important; gap: 6px !important; line-height: 1.25 !important; border-radius: 5px !important; }
       #tab-qmaps-studio #asSideNav .qms-arrow { width: 7px !important; height: 7px !important; }
       #tab-qmaps-studio #asSubTabs button { font-size: 10.5px !important; }
-      #tab-qmaps-studio #asContent, #tab-qmaps-studio pre, #tab-qmaps-studio code,
-      #tab-qmaps-studio textarea, #tab-qmaps-studio input, #tab-qmaps-studio select,
-      #tab-qmaps-studio table, #tab-qmaps-studio button { font-size: 10.5px !important; line-height: 1.4; }
+      #tab-qmaps-studio #asContent, #tab-qmaps-studio pre, #tab-qmaps-studio code, #tab-qmaps-studio textarea, #tab-qmaps-studio input, #tab-qmaps-studio select, #tab-qmaps-studio table, #tab-qmaps-studio button { font-size: 10.5px !important; line-height: 1.4; }
       #tab-qmaps-studio .qms-glass-header{position:relative;overflow:hidden;background:linear-gradient(120deg,rgba(12,34,68,.92) 0%,rgba(23,61,116,.86) 45%,rgba(37,99,235,.78) 100%);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(191,219,254,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 2px 10px rgba(15,23,42,.18);}
       #tab-qmaps-studio .qms-bubble{position:absolute;border-radius:9999px;pointer-events:none;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.65),rgba(147,197,253,.18) 58%,rgba(59,130,246,.04) 100%);border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1px 2px rgba(255,255,255,.45);animation:qmsBubbleFloat 5.5s ease-in-out infinite;}
       #tab-qmaps-studio .qms-ry-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;cursor:pointer;background:transparent;border:none;}
@@ -121,8 +112,7 @@
     if (__hdrSparkTimer) return;
     __hdrSparkTimer = setInterval(() => {
       if (document.hidden) return;
-      const el = document.getElementById('qmsRyCubeWrap');
-      if (!el || !el.offsetParent) return;
+      const el = document.getElementById('qmsRyCubeWrap'); if (!el || !el.offsetParent) return;
       const r = el.getBoundingClientRect();
       window.playPortalWakeupSound?.(true, r.left + r.width / 2, r.top + r.height / 2, 'idle');
     }, 1500);
@@ -208,19 +198,28 @@
   window.refreshStudioStorageView = async () => {
     const status = document.getElementById('qmsStoStatus'); if (status) status.textContent = 'Scanning...';
     const { map: langMap, mediaItems, otherItems } = collectBrowserLangStats(), ls = collectLocalStorageStats();
-    let r2Files = [], r2Total = 0, r2Err = '';
-    try {
-      const res = await fetch('/api/sales_detail/archives?_t=' + Date.now(), { cache:'no-store' });
-      if (res.ok) { const j = await res.json(); r2Files = Array.isArray(j?.files) ? j.files : []; r2Total = r2Files.reduce((s, f) => s + (Number(f.sizeBytes) || 0), 0); }
-      else r2Err = `HTTP ${res.status}`;
-    } catch (e) { r2Err = e.message || 'Failed to access R2'; }
+    let r2Files = [], r2Total = 0, salesCnt = 0, cmEcCnt = 0, r2Errs = [];
+    const ts = Date.now();
+    const results = await Promise.allSettled([
+      fetch(`/api/sales_detail/archives?_t=${ts}`, { cache:'no-store' }).then(async r => { if (!r.ok) throw new Error(`sales_detail HTTP ${r.status}`); return { src:'sales_detail', json:await r.json() }; }),
+      fetch(`/api/cm_ec/archives?_t=${ts}`, { cache:'no-store' }).then(async r => { if (!r.ok) throw new Error(`cm_ec HTTP ${r.status}`); return { src:'cm_ec', json:await r.json() }; })
+    ]);
+    results.forEach(res => {
+      if (res.status !== 'fulfilled') return r2Errs.push(res.reason?.message || 'R2 fetch error');
+      const files = Array.isArray(res.value.json?.files) ? res.value.json.files : [];
+      if (res.value.src === 'sales_detail') salesCnt = files.length; else cmEcCnt = files.length;
+      files.forEach(f => { r2Total += Number(f.sizeBytes) || 0; r2Files.push({ ...f, src:res.value.src }); });
+    });
+    r2Files.sort((a, b) => a.src.localeCompare(b.src) || String(a.ym || a.key).localeCompare(String(b.ym || b.key)));
+    const r2Err = r2Errs.join(' | ');
 
     const langEntries = Object.entries(langMap).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
     const langTotal = langEntries.reduce((s, [, v]) => s + v, 0);
     const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     setT('qmsStoTotalAll', Q.formatBytes(langTotal + ls.total + r2Total));
     setT('qmsStoAssetSize', Q.formatBytes(langTotal));
-    setT('qmsStoR2Size', Q.formatBytes(r2Total)); setT('qmsStoR2Sub', r2Err || `${r2Files.length} archive files`);
+    setT('qmsStoR2Size', Q.formatBytes(r2Total));
+    setT('qmsStoR2Sub', r2Err || `${r2Files.length} files (${salesCnt} sales • ${cmEcCnt} cm_ec)`);
     setT('qmsStoLsSize', Q.formatBytes(ls.total)); setT('qmsStoLsSub', `${ls.count} saved keys`);
     setT('qmsStoTopLang', langEntries[0] ? `${langEntries[0][0]} (${((langEntries[0][1] / (langTotal || 1)) * 100).toFixed(1)}%)` : '-');
     setT('qmsStoMediaCnt', `${mediaItems.length} items`); setT('qmsStoOtherCnt', `${otherItems.length} items`);
@@ -238,7 +237,7 @@
     const ob = document.getElementById('qmsStoOtherBody'); if (ob) ob.innerHTML = renderDetailRows(otherItems, 'No Other resources found.');
     const r2Body = document.getElementById('qmsStoR2Body');
     if (r2Body) r2Body.innerHTML = r2Files.length
-      ? r2Files.map((f) => `<tr class="hover:bg-slate-50"><td class="px-2.5 py-1 font-bold text-[#1E3A5F]">${Q.esc(f.ym || f.key)}</td><td class="px-2.5 py-1 text-right">${Q.formatBytes(f.sizeBytes)}</td><td class="px-2.5 py-1 text-right text-slate-500">${Q.esc(String(f.uploadedAt || '-').slice(0, 10))}</td></tr>`).join('')
+      ? r2Files.map((f) => `<tr class="hover:bg-slate-50"><td class="px-2.5 py-1"><span class="px-1.5 py-0.5 rounded text-[9px] font-bold mr-1.5 ${f.src === 'cm_ec' ? 'bg-teal-100 text-teal-800' : 'bg-sky-100 text-sky-800'}">${Q.esc(f.src)}</span><span class="font-bold text-[#1E3A5F]">${Q.esc(f.ym || f.key)}</span></td><td class="px-2.5 py-1 text-right">${Q.formatBytes(f.sizeBytes)}</td><td class="px-2.5 py-1 text-right text-slate-500">${Q.esc(String(f.uploadedAt || '-').slice(0, 10))}</td></tr>`).join('')
       : `<tr><td colspan="3" class="px-2.5 py-4 text-center text-slate-400">${r2Err ? Q.esc(r2Err) : 'No R2 archive files found.'}</td></tr>`;
     const lsBody = document.getElementById('qmsStoLsBody');
     if (lsBody) lsBody.innerHTML = ls.items.length
@@ -261,14 +260,14 @@
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 shrink-0">
         <div class="bg-white border border-slate-300 border-t-2 border-t-[#1E3A5F] rounded-xs px-3 py-2"><div class="text-[9px] font-bold text-slate-500 uppercase">Total Storage</div><div id="qmsStoTotalAll" class="text-[15px] font-extrabold text-[#1E3A5F]">--</div><div class="text-[9px] text-slate-400">Assets + R2 + Local</div></div>
         <div class="bg-white border border-slate-300 border-t-2 border-t-amber-500 rounded-xs px-3 py-2"><div class="text-[9px] font-bold text-slate-500 uppercase">Primary Category</div><div id="qmsStoTopLang" class="text-[13px] font-extrabold text-amber-700 truncate">--</div><div id="qmsStoAssetSize" class="text-[9px] text-slate-400">--</div></div>
-        <div class="bg-white border border-slate-300 border-t-2 border-t-emerald-600 rounded-xs px-3 py-2"><div class="text-[9px] font-bold text-slate-500 uppercase">Cloudflare R2</div><div id="qmsStoR2Size" class="text-[15px] font-extrabold text-emerald-700">--</div><div id="qmsStoR2Sub" class="text-[9px] text-slate-400">sales_detail archives</div></div>
+        <div class="bg-white border border-slate-300 border-t-2 border-t-emerald-600 rounded-xs px-3 py-2"><div class="text-[9px] font-bold text-slate-500 uppercase">Cloudflare R2</div><div id="qmsStoR2Size" class="text-[15px] font-extrabold text-emerald-700">--</div><div id="qmsStoR2Sub" class="text-[9px] text-slate-400">sales_detail + cm_ec</div></div>
         <div class="bg-white border border-slate-300 border-t-2 border-t-sky-600 rounded-xs px-3 py-2"><div class="text-[9px] font-bold text-slate-500 uppercase">LocalStorage</div><div id="qmsStoLsSize" class="text-[15px] font-extrabold text-sky-700">--</div><div id="qmsStoLsSub" class="text-[9px] text-slate-400">--</div></div>
       </div>
       <div class="bg-white border border-slate-300 rounded-xs p-3 shadow-2xs shrink-0"><div class="font-extrabold text-[#1E3A5F] mb-2 pb-1 border-b border-slate-200">Programming Languages & Assets Breakdown (Browser Runtime)</div><div id="qmsStoChartBox"></div></div>
       ${buildDetailCard('"Media" Resource Details & Usage Status', 'qmsStoMediaCnt', 'qmsStoMediaBody')}
       ${buildDetailCard('"Other" Resource Details & Usage Status', 'qmsStoOtherCnt', 'qmsStoOtherBody')}
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-2.5 shrink-0">
-        <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs"><div class="px-2.5 py-1.5 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">Cloudflare R2 Archives</div><table class="w-full border-collapse"><thead class="bg-slate-50 text-slate-600 border-b border-slate-200"><tr><th class="px-2.5 py-1 text-left">Period</th><th class="px-2.5 py-1 text-right">Size</th><th class="px-2.5 py-1 text-right">Date</th></tr></thead><tbody id="qmsStoR2Body" class="divide-y divide-slate-100"></tbody></table></div>
+        <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs"><div class="px-2.5 py-1.5 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">Cloudflare R2 Archives (sales_detail + cm_ec)</div><table class="w-full border-collapse"><thead class="bg-slate-50 text-slate-600 border-b border-slate-200"><tr><th class="px-2.5 py-1 text-left">Dataset / Period</th><th class="px-2.5 py-1 text-right">Size</th><th class="px-2.5 py-1 text-right">Date</th></tr></thead><tbody id="qmsStoR2Body" class="divide-y divide-slate-100"></tbody></table></div>
         <div class="bg-white border border-slate-300 rounded-xs overflow-hidden shadow-2xs"><div class="px-2.5 py-1.5 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300">Top 15 LocalStorage Keys</div><table class="w-full border-collapse"><thead class="bg-slate-50 text-slate-600 border-b border-slate-200"><tr><th class="px-2.5 py-1 text-left">Key</th><th class="px-2.5 py-1 text-right">Size</th></tr></thead><tbody id="qmsStoLsBody" class="divide-y divide-slate-100"></tbody></table></div>
       </div>
     </div>`;

@@ -8,10 +8,13 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;font-family:'Courier New',Courier,monospace!important}
 body{background:#020817;color:var(--txt);font-size:13.5px;overflow-x:hidden}
 body.in-app{background:var(--bg);padding-bottom:66px}.hide{display:none!important}
-/* BOOT LOGO CENTER + PROPORSIONAL */
+/* BOOT LOGO CENTER + PROPORSIONAL + RY-CUBE BOX DIPERKECIL + POWERED BY */
 .boot-mob-row{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;width:96vw!important;max-width:96vw!important;margin:0 auto!important;padding:4px 8px!important;gap:8px!important;transform:none!important;left:auto!important;right:auto!important;position:relative!important;overflow:visible!important}
 .boot-mob-row img[src*="qmapsportal"]{max-width:68vw!important;max-height:40px!important;width:auto!important;height:auto!important;object-fit:contain!important;margin:0 auto!important;filter:drop-shadow(0 0 10px rgba(56,189,248,.45))!important}
 .boot-mob-row img[src*="logo-ktng"]{max-width:40vw!important;max-height:30px!important;width:auto!important;height:auto!important;object-fit:contain!important;margin:0 auto!important}
+.boot-mob-cube{width:74px!important;height:74px!important;max-width:74px!important;max-height:74px!important;object-fit:contain!important;display:block!important;margin:0 auto!important}
+.boot-mob-cube-wrap{transform:scale(.62)!important;transform-origin:center center!important;margin:-18px auto -16px!important}
+.boot-powered-by{display:block!important;text-align:center!important;font-size:9px!important;font-weight:700!important;letter-spacing:.26em!important;color:#7dd3fc!important;text-transform:uppercase!important;text-shadow:0 0 8px rgba(56,189,248,.55)!important;margin:0 auto 2px!important;position:relative!important;z-index:5!important}
 /* SEMBUNYIKAN LOCK-LOCATION & LAT/LONG DI LOGIN */
 #loginGpsStatusText,#qmapsLoginGpsOverlay,.login-gps-pill,body:not(.in-app) [data-gps-banner],body:not(.in-app) .hud-gps-bar{display:none!important}
 /* FACE AUTH: LINGKARAN BESAR, TENGAH, MIRROR, HIDE INTEL & AURA HUD */
@@ -39,7 +42,7 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
 .perm-btn{width:100%;padding:12px;border-radius:12px;border:1px solid #7dd3fc;background:linear-gradient(135deg,#0ea5e9,#0369a1);color:#fff;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;margin-top:6px}
 /* LOGIN SCREEN */
 #loginScreen{position:relative;min-height:100dvh;width:100%;display:flex;flex-direction:column;justify-content:space-between;background:#020817;color:#fff;overflow:hidden}
-.lg-bg{position:fixed;inset:0;z-index:0;background:url('rise-up-banner-mobile.jpeg?v=202701010330') center/cover no-repeat;pointer-events:none}
+.lg-bg{position:fixed;inset:0;z-index:0;background:url('rise-up-banner-mobile.jpeg?v=202701010340') center/cover no-repeat;pointer-events:none}
 .lg-dim{position:fixed;inset:0;z-index:0;background:linear-gradient(180deg,rgba(2,8,23,.58) 0%,rgba(2,8,23,.18) 50%,rgba(2,8,23,.55) 100%);pointer-events:none}
 #loginCelebrationOverlay{position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;transition:opacity .8s ease;overflow:hidden}
 #loginSilhouetteGlow{position:absolute;inset:0;background:radial-gradient(circle at center,rgba(239,68,68,.32) 0%,rgba(37,99,235,.28) 44%,transparent 74%);opacity:0;transform:scale(.88);transition:opacity 1s ease,transform 1.6s ease}
@@ -205,7 +208,7 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
   </div>
 
 <script>
-const APP_VER = '202701010330', API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
+const APP_VER = '202701010340', API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
 const API_INPUT = `${API_BASE}/api/mobile/input`, API_STOCK = `${API_BASE}/api/dep_stock_status`, API_PROD = `${API_BASE}/api/product_detail`;
 const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DEV = 'qmaps_device_id', K_DRAFTS = 'qm_mob_drafts', K_STOCK = 'qm_mob_stock_cache';
 const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -260,6 +263,16 @@ function closeFaceModalBack() {
 }
 
 function fixBootLogos() {
+  const rc = [...document.querySelectorAll('img[src*="ry-cube"]')].find(el => !el.closest('#loginScreen,#qmapsPermGate'));
+  if (rc && !rc.dataset.mobCubeFixed) {
+    rc.dataset.mobCubeFixed = '1';
+    const w = rc.parentElement;
+    const target = (w && w !== document.body && w.querySelector('canvas')) ? (w.classList.add('boot-mob-cube-wrap'), w) : (rc.classList.add('boot-mob-cube'), rc);
+    if (target.parentNode && !target.parentNode.querySelector('.boot-powered-by')) {
+      const p = document.createElement('div'); p.className = 'boot-powered-by'; p.textContent = 'POWERED BY :';
+      target.parentNode.insertBefore(p, target);
+    }
+  }
   const qm = [...document.querySelectorAll('img[src*="qmapsportal"]')].find(el => !el.closest('#loginScreen,#qmapsPermGate'));
   const kt = [...document.querySelectorAll('img[src*="logo-ktng"]')].find(el => !el.closest('#loginScreen,#qmapsPermGate'));
   if (!qm || !kt) return;

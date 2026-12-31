@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Windows 11 Clear Glass + Draggable Desktop Icons + Drop-to-Start Menu
+// QMAPS MOBILE SHELL - Windows 11 Clear Glass + Draggable Icons + Clean Start Menu (No Clocks/Search)
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -36,7 +36,7 @@
   const loadLayout = () => { try { const v = JSON.parse(localStorage.getItem(K_LAY) || '{}'); return { hidden: Array.isArray(v.hidden) ? v.hidden : [], pos: v.pos && typeof v.pos === 'object' ? v.pos : {} }; } catch { return { hidden:[], pos:{} }; } };
   const saveLayout = () => { try { localStorage.setItem(K_LAY, JSON.stringify(deskLayout)); } catch {} };
   let deskLayout = loadLayout();
-  let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null, clkTimer = null;
+  let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null;
   let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, winMax = false, curExtKey = '', activeWinId = '';
   const notifs = [
     { t:'Tahan & geser ikon desktop; jatuhkan ke tombol Windows untuk sembunyikan.', time:'Baru saja' },
@@ -58,9 +58,6 @@
   .w12-rose .p4{inset:108px 72px 12px 66px;transform:rotate(28deg);background:linear-gradient(135deg,#bfdbfe 0%,#3b82f6 36%,#172554 92%)}
   .w12-logo{position:absolute;left:50%;top:50%;width:82%;max-width:320px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none}
   .w12-desk{position:relative;z-index:2;flex:1;overflow:hidden;touch-action:none}
-  .w12-desk-r{position:absolute;top:max(10px,env(safe-area-inset-top));right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;pointer-events:none;z-index:1}
-  .w12-bigclk{font-size:32px;font-weight:700;line-height:1;color:#fff;text-shadow:0 4px 18px rgba(56,189,248,.45);font-variant-numeric:tabular-nums}
-  .w12-bigdate{font-size:9px;color:#c7d2fe;letter-spacing:.04em}
   .w12-icons{position:absolute;inset:0;z-index:2}
   .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 2px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:background .15s,opacity .15s;user-select:none;-webkit-user-select:none;width:64px}
   .w12-desk .w12-ico{position:absolute;touch-action:none}
@@ -138,24 +135,20 @@
   .w11-tray svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2}
   .w11-sbadge{display:none;position:absolute;top:0;right:-1px;min-width:12px;height:12px;padding:0 2px;border-radius:99px;background:#f59e0b;color:#fff;font-size:7px;font-weight:900;align-items:center;justify-content:center}
   .w11-sbadge.on{display:inline-flex}
-  .w11-tclk{text-align:right;line-height:1.1;font-size:7.4px;color:#e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;padding:0 1px}
-  .w11-tclk b{display:block;font-size:8.6px;color:#fff}
   /* START MENU */
   .w11-sm{position:fixed;left:8px;bottom:calc(60px + env(safe-area-inset-bottom));width:min(344px,calc(100vw - 16px));border-radius:16px;background:rgba(15,23,48,.62);backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.22);box-shadow:0 24px 60px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.25);display:none;flex-direction:column;overflow:hidden;z-index:95}
   .w11-sm.open{display:flex}
   .w11-sm-body{padding:14px 14px 10px;display:flex;flex-direction:column;gap:10px;max-height:66vh;overflow-y:auto}
-  .w11-sm-search{width:100%;padding:8px 13px;border-radius:99px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.1);color:#fff;font-size:11px;font-family:inherit;outline:none}
-  .w11-sm-search::placeholder{color:#cbd5e1}
   .w11-sm-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 2px;justify-items:center}
   .w11-sm-rec{display:flex;flex-direction:column;gap:5px;padding-top:8px;border-top:1px solid rgba(255,255,255,.14)}
   .w11-rec-it{font-size:9px;color:#f1f5f9;display:flex;justify-content:space-between;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.07)}
-  .w11-sm-foot{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(0,0,0,.22);border-top:1px solid rgba(255,255,255,.14)}
+  .w11-sm-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:rgba(0,0,0,.22);border-top:1px solid rgba(255,255,255,.14)}
   .w11-sm-user{display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0;background:transparent;border:none;color:#fff;font-family:inherit;padding:2px 4px;border-radius:8px}
   .w11-sm-user:hover{background:rgba(255,255,255,.12)}
   .w11-uava{width:28px;height:28px;border-radius:50%;overflow:hidden;border:1.5px solid #60a5fa;background:#0f172a;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;color:#7dd3fc;flex-shrink:0}
   .w11-uava img{width:100%;height:100%;object-fit:cover;display:block}
-  .w11-pwr{width:30px;height:30px;border-radius:8px;border:none;background:transparent;color:#fda4af;font-size:14px;cursor:pointer}
-  .w11-pwr:hover{background:rgba(225,29,72,.28)}
+  .w11-signout{padding:5px 10px;border-radius:7px;border:none;background:transparent;color:#fda4af;font-size:10px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap}
+  .w11-signout:hover{background:rgba(225,29,72,.28)}
   .w11-rst{border:1px solid rgba(186,230,253,.35);background:rgba(255,255,255,.1);color:#e0f2fe;font-size:8px;font-weight:700;padding:2px 7px;border-radius:99px;cursor:pointer;font-family:inherit}
   .w12-notif{position:fixed;right:8px;bottom:calc(60px + env(safe-area-inset-bottom));width:min(276px,calc(100vw - 16px));padding:10px;border-radius:14px;background:rgba(15,23,48,.68);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);border:1px solid rgba(255,255,255,.22);box-shadow:0 18px 42px rgba(0,0,0,.55);display:none;z-index:95}
   .w12-notif.open{display:block}
@@ -185,7 +178,6 @@
       <img class="w12-logo" src="qmapsportal.png" alt="Q-MAPS">
     </div>
     <div class="w12-desk" id="winDesk">
-      <div class="w12-desk-r"><div id="w12BigClk" class="w12-bigclk">--:--</div><div id="w12BigDate" class="w12-bigdate">-</div></div>
       <div class="w12-icons" id="winDeskIcons"></div>
     </div>
     <div id="w12DropHint" class="w12-drop-hint">Jatuhkan ke tombol Windows untuk menyembunyikan</div>
@@ -258,14 +250,13 @@
           <div id="msUserDetail" style="font-size:11px;line-height:1.8;color:#e2e8f0;margin-bottom:12px">-</div>
           <button type="button" class="ms-btn ms-wa" onclick="openMobWin('whatsapp')">💬 Buka WhatsApp</button>
           <button type="button" class="ms-btn ms-out" onclick="location.href='index.html?desktop=1'">Buka Versi Desktop</button>
-          <button type="button" class="ms-btn ms-err" id="msLogoutBtn">Keluar (Logout)</button>
+          <button type="button" class="ms-btn ms-err" id="msLogoutBtn">Sign Out</button>
         </section>
       </div>
     </div>
 
     <div id="winStartMenu" class="w11-sm">
       <div class="w11-sm-body">
-        <input id="w12Search" class="w11-sm-search" type="search" placeholder="Type here to search...">
         <div class="ms-row"><span style="font-size:9px;font-weight:700;color:#e2e8f0;letter-spacing:.05em">All Apps &amp; Hidden</span><button type="button" id="w12ResetDeskBtn" class="w11-rst">Reset Desktop</button></div>
         <div class="w11-sm-grid" id="winStartIcons"></div>
         <div class="w11-sm-rec"><div style="font-size:9px;font-weight:700;color:#e2e8f0;margin-bottom:2px">Recommended</div><div id="w12RecList" style="display:flex;flex-direction:column;gap:4px"></div></div>
@@ -274,11 +265,11 @@
         <button type="button" class="w11-sm-user" onclick="openMobWin('user')">
           <span class="w11-uava" id="msHomeAva">?</span>
           <span style="text-align:left;min-width:0">
-            <b id="msHomeName" style="display:block;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px">-</b>
+            <b id="msHomeName" style="display:block;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px">-</b>
             <small style="display:block;font-size:7.8px;color:#cbd5e1"><span id="msHomeNik">-</span> • <span id="msHomeWh">-</span></small>
           </span>
         </button>
-        <button type="button" id="winSmPower" class="w11-pwr" title="Logout">⏻</button>
+        <button type="button" id="winSmPower" class="w11-signout" title="Sign Out">Sign Out</button>
       </div>
     </div>
 
@@ -300,7 +291,6 @@
           <svg id="msSyncIcon" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span id="msSyncBadge" class="w11-sbadge"></span>
         </button>
-        <div class="w11-tclk"><b id="winClkTime">--:--</b><span id="winClkDate">--/--</span></div>
         <button type="button" id="msBellBtn" class="w11-tray" title="Notifikasi">
           <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0"/></svg>
           <span id="msBellDot" style="position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:#fb7185"></span>
@@ -363,10 +353,7 @@
     $('msExtFrame').src = 'about:blank'; activeWinId = ''; curExtKey = ''; updateActivePill(null);
   };
 
-  function getDefaultPos(idx) {
-    const col = idx % 2, row = Math.floor(idx / 2);
-    return { x: 10 + col * 72, y: 12 + row * 72 };
-  }
+  const getDefaultPos = idx => ({ x: 10 + (idx % 2) * 72, y: 12 + Math.floor(idx / 2) * 72 });
   function bindDesktopDrag(el, id) {
     let down = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0, holdT = null;
     const startBtn = $('winStartBtn'), hint = $('w12DropHint');
@@ -398,7 +385,7 @@
       if (!moved) return window.openMobWin(id);
       if (isOverStart(e.clientX, e.clientY)) {
         if (!deskLayout.hidden.includes(id)) deskLayout.hidden.push(id);
-        delete deskLayout.pos[id]; saveLayout(); buildIcons($('w12Search')?.value || '');
+        delete deskLayout.pos[id]; saveLayout(); buildIcons();
         const app = APPS.find(a => a.id === id);
         toast(`${app?.short || id} dipindahkan ke menu Windows`, 'info');
       } else {
@@ -408,32 +395,28 @@
     };
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   }
-  function buildIcons(filter = '') {
-    const q = filter.trim().toLowerCase();
-    if (!q) {
-      const deskEl = $('winDeskIcons');
-      const visible = APPS.filter(a => !deskLayout.hidden.includes(a.id));
-      deskEl.innerHTML = visible.map(a => `<button type="button" class="w12-ico" data-desk-id="${a.id}"><span class="w12-ico-b" style="background:${a.bg}">${iconSvg(a.d)}</span><span class="lbl">${a.short}</span></button>`).join('');
-      visible.forEach((a, i) => {
-        const el = deskEl.querySelector(`[data-desk-id="${a.id}"]`); if (!el) return;
-        const p = deskLayout.pos[a.id] || getDefaultPos(i);
-        el.style.left = Math.max(4, Math.min(innerWidth - 70, p.x)) + 'px';
-        el.style.top = Math.max(4, Math.min(innerHeight - 130, p.y)) + 'px';
-        bindDesktopDrag(el, a.id);
-      });
-    }
-    const list = q ? APPS.filter(a => a.name.toLowerCase().includes(q) || a.short.toLowerCase().includes(q)) : APPS;
-    $('winStartIcons').innerHTML = list.length ? list.map(a => {
+  function buildIcons() {
+    const deskEl = $('winDeskIcons');
+    const visible = APPS.filter(a => !deskLayout.hidden.includes(a.id));
+    deskEl.innerHTML = visible.map(a => `<button type="button" class="w12-ico" data-desk-id="${a.id}"><span class="w12-ico-b" style="background:${a.bg}">${iconSvg(a.d)}</span><span class="lbl">${a.short}</span></button>`).join('');
+    visible.forEach((a, i) => {
+      const el = deskEl.querySelector(`[data-desk-id="${a.id}"]`); if (!el) return;
+      const p = deskLayout.pos[a.id] || getDefaultPos(i);
+      el.style.left = Math.max(4, Math.min(innerWidth - 70, p.x)) + 'px';
+      el.style.top = Math.max(4, Math.min(innerHeight - 130, p.y)) + 'px';
+      bindDesktopDrag(el, a.id);
+    });
+    $('winStartIcons').innerHTML = APPS.map(a => {
       const hid = deskLayout.hidden.includes(a.id);
       return `<div style="position:relative"><button type="button" class="w12-ico" data-sm-app="${a.id}"><span class="w12-ico-b" style="background:${a.bg}">${iconSvg(a.d)}</span><span class="lbl">${a.short}</span></button>${hid ? `<button type="button" class="w12-pin-add" data-pin-back="${a.id}" title="Tampilkan di Desktop">+</button>` : ''}</div>`;
-    }).join('') : `<div style="grid-column:1/-1;font-size:10px;color:#cbd5e1;text-align:center;padding:8px">Tidak ditemukan</div>`;
+    }).join('');
     document.querySelectorAll('[data-sm-app]').forEach(el => { el.onclick = () => window.openMobWin(el.dataset.smApp); });
     document.querySelectorAll('[data-pin-back]').forEach(el => {
       el.onclick = e => {
         e.stopPropagation();
         const id = el.dataset.pinBack;
         deskLayout.hidden = deskLayout.hidden.filter(x => x !== id);
-        saveLayout(); buildIcons($('w12Search')?.value || '');
+        saveLayout(); buildIcons();
         toast('Ikon dikembalikan ke desktop', 'success');
       };
     });
@@ -445,14 +428,6 @@
       const isImg = /^image\//.test(f.type), url = isImg ? URL.createObjectURL(f) : '';
       return `<div class="ms-fcard">${isImg ? `<img src="${url}" alt="">` : `<div style="height:78px;border-radius:5px;background:rgba(56,189,248,.16);display:flex;align-items:center;justify-content:center;font-size:24px;margin-bottom:5px">📄</div>`}<b>${esc(f.name)}</b><span style="color:#94a3b8;font-size:8.5px">${fmtB(f.size)}</span></div>`;
     }).join('') + `</div>`;
-  }
-  function updateClock() {
-    const n = new Date(), p = x => String(x).padStart(2, '0'), hm = `${p(n.getHours())}:${p(n.getMinutes())}`;
-    const days = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'], mons = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
-    if ($('w12BigClk')) $('w12BigClk').textContent = hm;
-    if ($('w12BigDate')) $('w12BigDate').textContent = `${days[n.getDay()]}, ${n.getDate()} ${mons[n.getMonth()]} ${n.getFullYear()}`;
-    if ($('winClkTime')) $('winClkTime').textContent = hm;
-    if ($('winClkDate')) $('winClkDate').textContent = `${p(n.getDate())}-${p(n.getMonth() + 1)}-${n.getFullYear()}`;
   }
   const renderNotifs = () => { $('winNotifPop').innerHTML = `<div style="font-size:9px;font-weight:700;color:#93c5fd;margin-bottom:4px">NOTIFIKASI MASUK</div>` + notifs.map(n => `<div class="w12-notif-it">${esc(n.t)}<small>${esc(n.time)}</small></div>`).join(''); };
   const getDrafts = () => { try { return JSON.parse(localStorage.getItem(K_DRAFTS) || '[]'); } catch { return []; } };
@@ -524,10 +499,8 @@
       isMounted = true;
       const st = document.createElement('style'); st.id = 'qmapsMobShellCss'; st.textContent = CSS; document.head.appendChild(st);
       document.body.insertAdjacentHTML('beforeend', HTML);
-      installFetchHook(); buildIcons(); renderNotifs(); renderRecs(); updateClock();
-      if (!clkTimer) clkTimer = setInterval(updateClock, 15000);
-      $('w12Search').oninput = e => buildIcons(e.target.value);
-      $('w12ResetDeskBtn').onclick = () => { deskLayout = { hidden:[], pos:{} }; saveLayout(); buildIcons($('w12Search')?.value || ''); toast('Ikon desktop direset', 'success'); };
+      installFetchHook(); buildIcons(); renderNotifs(); renderRecs();
+      $('w12ResetDeskBtn').onclick = () => { deskLayout = { hidden:[], pos:{} }; saveLayout(); buildIcons(); toast('Ikon desktop direset', 'success'); };
       $('msFilePick').onchange = e => renderPickedFiles(e.target.files);
       $('msDirPick').onchange = e => renderPickedFiles(e.target.files);
       $('msExtOpenBtn').onclick = () => curExtKey && launchNativeExt(curExtKey);
@@ -535,7 +508,7 @@
       $('winHomeBtn').onclick = () => { closePopups(); hideWin(); };
       $('winActivePill').onclick = () => activeWinId && window.openMobWin(activeWinId);
       $('winMaxBtn').onclick = () => { winMax = !winMax; $('winApp').classList.toggle('max', winMax); };
-      $('winStartBtn').onclick = e => { e.stopPropagation(); notifOpen = false; $('winNotifPop').classList.remove('open'); startOpen = !startOpen; $('winStartMenu').classList.toggle('open', startOpen); $('winStartBtn').classList.toggle('act', startOpen); if (startOpen) setTimeout(() => $('w12Search')?.focus(), 50); };
+      $('winStartBtn').onclick = e => { e.stopPropagation(); notifOpen = false; $('winNotifPop').classList.remove('open'); startOpen = !startOpen; $('winStartMenu').classList.toggle('open', startOpen); $('winStartBtn').classList.toggle('act', startOpen); };
       $('msBellBtn').onclick = e => { e.stopPropagation(); startOpen = false; $('winStartMenu').classList.remove('open'); $('winStartBtn').classList.remove('act'); notifOpen = !notifOpen; $('winNotifPop').classList.toggle('open', notifOpen); $('msBellDot').style.display = 'none'; };
       document.addEventListener('pointerdown', e => {
         if (!startOpen && !notifOpen) return;

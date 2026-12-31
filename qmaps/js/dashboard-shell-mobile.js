@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Lightweight + Centered Home + 3D Marble Slider
+// QMAPS MOBILE SHELL - Sliding Menu + Single 3D Home Button + Web-Parity Sync
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -12,16 +12,24 @@
   const toast = (m, t = 'success') => window.showToast?.(m, t);
 
   let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], mapTimer = null;
+  let activeTasks = 0, fetchHooked = false, curTab = 'home';
 
   const CSS = `
+  @keyframes msSpin{to{transform:rotate(360deg)}}
+  .ms-spin{animation:msSpin .8s linear infinite}
   #mobShell{position:fixed;inset:0;display:flex;flex-direction:column;background:#eef3f8;color:#0f172a;font-family:'Courier New',Courier,monospace;z-index:50}
   #mobShell *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  .ms-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:max(8px,env(safe-area-inset-top)) 12px 8px;background:linear-gradient(120deg,#0c2244,#173d74 55%,#2563eb);color:#fff;border-bottom:1px solid #4a7db8;flex-shrink:0}
+  .ms-top{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:max(8px,env(safe-area-inset-top)) 10px 8px;background:linear-gradient(120deg,#0c2244,#173d74 55%,#2563eb);color:#fff;border-bottom:1px solid #4a7db8;flex-shrink:0}
   .ms-top b{color:#fcd34d}.ms-dot{width:8px;height:8px;border-radius:50%;background:#34d399;display:inline-block;flex-shrink:0}.ms-dot.off{background:#fb7185}
-  .ms-sync{background:rgba(255,255,255,.16);border:1px solid rgba(191,219,254,.5);color:#fff;font-size:10px;font-weight:700;padding:4px 9px;border-radius:6px;cursor:pointer;font-family:inherit}
-  .ms-main{flex:1;overflow-y:auto;padding:12px 12px 82px;max-width:560px;width:100%;margin:0 auto;display:flex;flex-direction:column}
+  .ms-sync-wrap{display:flex;align-items:center;gap:5px;flex-shrink:0}
+  .ms-sync{position:relative;display:inline-flex;align-items:center;gap:4px;background:rgba(255,255,255,.16);border:1px solid rgba(191,219,254,.5);color:#fff;font-size:10px;font-weight:700;padding:4px 8px;border-radius:6px;cursor:pointer;font-family:inherit}
+  .ms-sync.busy{border-color:#fcd34d;box-shadow:0 0 0 1px rgba(252,211,77,.5)}
+  .ms-sync svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.4}
+  .ms-badge{display:none;position:absolute;top:-6px;left:-6px;min-width:15px;height:15px;padding:0 3px;border-radius:99px;background:#f59e0b;color:#fff;font-size:8px;font-weight:900;align-items:center;justify-content:center;border:1px solid #fff}
+  .ms-badge.on{display:inline-flex}
+  .ms-href{padding:4px 7px;background:rgba(255,255,255,.12);border:1px solid rgba(191,219,254,.45);color:#fcd34d;font-size:11px;font-weight:700;border-radius:6px;cursor:pointer;font-family:inherit;line-height:1}
+  .ms-main{flex:1;overflow-y:auto;padding:12px 12px 126px;max-width:560px;width:100%;margin:0 auto;display:flex;flex-direction:column}
   #msTab-home{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:6px 0}
-  /* HOME HERO CARD (Q-MAPS THEME) */
   .ms-hero{width:100%;background:linear-gradient(145deg,#0c2244 0%,#173d74 52%,#2563eb 100%);color:#fff;border-radius:24px;padding:18px 16px 22px;position:relative;box-shadow:0 16px 32px rgba(12,34,68,.28),inset 0 1px 0 rgba(255,255,255,.28);border:1px solid rgba(147,197,253,.35)}
   .ms-hrow{display:flex;align-items:center;gap:11px}
   .ms-ava{width:52px;height:52px;border-radius:50%;overflow:hidden;border:2px solid rgba(252,211,77,.85);background:#0f2952;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#fcd34d;flex-shrink:0;box-shadow:0 4px 12px rgba(0,0,0,.3)}
@@ -34,15 +42,15 @@
   .ms-hmeta{margin-top:14px;padding-top:10px;border-top:1px dashed rgba(191,219,254,.28);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:9.5px;color:#dbeafe}
   .ms-hmeta b{color:#fcd34d}
   .ms-notch{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);width:30px;height:30px;border-radius:50%;background:#173d74;border:3px solid #eef3f8;color:#fcd34d;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 4px 10px rgba(12,34,68,.3)}
-  /* 3D ANALOG MARBLE SLIDER */
-  .ms-mwrap{width:100%;max-width:300px;margin-top:10px;text-align:center}
-  .ms-mtrack{position:relative;height:54px;border-radius:99px;background:linear-gradient(180deg,#0c2244 0%,#173d74 52%,#1d4b8a 100%);border:1.5px solid #60a5fa;box-shadow:inset 0 5px 12px rgba(2,8,23,.68),inset 0 -2px 5px rgba(147,197,253,.28),0 8px 18px rgba(12,34,68,.24);padding:5px;display:flex;align-items:center;justify-content:center;user-select:none;touch-action:none;cursor:pointer;overflow:hidden}
+  /* 3D MARBLE SLIDER */
+  .ms-mwrap{width:100%;max-width:300px;margin-top:8px;text-align:center}
+  .ms-mtrack{position:relative;height:52px;border-radius:99px;background:linear-gradient(180deg,#0c2244 0%,#173d74 52%,#1d4b8a 100%);border:1.5px solid #60a5fa;box-shadow:inset 0 5px 12px rgba(2,8,23,.68),inset 0 -2px 5px rgba(147,197,253,.28),0 8px 18px rgba(12,34,68,.24);padding:5px;display:flex;align-items:center;justify-content:center;user-select:none;touch-action:none;cursor:pointer;overflow:hidden}
   .ms-mtrack.is-on{background:linear-gradient(180deg,#064e3b 0%,#059669 55%,#10b981 100%);border-color:#6ee7b7}
   .ms-mlbl{font-size:10px;font-weight:700;letter-spacing:.14em;color:#dbeafe;text-transform:uppercase;pointer-events:none;transition:opacity .2s}
-  .ms-marble{position:absolute;left:5px;top:5px;width:42px;height:42px;border-radius:50%;cursor:grab;background:radial-gradient(circle at 32% 28%,#fff 0%,#e0f2fe 16%,#38bdf8 44%,#1d4b8a 78%,#071429 100%);box-shadow:0 6px 14px rgba(0,0,0,.48),inset -4px -5px 9px rgba(2,8,23,.55),inset 3px 3px 7px rgba(255,255,255,.85);transition:transform .26s cubic-bezier(.22,1,.36,1)}
+  .ms-marble{position:absolute;left:5px;top:4px;width:42px;height:42px;border-radius:50%;cursor:grab;background:radial-gradient(circle at 32% 28%,#fff 0%,#e0f2fe 16%,#38bdf8 44%,#1d4b8a 78%,#071429 100%);box-shadow:0 6px 14px rgba(0,0,0,.48),inset -4px -5px 9px rgba(2,8,23,.55),inset 3px 3px 7px rgba(255,255,255,.85);transition:transform .26s cubic-bezier(.22,1,.36,1)}
   .ms-marble::after{content:"";position:absolute;top:7px;left:10px;width:13px;height:7px;border-radius:50%;background:rgba(255,255,255,.82);transform:rotate(-28deg);filter:blur(.6px)}
   .ms-marble.drag{transition:none;cursor:grabbing}
-  .ms-mhint{font-size:9px;color:#64748b;margin-top:6px;letter-spacing:.06em}
+  .ms-mhint{font-size:9px;color:#64748b;margin-top:5px;letter-spacing:.04em}
   /* CARDS & FORMS */
   .ms-card{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:11px;margin-bottom:9px;box-shadow:0 1px 2px rgba(15,23,42,.05)}
   .ms-card h3{font-size:11.5px;font-weight:700;color:#123568;margin:0 0 7px;text-transform:uppercase;border-bottom:1px dashed #cbd5e1;padding-bottom:4px}
@@ -57,11 +65,19 @@
   .ms-thumb{width:100%;max-height:130px;object-fit:cover;border-radius:6px;margin-top:6px;border:1px solid #cbd5e1;display:none}
   .ms-map{width:100%;height:230px;border-radius:8px;overflow:hidden;border:1px solid #64748b;background:#070d18;position:relative}
   .ms-map img{width:100%;height:100%;object-fit:cover;display:block}.ms-pin{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#38bdf8;border:2px solid #fff;box-shadow:0 0 12px #38bdf8}
-  /* FLOATING PILL NAV */
-  .ms-nav-wrap{position:fixed;left:0;right:0;bottom:max(8px,env(safe-area-inset-bottom));z-index:60;padding:0 10px;pointer-events:none}
-  .ms-nav{pointer-events:auto;max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr);background:linear-gradient(90deg,#0c2244,#173d74 50%,#2563eb);border:1px solid rgba(147,197,253,.4);border-radius:99px;padding:7px 6px;box-shadow:0 10px 26px rgba(12,34,68,.38)}
-  .ms-nav button{background:none;border:none;color:rgba(255,255,255,.72);font-size:8px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;padding:2px 0;font-family:inherit;border-radius:12px}
-  .ms-nav button.act{color:#fcd34d}.ms-nav svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2}
+  /* SLIDING MENU + SINGLE 3D HOME BUTTON AT BOTTOM CENTER */
+  .ms-dock{position:fixed;left:0;right:0;bottom:0;z-index:60;display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 0 max(10px,env(safe-area-inset-bottom));pointer-events:none;background:linear-gradient(180deg,transparent 0%,rgba(238,243,248,.92) 55%,#eef3f8 100%)}
+  .ms-slide-wrap{pointer-events:auto;width:100%;max-width:520px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x mandatory;padding:2px 14px;display:flex;gap:8px}
+  .ms-slide-wrap::-webkit-scrollbar{display:none}
+  .ms-chip{scroll-snap-align:center;flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:99px;border:1px solid rgba(147,197,253,.45);background:linear-gradient(180deg,#173d74,#0c2244);color:#dbeafe;font-size:10px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;box-shadow:0 4px 12px rgba(12,34,68,.24);transition:transform .15s,border-color .15s}
+  .ms-chip svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2}
+  .ms-chip.act{background:linear-gradient(180deg,#2563eb,#1d4b8a);border-color:#fcd34d;color:#fcd34d;box-shadow:0 4px 14px rgba(37,99,235,.4)}
+  .ms-chip:active{transform:scale(.96)}
+  .ms-home3d{pointer-events:auto;position:relative;width:58px;height:58px;border-radius:50%;border:2px solid #93c5fd;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#fff;background:radial-gradient(circle at 32% 24%,#60a5fa 0%,#2563eb 34%,#173d74 68%,#071429 100%);box-shadow:0 10px 22px rgba(12,34,68,.46),0 3px 0 #071429,inset 0 4px 8px rgba(255,255,255,.55),inset 0 -6px 12px rgba(2,8,23,.65);transition:transform .14s,box-shadow .14s,border-color .14s}
+  .ms-home3d::before{content:"";position:absolute;top:7px;left:13px;width:22px;height:10px;border-radius:50%;background:rgba(255,255,255,.45);transform:rotate(-22deg);filter:blur(1px);pointer-events:none}
+  .ms-home3d svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2.3;position:relative;z-index:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}
+  .ms-home3d.act{border-color:#fcd34d;color:#fcd34d}
+  .ms-home3d:active{transform:translateY(3px) scale(.96);box-shadow:0 4px 10px rgba(12,34,68,.4),0 0 0 #071429,inset 0 3px 8px rgba(2,8,23,.7)}
   .ms-hide{display:none!important}
   `;
 
@@ -72,7 +88,14 @@
         <span id="msNetDot" class="ms-dot"></span>
         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Hi, <b id="msHdrName">-</b></span>
       </div>
-      <button type="button" id="msSyncBtn" class="ms-sync">↻ Sync (<span id="msSyncCnt">0</span>)</button>
+      <div class="ms-sync-wrap">
+        <button type="button" id="msSyncBtn" class="ms-sync" title="Sync In-Place">
+          <svg id="msSyncIcon" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span id="msSyncBadge" class="ms-badge">0</span>
+          <span>Sync (<span id="msSyncCnt">0</span>)</span>
+        </button>
+        <button type="button" id="msHardRefBtn" class="ms-href" title="Hard Refresh">⟳</button>
+      </div>
     </header>
     <main class="ms-main">
       <section id="msTab-home">
@@ -83,7 +106,7 @@
               <div id="msHomeName" style="font-size:14px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">-</div>
               <div id="msHomePos" style="font-size:10px;color:#bfdbfe;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">-</div>
             </div>
-            <button type="button" class="ms-hic" title="Sync Data" onclick="document.getElementById('msSyncBtn').click()">↻</button>
+            <button type="button" class="ms-hic" title="Sync In-Place" onclick="document.getElementById('msSyncBtn').click()">↻</button>
             <button type="button" class="ms-hic" title="User Info" onclick="switchMobileTab('user')">👤</button>
           </div>
           <span class="ms-hpill">Performance Overview</span>
@@ -105,7 +128,7 @@
             <span id="msMarbleLabel" class="ms-mlbl">SLIDE TO SYNC ›</span>
             <div id="msMarbleKnob" class="ms-marble"></div>
           </div>
-          <div id="msMarbleHint" class="ms-mhint">Geser kelereng 3D ke kanan untuk sinkronisasi</div>
+          <div id="msMarbleHint" class="ms-mhint">Geser kelereng 3D untuk Sync In-Place &amp; Clear Cache</div>
         </div>
       </section>
 
@@ -158,28 +181,87 @@
       <section id="msTab-user" class="ms-hide">
         <div class="ms-card"><h3>User Information</h3><div id="msUserDetail" style="font-size:11.5px;line-height:1.65;color:#1e293b">-</div></div>
         <div class="ms-card"><h3>Aksi</h3>
+          <button type="button" class="ms-btn ms-pri" id="msUserHardRefBtn">⟳ Hard Refresh (Clear Cache)</button>
           <button type="button" class="ms-btn ms-out" onclick="location.href='index.html?desktop=1'">Buka Versi Desktop</button>
           <button type="button" class="ms-btn ms-err" id="msLogoutBtn">Keluar (Logout)</button>
         </div>
       </section>
     </main>
-    <div class="ms-nav-wrap">
-      <nav class="ms-nav">
-        <button data-mt="home" class="act"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg><span>Home</span></button>
-        <button data-mt="callsheet"><svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg><span>Callsheet</span></button>
-        <button data-mt="maps"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.3-6-10a6 6 0 1112 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg><span>Maps</span></button>
-        <button data-mt="kpp"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg><span>KPP</span></button>
-        <button data-mt="program"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg><span>Program</span></button>
-        <button data-mt="user"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0116 0"/></svg><span>User</span></button>
-      </nav>
+
+    <div class="ms-dock">
+      <div id="msSlideMenu" class="ms-slide-wrap">
+        <button type="button" class="ms-chip" data-mt="callsheet"><svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>Callsheet</button>
+        <button type="button" class="ms-chip" data-mt="maps"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.3-6-10a6 6 0 1112 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg>Maps</button>
+        <button type="button" class="ms-chip" data-mt="kpp"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>KPP Inspection</button>
+        <button type="button" class="ms-chip" data-mt="program"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg>Program</button>
+        <button type="button" class="ms-chip" data-mt="user"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0116 0"/></svg>User Info</button>
+      </div>
+      <button type="button" id="msHome3dBtn" class="ms-home3d act" data-mt="home" aria-label="Home" title="Home">
+        <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg>
+      </button>
     </div>
   </div>`;
+
+  function updateSyncTask(delta = 0) {
+    activeTasks = Math.max(0, activeTasks + delta);
+    const busy = activeTasks > 0;
+    $('msSyncIcon')?.classList.toggle('ms-spin', busy);
+    $('msSyncBtn')?.classList.toggle('busy', busy);
+    const b = $('msSyncBadge');
+    if (b) { b.textContent = activeTasks > 99 ? '99+' : String(activeTasks); b.classList.toggle('on', busy); }
+  }
+  window.__qmapsSyncTaskDelta = updateSyncTask;
+
+  function installFetchHook() {
+    if (fetchHooked || typeof window.fetch !== 'function' || window.fetch.__qmapsMobHooked) return;
+    fetchHooked = true;
+    const orig = window.fetch;
+    const wrap = function () {
+      updateSyncTask(1);
+      const p = orig.apply(this, arguments);
+      if (p && typeof p.finally === 'function') return p.finally(() => updateSyncTask(-1));
+      updateSyncTask(-1); return p;
+    };
+    wrap.__qmapsMobHooked = true; window.fetch = wrap;
+  }
+
+  async function clearBrowserCaches() {
+    if ('caches' in window) { try { await Promise.all((await caches.keys()).map(k => caches.delete(k))); } catch {} }
+  }
+
+  async function executeInPlaceSync() {
+    updateSyncTask(1);
+    try {
+      await clearBrowserCaches();
+      const tasks = [];
+      if (navigator.onLine) { tasks.push(syncAll(true)); tasks.push(loadStock(false)); }
+      window.startLiveGpsTracking?.(true);
+      if (!$('msTab-maps')?.classList.contains('ms-hide')) updateMap();
+      if (typeof window.manualSyncAll === 'function') tasks.push(Promise.resolve(window.manualSyncAll()));
+      await Promise.allSettled(tasks);
+      toast('Data berhasil disinkronisasi langsung!', 'success');
+    } catch (e) { toast('Sinkronisasi gagal: ' + (e?.message || e), 'warning'); }
+    finally { setTimeout(() => updateSyncTask(-1), 250); }
+  }
+
+  async function hardRefreshMobile() {
+    if (!confirm('Hard Refresh aplikasi? Cache akan dibersihkan (akun & draft tetap aman).')) return;
+    updateSyncTask(1); toast('Membersihkan cache & memuat ulang...', 'info');
+    try {
+      await clearBrowserCaches(); localStorage.removeItem(K_STOCK);
+      if (navigator.serviceWorker?.getRegistrations) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.allSettled(regs.map(r => r.update()));
+      }
+    } catch {}
+    const u = new URL(location.href); u.searchParams.set('_hr', String(Date.now())); location.replace(u.toString());
+  }
+  window.hardRefreshQmapsMobile = hardRefreshMobile;
 
   const getDrafts = () => { try { return JSON.parse(localStorage.getItem(K_DRAFTS) || '[]'); } catch { return []; } };
   const setDrafts = a => {
     localStorage.setItem(K_DRAFTS, JSON.stringify(a));
-    const p = a.filter(x => !x.synced).length;
-    const kpp = a.filter(x => x.report_type === 'KPP').length;
+    const p = a.filter(x => !x.synced).length, kpp = a.filter(x => x.report_type === 'KPP').length;
     if ($('msPend')) $('msPend').textContent = p;
     if ($('msSent')) $('msSent').textContent = a.length - p;
     if ($('msSyncCnt')) $('msSyncCnt').textContent = p;
@@ -191,76 +273,40 @@
     const trk = $('msMarbleTrack'), knob = $('msMarbleKnob'), lbl = $('msMarbleLabel'), hint = $('msMarbleHint');
     if (!trk || !knob) return;
     let dragging = false, startX = 0, curX = 0, maxX = 0;
-    const reset = () => { knob.classList.remove('drag'); knob.style.transform = 'translateX(0px)'; lbl.style.opacity = '1'; trk.classList.remove('is-on'); lbl.textContent = 'SLIDE TO SYNC ›'; hint.textContent = 'Geser kelereng 3D ke kanan untuk sinkronisasi'; };
+    const reset = () => { knob.classList.remove('drag'); knob.style.transform = 'translateX(0px)'; lbl.style.opacity = '1'; trk.classList.remove('is-on'); lbl.textContent = 'SLIDE TO SYNC ›'; hint.textContent = 'Geser kelereng 3D untuk Sync In-Place & Clear Cache'; };
     const trigger = async () => {
       trk.classList.add('is-on'); lbl.textContent = 'SYNCING...'; lbl.style.opacity = '1';
       knob.style.transform = `translateX(${Math.max(120, trk.clientWidth - 54)}px)`;
-      hint.textContent = 'Menyinkronkan data...';
-      await syncAll();
-      setTimeout(reset, 750);
+      hint.textContent = 'Menyinkronkan data & membersihkan cache...';
+      await executeInPlaceSync(); setTimeout(reset, 750);
     };
-    knob.addEventListener('pointerdown', e => {
-      dragging = true; startX = e.clientX; maxX = Math.max(1, trk.clientWidth - 54);
-      knob.classList.add('drag'); knob.setPointerCapture?.(e.pointerId);
-    });
-    knob.addEventListener('pointermove', e => {
-      if (!dragging) return;
-      curX = Math.max(0, Math.min(maxX, e.clientX - startX));
-      knob.style.transform = `translateX(${curX}px)`;
-      lbl.style.opacity = String(Math.max(0.15, 1 - curX / maxX));
-    });
-    const end = () => {
-      if (!dragging) return; dragging = false; knob.classList.remove('drag');
-      if (curX >= maxX * 0.72) trigger(); else reset();
-      curX = 0;
-    };
+    knob.addEventListener('pointerdown', e => { dragging = true; startX = e.clientX; maxX = Math.max(1, trk.clientWidth - 54); knob.classList.add('drag'); knob.setPointerCapture?.(e.pointerId); });
+    knob.addEventListener('pointermove', e => { if (!dragging) return; curX = Math.max(0, Math.min(maxX, e.clientX - startX)); knob.style.transform = `translateX(${curX}px)`; lbl.style.opacity = String(Math.max(0.15, 1 - curX / maxX)); });
+    const end = () => { if (!dragging) return; dragging = false; knob.classList.remove('drag'); if (curX >= maxX * 0.72) trigger(); else reset(); curX = 0; };
     knob.addEventListener('pointerup', end); knob.addEventListener('pointercancel', end);
     trk.addEventListener('click', e => { if (e.target !== knob) trigger(); });
   }
 
   function compressImg(inp, prevId, cb) {
-    const f = inp.files?.[0]; if (!f) return;
-    const r = new FileReader();
-    r.onload = e => {
-      const img = new Image();
-      img.onload = () => {
-        const m = 1024; let w = img.width, h = img.height;
-        if (w > m || h > m) { const s = m / Math.max(w, h); w = Math.round(w * s); h = Math.round(h * s); }
-        const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
-        const d = c.toDataURL('image/jpeg', 0.65); cb(d);
-        const pv = $(prevId); if (pv) { pv.src = d; pv.style.display = 'block'; }
-        toast(`Foto siap (~${Math.round(d.length * 0.75 / 1024)} KB)`, 'info');
-      };
-      img.src = e.target.result;
-    };
+    const f = inp.files?.[0]; if (!f) return; const r = new FileReader();
+    r.onload = e => { const img = new Image(); img.onload = () => { const m = 1024; let w = img.width, h = img.height; if (w > m || h > m) { const s = m / Math.max(w, h); w = Math.round(w * s); h = Math.round(h * s); } const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h); const d = c.toDataURL('image/jpeg', 0.65); cb(d); const pv = $(prevId); if (pv) { pv.src = d; pv.style.display = 'block'; } toast(`Foto siap (~${Math.round(d.length * 0.75 / 1024)} KB)`, 'info'); }; img.src = e.target.result; };
     r.readAsDataURL(f);
   }
 
   async function syncOne(id) {
-    const arr = getDrafts(), r = arr.find(x => x.local_id === id);
-    if (!r || r.synced) return false;
-    try {
-      const res = await fetch(API_INPUT, { method:'POST', headers:authH(), body:JSON.stringify(r) });
-      if (!res.ok) return false;
-      r.synced = true; r.photo_base64 = ''; setDrafts(arr); renderHistory(); return true;
-    } catch { return false; }
+    const arr = getDrafts(), r = arr.find(x => x.local_id === id); if (!r || r.synced) return false;
+    try { const res = await fetch(API_INPUT, { method:'POST', headers:authH(), body:JSON.stringify(r) }); if (!res.ok) return false; r.synced = true; r.photo_base64 = ''; setDrafts(arr); renderHistory(); return true; } catch { return false; }
   }
-  async function syncAll() {
-    if (!navigator.onLine) return toast('Offline: draft aman tersimpan', 'warning');
-    const p = getDrafts().filter(x => !x.synced);
-    if (!p.length) return toast('Semua draft sudah terkirim', 'info');
+  async function syncAll(quiet = false) {
+    if (!navigator.onLine) { if (!quiet) toast('Offline: draft aman tersimpan', 'warning'); return; }
+    const p = getDrafts().filter(x => !x.synced); if (!p.length) { if (!quiet) toast('Semua draft sudah terkirim', 'info'); return; }
     let ok = 0; for (const r of p) if (await syncOne(r.local_id)) ok++;
-    toast(ok ? `${ok} data terkirim` : 'Gagal sync / endpoint belum siap', ok ? 'success' : 'error');
+    if (!quiet || ok > 0) toast(ok ? `${ok} data terkirim` : 'Gagal sync / endpoint belum siap', ok ? 'success' : 'error');
   }
 
   function renderHistory() {
-    const el = $('msHistList'); if (!el) return;
-    const a = getDrafts();
-    el.innerHTML = a.length ? a.slice(0, 40).map(r =>
-      `<div class="ms-item"><div class="ms-row"><b>${esc(r.outlet_name)}</b><span class="ms-pill ${r.synced ? 'p-ok' : 'p-wait'}">${r.synced ? 'Terkirim' : 'Pending'}</span></div>` +
-      `<div style="color:#64748b;margin-top:2px">${esc(r.report_type)} • ${esc(r.brand || '-')} • ${r.qty_pack || 0} • ${esc(r.created_at)}</div>` +
-      (r.note ? `<div style="margin-top:2px">${esc(r.note)}</div>` : '') + `</div>`
-    ).join('') : 'Belum ada riwayat input.';
+    const el = $('msHistList'); if (!el) return; const a = getDrafts();
+    el.innerHTML = a.length ? a.slice(0, 40).map(r => `<div class="ms-item"><div class="ms-row"><b>${esc(r.outlet_name)}</b><span class="ms-pill ${r.synced ? 'p-ok' : 'p-wait'}">${r.synced ? 'Terkirim' : 'Pending'}</span></div><div style="color:#64748b;margin-top:2px">${esc(r.report_type)} • ${esc(r.brand || '-')} • ${r.qty_pack || 0} • ${esc(r.created_at)}</div>${r.note ? `<div style="margin-top:2px">${esc(r.note)}</div>` : ''}</div>`).join('') : 'Belum ada riwayat input.';
   }
 
   function updateMap() {
@@ -276,7 +322,7 @@
   }
 
   async function loadStock(msg) {
-    if (!navigator.onLine) return toast('Offline: memakai cache lokal', 'info');
+    if (!navigator.onLine) { if (msg) toast('Offline: memakai cache lokal', 'info'); return; }
     if ($('msStkList')) $('msStkList').textContent = 'Memuat data...';
     try {
       const wh = curUser?.wh, whQ = wh && wh !== '-' ? `&wh=${encodeURIComponent(wh)}` : '';
@@ -284,11 +330,7 @@
       const pJ = await pR.json().catch(() => ({})), sJ = await sR.json().catch(() => ({})), pM = {};
       (Array.isArray(pJ) ? pJ : (pJ.rows || [])).forEach(p => { const c = String(p.prod_code || p['Prod. Code'] || '').trim().toUpperCase(); if (c) pM[c] = p.prod_name || p['Prod. Name'] || p.brand || c; });
       const agg = {};
-      (sJ.rows || []).forEach(r => {
-        const c = String(r['Prod. Code'] || r.prod_code || '').trim().toUpperCase(), b = pM[c] || r['Prod. Name'] || r.prod_name || c;
-        const av = Number(r['Avail Qty.'] || r.avail_qty || 0), ppb = Number(r['Packs per Box'] || r.packs_per_box || 0);
-        if (!agg[b]) agg[b] = { brand:b, pack:0, box:0 }; agg[b].pack += av; if (ppb > 0) agg[b].box += av / ppb;
-      });
+      (sJ.rows || []).forEach(r => { const c = String(r['Prod. Code'] || r.prod_code || '').trim().toUpperCase(), b = pM[c] || r['Prod. Name'] || r.prod_name || c, av = Number(r['Avail Qty.'] || r.avail_qty || 0), ppb = Number(r['Packs per Box'] || r.packs_per_box || 0); if (!agg[b]) agg[b] = { brand:b, pack:0, box:0 }; agg[b].pack += av; if (ppb > 0) agg[b].box += av / ppb; });
       stockCache = Object.values(agg).sort((a, b) => b.pack - a.pack);
       localStorage.setItem(K_STOCK, JSON.stringify(stockCache)); fillBrands(); renderStock();
       if (msg) toast(`Data diperbarui (${stockCache.length} brand)`);
@@ -303,8 +345,13 @@
   };
 
   window.switchMobileTab = function (tab) {
+    curTab = tab;
     ['home','callsheet','maps','kpp','program','user'].forEach(k => $(`msTab-${k}`)?.classList.toggle('ms-hide', k !== tab));
-    document.querySelectorAll('#mobShell .ms-nav button').forEach(b => b.classList.toggle('act', b.dataset.mt === tab));
+    $('msHome3dBtn')?.classList.toggle('act', tab === 'home');
+    document.querySelectorAll('#msSlideMenu .ms-chip').forEach(b => {
+      const act = b.dataset.mt === tab; b.classList.toggle('act', act);
+      if (act) b.scrollIntoView({ behavior:'smooth', inline:'center', block:'nearest' });
+    });
     if (tab === 'callsheet') renderHistory();
     if (tab === 'maps') { window.startLiveGpsTracking?.(); updateMap(); }
     if (tab === 'program' && !stockCache.length && navigator.onLine) loadStock(false);
@@ -316,9 +363,12 @@
       isMounted = true;
       const st = document.createElement('style'); st.id = 'qmapsMobShellCss'; st.textContent = CSS; document.head.appendChild(st);
       document.body.insertAdjacentHTML('beforeend', HTML);
-      document.querySelectorAll('#mobShell .ms-nav button').forEach(b => b.addEventListener('click', () => window.switchMobileTab(b.dataset.mt)));
+      installFetchHook();
+      document.querySelectorAll('#mobShell [data-mt]').forEach(b => b.addEventListener('click', () => window.switchMobileTab(b.dataset.mt)));
       bindMarbleSlider();
-      $('msSyncBtn').onclick = syncAll;
+      $('msSyncBtn').onclick = executeInPlaceSync;
+      $('msHardRefBtn').onclick = hardRefreshMobile;
+      $('msUserHardRefBtn').onclick = hardRefreshMobile;
       $('msCallPhoto').onchange = e => compressImg(e.target, 'msCallPrev', d => { photoCall = d; });
       $('msKppPhoto').onchange = e => compressImg(e.target, 'msKppPrev', d => { photoKpp = d; });
       $('msCallSave').onclick = async () => {
@@ -342,7 +392,7 @@
       $('msGpsExtBtn').onclick = () => { const la = window.state?.lat, ln = window.state?.lng; if (la == null || ln == null) return toast('GPS belum aktif', 'warning'); window.open(`https://maps.google.com/?q=${la},${ln}`, '_blank'); };
       $('msLogoutBtn').onclick = () => { if (!confirm('Keluar dari akun ini?')) return; localStorage.removeItem(K_USER); localStorage.removeItem(K_TOK); location.reload(); };
       const updNet = () => $('msNetDot')?.classList.toggle('off', !navigator.onLine);
-      window.addEventListener('online', () => { updNet(); syncAll(); }); window.addEventListener('offline', updNet); updNet();
+      window.addEventListener('online', () => { updNet(); executeInPlaceSync(); }); window.addEventListener('offline', updNet); updNet();
       if (!mapTimer) mapTimer = setInterval(() => { if (!$('msTab-maps')?.classList.contains('ms-hide')) updateMap(); }, 2500);
     }
     const nm = curUser.name || curUser.nik || '-', wh = curUser.wh || '-', reg = curUser.region || '-';

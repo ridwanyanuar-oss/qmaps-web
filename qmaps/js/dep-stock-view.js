@@ -4,29 +4,29 @@
 // ==========================================================================
 (function () {
   window.__QMAPS_DEP_STOCK_VIEW_LOADED__ = true;
-  const DEP_STOCK_API_URL = '/api/dep_stock_status';
-  const R2_ARCHIVES_URL = '/api/sales_detail/archives', R2_ARCHIVE_ITEM_URL = '/api/sales_detail/archive/';
-  const PRODUCT_API_URL = '/api/product_detail', MUT_API_URL = '/api/dep_stock_mutation', SYNC_TOKEN = 'QMAPS_SYNC_2027', ROW_HEIGHT_PX = 28;
+  const DEP_STOCK_API_URL = '/api/dep_stock_status', R2_ARCHIVES_URL = '/api/sales_detail/archives', R2_ARCHIVE_ITEM_URL = '/api/sales_detail/archive/';
+  const PRODUCT_API_URL = '/api/product_detail', MUT_API_URL = '/api/dep_stock_mutation', SYNC_TOKEN = 'QMAPS_SYNC_2027', ROW_HEIGHT_PX = 28, UPLOAD_PASSWORD = '20210005';
   const REC_MUT_OPTS = ['Ada Plan (+ / -)','Plan Masuk (+ In)','Plan Keluar (- Out)','Tanpa Plan (-)'];
   const WH_BUCKETS = ['BJM','BTL','HLS'], WH_CODE_TO_LABEL = { BJM:'Banjarmasin_WH', BTL:'Batulicin_WH', HLS:'Hulu Sungai_WH' };
 
   const dsState = {
     rawRecords:[], allAccessibleEnriched:[], filteredRecords:[], runRateMap:{}, runRatePeriodLabel:'-', intelligence:null,
     productMetaByBrand:{}, productMetaByCode:{}, hasQueried:false, vScrollRaf:null, lastVRange:{ start:-1, end:-1, total:-1 },
-    mutationPlans:[], activePopupCtx:null, sumPc:'2026', sumUnit:'BIO',
+    mutationPlans:[], activePopupCtx:null, pendingUploadRows:[], pendingUploadFile:'', sumPc:'2026', sumUnit:'BIO',
     multiFilters:{ wh:new Set(), brand:new Set(), pc:new Set(), mutation:new Set(), prodStatus:new Set(), brandStatus:new Set(), brandFocus:new Set() },
     optionsCache:{ wh:[], brand:[], pc:['2026','2027'], mutation:[...REC_MUT_OPTS], prodStatus:[], brandStatus:[], brandFocus:[] }
   };
 
   const esc = v => String(v ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
-  const getFieldLoose = (obj, cands, fb = '') => {
-    if (!obj || typeof obj !== 'object') return fb;
-    for (const k of cands) if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '') return obj[k];
-    const norm = cands.map(c => c.toLowerCase().replace(/[^a-z0-9]/g, ''));
-    for (const k of Object.keys(obj)) if (norm.includes(k.toLowerCase().replace(/[^a-z0-9]/g, '')) && obj[k] !== undefined && obj[k] !== null && obj[k] !== '') return obj[k];
+  const getFieldLoose = (o, c, fb = '') => {
+    if (!o || typeof o !== 'object') return fb;
+    for (const k of c) if (o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k];
+    const n = c.map(x => x.toLowerCase().replace(/[^a-z0-9]/g, ''));
+    for (const k of Object.keys(o)) if (n.includes(k.toLowerCase().replace(/[^a-z0-9]/g, '')) && o[k] !== undefined && o[k] !== null && o[k] !== '') return o[k];
     return fb;
   };
   const getTodayIsoWita = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const getNowWitaSql = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);
   const getCurrentYmWita = () => getTodayIsoWita().slice(0, 7);
   const mapDepStockWh = w => { const s = String(w || ''); return s.includes('Banjarmasin') ? 'Banjarmasin_Wh' : s.includes('Batulicin') ? 'Batulicin_Wh' : s.includes('Hulu Sungai') ? 'Hulu Sungai_Wh' : s.includes('KA') ? 'KA_Wh' : ''; };
   const normalizeWhKey = w => String(w || '').toUpperCase().replace(/^AMO[\s_-]+/i, '').replace(/[_\s-]+WH$/i, '').replace(/[^A-Z0-9]/g, '').trim();
@@ -39,12 +39,18 @@
   const fmtNum = v => Math.round(Number(v) || 0).toLocaleString('id-ID');
   const fmtBio = v => (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 });
   const fmtDec1 = v => (Number(v) || 0).toFixed(1);
-  const setSyncBadge = (text, cls) => { const el = document.getElementById('dsSyncBadge'); if (el) { el.textContent = text; el.className = `text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${cls}`; } };
+  const setSyncBadge = (t, cls) => { const el = document.getElementById('dsSyncBadge'); if (el) { el.textContent = t; el.className = `text-[9.5px] font-bold px-2 py-0.5 rounded-full border ${cls}`; } };
 
   function setActionBtnsEnabled(on) {
     const ok = Boolean(on), sb = document.getElementById('dsSummarizeBtn'), eb = document.getElementById('dsExcelBtn');
     if (sb) { sb.disabled = !ok; sb.className = ok ? 'px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed'; }
     if (eb) { eb.disabled = !ok; eb.className = ok ? 'px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed'; }
+  }
+
+  async function ensureXlsxLib() {
+    if (window.XLSX) return window.XLSX;
+    await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = res; s.onerror = () => rej(new Error('Gagal memuat SheetJS.')); document.head.appendChild(s); });
+    return window.XLSX;
   }
 
   async function loadMutationPlansFromCloudflare() {
@@ -61,12 +67,11 @@
     const resp = await fetch(MUT_API_URL, { method:'PUT', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${SYNC_TOKEN}` }, body:JSON.stringify({ replace_all:true, pc:replacePcOnly, rows:rowsToSave }) });
     const json = await resp.json().catch(() => ({}));
     if (!resp.ok || json.success === false) { setSyncBadge('! Gagal Simpan qmaps-server', 'bg-rose-50 text-rose-700 border-rose-300'); throw new Error(json.message || json.error || `HTTP ${resp.status}`); }
-    setSyncBadge('✓ Synced qmaps-server (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300');
-    return true;
+    setSyncBadge('✓ Synced qmaps-server (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300'); return true;
   }
 
   function formatDateDisplay(raw) {
-    if (raw && typeof raw === 'object') raw = getFieldLoose(raw, ['Stock Date','stock_date','updated_at','Date'], '');
+    if (raw && typeof raw === 'object') raw = getFieldLoose(raw, ['date','Date','Stock Date','stock_date','updated_at'], '');
     const s = String(raw || '').trim(); if (!s) return '-';
     let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/); if (m) return `${m[3].padStart(2,'0')}/${m[2].padStart(2,'0')}/${m[1]}`;
     m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) { const p1 = +m[1], p2 = +m[2]; return p1 <= 12 && p2 > 12 ? `${String(p2).padStart(2,'0')}/${String(p1).padStart(2,'0')}/${m[3]}` : `${String(p1).padStart(2,'0')}/${String(p2).padStart(2,'0')}/${m[3]}`; }
@@ -137,24 +142,11 @@
     vAll.forEach(r => { const bk = normalizeBrandKey(r['Brand']); (byBrand[bk] || (byBrand[bk] = [])).push(r); });
     const pushMan = (w, b, e) => { const k = `${normalizeWhKey(w)}||${normalizeBrandKey(b)}`; (rowMan[k] || (rowMan[k] = [])).push(e); };
     Object.keys(byBrand).forEach(bk => {
-      const items = byBrand[bk];
-      const defs = items.filter(x => x._avgBioWd > 0 && x._coverDays <= 7).map(x => ({ row:x, neededBio:Math.max(0.05, x._avgBioWd * 10 - x._activeBio) })).sort((a, b) => a.row._coverDays - b.row._coverDays);
+      const items = byBrand[bk], defs = items.filter(x => x._avgBioWd > 0 && x._coverDays <= 7).map(x => ({ row:x, neededBio:Math.max(0.05, x._avgBioWd * 10 - x._activeBio) })).sort((a, b) => a.row._coverDays - b.row._coverDays);
       const dons = items.filter(x => (x._avgBioWd > 0 && x._coverDays > 14) || (x._avgBioWd <= 0 && x._activeBio >= 0.5)).map(x => ({ row:x, excessBio:Math.max(0, x._activeBio - (x._avgBioWd > 0 ? x._avgBioWd * 11 : 0)) })).filter(d => d.excessBio >= 0.05).sort((a, b) => b.excessBio - a.excessBio);
-      defs.forEach(def => {
-        for (const don of dons) {
-          if (def.neededBio <= 0.05) break; if (don.excessBio <= 0.05 || normalizeWhKey(don.row['Wh']) === normalizeWhKey(def.row['Wh'])) continue;
-          const tb = Math.min(def.neededBio, don.excessBio); if (tb < 0.05) continue;
-          mutations.push({ brand:def.row['Brand'], fromWh:don.row['Wh'], toWh:def.row['Wh'], toCover:`${def.row._coverDays.toFixed(1)} WD`, transferBio:tb, transferPack:Math.round(tb * (don.row._packPerBioRatio || 500)), urgencyScore:(10 - Math.min(10, def.row._coverDays)) * (def.row._avgBioWd || 0.1) });
-          don.excessBio -= tb; def.neededBio -= tb;
-        }
-      });
+      defs.forEach(def => { for (const don of dons) { if (def.neededBio <= 0.05) break; if (don.excessBio <= 0.05 || normalizeWhKey(don.row['Wh']) === normalizeWhKey(def.row['Wh'])) continue; const tb = Math.min(def.neededBio, don.excessBio); if (tb < 0.05) continue; mutations.push({ brand:def.row['Brand'], fromWh:don.row['Wh'], toWh:def.row['Wh'], toCover:`${def.row._coverDays.toFixed(1)} WD`, transferBio:tb, transferPack:Math.round(tb * (don.row._packPerBioRatio || 500)), urgencyScore:(10 - Math.min(10, def.row._coverDays)) * (def.row._avgBioWd || 0.1) }); don.excessBio -= tb; def.neededBio -= tb; } });
     });
-    (dsState.mutationPlans || []).forEach(p => {
-      if (activePcFilter !== 'ALL' && p.pc && p.pc !== activePcFilter) return;
-      const bio = Number(p.bio) || 0; if (!p.brand || !p.fromWh || !p.toWh || bio <= 0) return;
-      pushMan(p.fromWh, p.brand, { dir:'OUT', bio, targetWh:p.toWh, pc:p.pc });
-      pushMan(p.toWh, p.brand, { dir:'IN', bio, targetWh:p.fromWh, pc:p.pc });
-    });
+    (dsState.mutationPlans || []).forEach(p => { if (activePcFilter !== 'ALL' && p.pc && p.pc !== activePcFilter) return; const bio = Number(p.bio) || 0; if (!p.brand || !p.fromWh || !p.toWh || bio <= 0) return; pushMan(p.fromWh, p.brand, { dir:'OUT', bio, targetWh:p.toWh, pc:p.pc }); pushMan(p.toWh, p.brand, { dir:'IN', bio, targetWh:p.fromWh, pc:p.pc }); });
     mutations.sort((a, b) => b.urgencyScore - a.urgencyScore);
     [allRows, filteredRows].forEach(arr => Array.isArray(arr) && arr.forEach(r => { r._manualPlans = isExcludedKaWarehouse(r['Wh']) ? [] : (rowMan[`${normalizeWhKey(r['Wh'])}||${normalizeBrandKey(r['Brand'])}`] || []); }));
     return { mutations };
@@ -163,12 +155,7 @@
   function matchesMutationFilter(r) {
     const sel = dsState.multiFilters.mutation; if (!sel || !sel.size) return true;
     const e = isExcludedKaWarehouse(r['Wh']) ? [] : (r._manualPlans || []);
-    for (const m of sel) {
-      if (m === 'Ada Plan (+ / -)' && e.length > 0) return true;
-      if (m === 'Plan Masuk (+ In)' && e.some(x => x.dir === 'IN')) return true;
-      if (m === 'Plan Keluar (- Out)' && e.some(x => x.dir === 'OUT')) return true;
-      if (m === 'Tanpa Plan (-)' && e.length === 0) return true;
-    }
+    for (const m of sel) { if (m === 'Ada Plan (+ / -)' && e.length > 0) return true; if (m === 'Plan Masuk (+ In)' && e.some(x => x.dir === 'IN')) return true; if (m === 'Plan Keluar (- Out)' && e.some(x => x.dir === 'OUT')) return true; if (m === 'Tanpa Plan (-)' && e.length === 0) return true; }
     return false;
   }
   function applyAllFiltersAndRefreshView() {
@@ -180,7 +167,7 @@
     setActionBtnsEnabled(dsState.hasQueried && matched.length > 0);
   }
 
-  const buildMultiSelectHtml = (k, lbl, hi = false) => `<div class="flex items-center gap-1 relative" data-ds-ms-wrap="${k}"><label class="w-16 text-right font-semibold text-slate-700 shrink-0 truncate text-[10px]" title="${lbl}">${lbl}</label><div class="relative w-full min-w-0"><button type="button" id="dsMsBtn_${k}" onclick="toggleDsMultiDropdown('${k}',event)" class="w-full px-1.5 py-0.5 ${hi?'bg-[#FFF9DB] border-amber-400 font-bold':'bg-white border-slate-300'} border rounded-xs text-left text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate text-[10px]"><span id="dsMsLabel_${k}" class="truncate">ALL</span><span id="dsMsArrow_${k}" class="text-[8px] text-slate-500 shrink-0">▾</span></button><div id="dsMsPanel_${k}" onclick="event.stopPropagation()" class="hidden absolute left-0 mt-0.5 w-56 max-h-64 bg-white border border-slate-400 rounded-xs shadow-xl z-50 flex-col overflow-hidden text-[10px]"><div class="p-1.5 bg-[#E9EEF4] border-b border-slate-300 space-y-1"><input type="text" id="dsMsSearch_${k}" oninput="renderDsMultiOptions('${k}')" placeholder="Cari ${lbl}..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-[10px] focus:outline-none focus:border-blue-500"/><div class="flex items-center justify-between gap-1 text-[9.5px] font-bold"><button type="button" onclick="selectAllDsMulti('${k}',true)" class="px-1.5 py-0.5 bg-[#3A5F85] text-white rounded-xs cursor-pointer">Select All</button><button type="button" onclick="selectAllDsMulti('${k}',false)" class="px-1.5 py-0.5 bg-white border border-slate-300 text-slate-700 rounded-xs cursor-pointer">Clear (ALL)</button></div></div><div id="dsMsList_${k}" class="flex-1 overflow-y-auto p-1 space-y-0.5 max-h-44"></div></div></div></div>`;
+  const buildMultiSelectHtml = (k, lbl, hi = false) => `<div class="flex items-center gap-1.5 relative min-w-0" data-ds-ms-wrap="${k}"><label class="w-16 text-right font-semibold text-slate-700 shrink-0 whitespace-nowrap text-[10px]">${lbl}</label><div class="relative flex-1 min-w-0"><button type="button" id="dsMsBtn_${k}" onclick="toggleDsMultiDropdown('${k}',event)" class="w-full px-1.5 py-0.5 ${hi?'bg-[#FFF9DB] border-amber-400 font-bold':'bg-white border-slate-300'} border rounded-xs text-left text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate text-[10px]"><span id="dsMsLabel_${k}" class="truncate">ALL</span><span id="dsMsArrow_${k}" class="text-[8px] text-slate-500 shrink-0">▾</span></button><div id="dsMsPanel_${k}" onclick="event.stopPropagation()" class="hidden absolute left-0 mt-0.5 w-56 max-h-64 bg-white border border-slate-400 rounded-xs shadow-xl z-50 flex-col overflow-hidden text-[10px]"><div class="p-1.5 bg-[#E9EEF4] border-b border-slate-300 space-y-1"><input type="text" id="dsMsSearch_${k}" oninput="renderDsMultiOptions('${k}')" placeholder="Cari ${lbl}..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-[10px] focus:outline-none focus:border-blue-500"/><div class="flex items-center justify-between gap-1 text-[9.5px] font-bold"><button type="button" onclick="selectAllDsMulti('${k}',true)" class="px-1.5 py-0.5 bg-[#3A5F85] text-white rounded-xs cursor-pointer">Select All</button><button type="button" onclick="selectAllDsMulti('${k}',false)" class="px-1.5 py-0.5 bg-white border border-slate-300 text-slate-700 rounded-xs cursor-pointer">Clear (ALL)</button></div></div><div id="dsMsList_${k}" class="flex-1 overflow-y-auto p-1 space-y-0.5 max-h-44"></div></div></div></div>`;
   function applyRoleWarehouseLockUi() {
     const acc = getUserWarehouseAccess(), btn = document.getElementById('dsMsBtn_wh'), lbl = document.getElementById('dsMsLabel_wh'), arr = document.getElementById('dsMsArrow_wh');
     if (!acc.isTopMgr && acc.assignedWh) {
@@ -194,11 +181,7 @@
   }
   window.toggleDsMultiDropdown = (k, e) => { e?.stopPropagation(); if (k === 'wh') { const a = getUserWarehouseAccess(); if (!a.isTopMgr && a.assignedWh) return; } const p = document.getElementById(`dsMsPanel_${k}`), open = p?.classList.contains('hidden'); document.querySelectorAll('[id^="dsMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); if (open && p) { p.classList.remove('hidden'); p.classList.add('flex'); window.renderDsMultiOptions(k); setTimeout(() => document.getElementById(`dsMsSearch_${k}`)?.focus(), 40); } };
   document.addEventListener('click', e => { if (!e.target.closest('[data-ds-ms-wrap]')) document.querySelectorAll('[id^="dsMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); });
-  document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape') return;
-    if (document.getElementById('dsInlineMutPopup')?.style.display === 'flex') return window.closeDsInlineMutPopup();
-    if (document.getElementById('dsSummarizeModal')?.style.display === 'flex') window.closeDepStockSummarizeModal();
-  });
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (document.getElementById('dsUploadPwdModal')?.style.display === 'flex') return window.closeDsUploadPwdModal(); if (document.getElementById('dsInlineMutPopup')?.style.display === 'flex') return window.closeDsInlineMutPopup(); if (document.getElementById('dsSummarizeModal')?.style.display === 'flex') window.closeDepStockSummarizeModal(); });
   const updateDsMultiLabel = k => { const l = document.getElementById(`dsMsLabel_${k}`); if (!l) return; const s = [...(dsState.multiFilters[k] || [])]; l.textContent = !s.length ? 'ALL' : s.length === 1 ? (k === 'pc' ? `PC ${s[0]}` : s[0]) : (k === 'pc' ? 'ALL (PC 2026 & 2027)' : `${s.length} dipilih`); };
   const refreshTableInstant = () => { if (!dsState.hasQueried) return; applyAllFiltersAndRefreshView(); renderDepStockTableHeader(); const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0; renderVirtualTableWindow(true); updateSummaryBadge(); const sm = document.getElementById('dsSummarizeModal'); if (sm && sm.style.display === 'flex') renderDsSummarizeMatrix(); };
   window.toggleDsMultiOption = (k, v, c) => { const s = dsState.multiFilters[k]; if (s) { c ? s.add(v) : s.delete(v); updateDsMultiLabel(k); refreshTableInstant(); } };
@@ -213,6 +196,53 @@
   };
 
   // =========================================================================
+  // DIRECT EXCEL UPLOAD -> D1 dep_stock_status (REPLACE ALL + PASSWORD MODAL)
+  // =========================================================================
+  function ensureUploadPwdModal() {
+    if (document.getElementById('dsUploadPwdModal')) return;
+    document.body.insertAdjacentHTML('beforeend', `<div id="dsUploadPwdModal" onclick="closeDsUploadPwdModal()" style="display:none;position:fixed;inset:0;z-index:100030;background:rgba(2,6,23,0.45);align-items:center;justify-content:center;padding:12px;font-family:'Segoe UI',system-ui,Arial,sans-serif;"><div onclick="event.stopPropagation()" style="width:100%;max-width:340px;background:#fff;border:1px solid #94a3b8;border-radius:8px;box-shadow:0 18px 40px rgba(15,23,42,.3);overflow:hidden;"><div style="background:#1E3A5F;color:#fff;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;"><span style="font-weight:800;font-size:12px;">Konfirmasi Upload Dep. Stock</span><button type="button" onclick="closeDsUploadPwdModal()" style="background:rgba(255,255,255,.18);border:none;color:#fff;width:22px;height:22px;border-radius:4px;cursor:pointer;font-weight:700;">✕</button></div><div style="padding:12px;display:flex;flex-direction:column;gap:8px;font-size:11px;color:#1e293b;"><div id="dsUpdSummary" style="background:#f1f5f9;border:1px solid #cbd5e1;border-radius:4px;padding:6px 8px;font-size:10px;line-height:1.35;"></div><label style="display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:10px;color:#475569;">Masukkan Password Upload<input id="dsUpdPwdInput" type="password" oninput="onDsUpdPwdInput()" onkeydown="if(event.key==='Enter')submitDsUploadWithPwd()" placeholder="Password..." style="padding:5px 8px;border:1px solid #94a3b8;border-radius:4px;font-size:12px;color:#0f172a;outline:none;"/></label><div id="dsUpdPwdErr" style="display:none;font-size:10px;font-weight:700;color:#dc2626;background:#fef2f2;border:1px solid #fecaca;padding:4px 6px;border-radius:4px;"></div><div style="display:flex;justify-content:flex-end;gap:6px;padding-top:6px;border-top:1px solid #e2e8f0;"><button type="button" id="dsUpdSaveBtn" disabled onclick="submitDsUploadWithPwd()" style="padding:5px 14px;background:#94a3b8;color:#fff;border:none;border-radius:4px;font-size:10.5px;font-weight:700;cursor:not-allowed;">Save</button><button type="button" onclick="closeDsUploadPwdModal()" style="padding:5px 12px;background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;border-radius:4px;font-size:10.5px;font-weight:700;cursor:pointer;">Cancel</button></div></div></div></div>`);
+  }
+  window.triggerDepStockUpload = () => { const inp = document.getElementById('dsUploadFileInput'); if (inp) { inp.value = ''; inp.click(); } };
+  window.closeDsUploadPwdModal = () => { const m = document.getElementById('dsUploadPwdModal'); if (m) m.style.display = 'none'; dsState.pendingUploadRows = []; dsState.pendingUploadFile = ''; };
+  window.onDsUpdPwdInput = () => {
+    const val = (document.getElementById('dsUpdPwdInput')?.value || '').trim(), btn = document.getElementById('dsUpdSaveBtn'), err = document.getElementById('dsUpdPwdErr');
+    if (err) err.style.display = 'none';
+    if (btn) { btn.disabled = !val; btn.style.background = val ? '#2563EB' : '#94a3b8'; btn.style.cursor = val ? 'pointer' : 'not-allowed'; }
+  };
+  window.onDepStockFileSelected = async (evt) => {
+    const file = evt?.target?.files?.[0]; if (!file) return;
+    try {
+      const XLSX = await ensureXlsxLib(), wb = XLSX.read(await file.arrayBuffer(), { type:'array' });
+      const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, defval:'' });
+      const todayIso = getTodayIsoWita(), nowSql = getNowWitaSql(), rows = [];
+      for (let i = 2; i < raw.length; i++) {
+        const r = raw[i]; if (!Array.isArray(r) || r.every(c => String(c ?? '').trim() === '')) continue;
+        if (String(r[0] ?? '').trim().toLowerCase() === 'total' || r.some(c => /inquired\s*\/\s*total\s*count/i.test(String(c ?? '')))) break;
+        rows.push({ ws_code:String(r[0]??'').trim(), wh:String(r[1]??'').trim(), prod_code:String(r[2]??'').trim(), batch_no:String(r[3]??'').trim(), prod_name:String(r[4]??'').trim(), packs_per_box:parseNumericSafe(r[5]), ret_prod:parseNumericSafe(r[6]), sales_qty:parseNumericSafe(r[7]), stock_out_trans:parseNumericSafe(r[8]), ws_stock:parseNumericSafe(r[9]), box_qty:parseNumericSafe(r[10]), pack_qty:parseNumericSafe(r[11]), total_pack_num:parseNumericSafe(r[12]), avail_qty:parseNumericSafe(r[13]), disuse_qty:parseNumericSafe(r[14]), updated_at:nowSql, date:todayIso });
+      }
+      if (!rows.length) throw new Error('Tidak ada baris data valid antara Row 3 dan baris Total.');
+      dsState.pendingUploadRows = rows; dsState.pendingUploadFile = file.name; ensureUploadPwdModal();
+      document.getElementById('dsUpdSummary').innerHTML = `File: <b>${esc(file.name)}</b><br>Jumlah Data: <b>${rows.length} baris</b> (mulai row 3 s/d sebelum Total)<br>Tanggal Upload (kolom <b>date</b>): <b>${todayIso}</b><br><span style="color:#b91c1c;font-weight:700;">Data lama di D1 dep_stock_status akan dihapus & diganti.</span>`;
+      const pInp = document.getElementById('dsUpdPwdInput'); if (pInp) pInp.value = '';
+      window.onDsUpdPwdInput(); document.getElementById('dsUploadPwdModal').style.display = 'flex'; setTimeout(() => pInp?.focus(), 40);
+    } catch (e) { typeof showToast === 'function' && showToast('Gagal baca Excel: ' + e.message, 'error'); }
+  };
+  window.submitDsUploadWithPwd = async () => {
+    const pwd = (document.getElementById('dsUpdPwdInput')?.value || '').trim(), err = document.getElementById('dsUpdPwdErr'), btn = document.getElementById('dsUpdSaveBtn');
+    if (!pwd) return;
+    if (pwd !== UPLOAD_PASSWORD) { err.style.display = 'block'; err.textContent = 'Password salah. Upload dibatalkan.'; return; }
+    btn.disabled = true; btn.textContent = 'Uploading...'; btn.style.background = '#94a3b8';
+    try {
+      const resp = await fetch(DEP_STOCK_API_URL, { method:'PUT', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${SYNC_TOKEN}` }, body:JSON.stringify({ replace_all:true, rows:dsState.pendingUploadRows }) });
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok || json.success === false || json.ok === false) throw new Error(json.message || json.error || `HTTP ${resp.status}`);
+      const cnt = dsState.pendingUploadRows.length; window.closeDsUploadPwdModal();
+      typeof showToast === 'function' && showToast(`Sukses replace ${cnt} baris ke D1 dep_stock_status!`, 'success');
+      await window.runDepStockInquiry();
+    } catch (e) { err.style.display = 'block'; err.textContent = 'Gagal upload: ' + e.message; btn.disabled = false; btn.textContent = 'Save'; btn.style.background = '#2563EB'; }
+  };
+
+  // =========================================================================
   // SUMMARIZE MATRIX FULLSCREEN + INLINE CELL "+" MUTATION POPUP (CLOUDFLARE)
   // =========================================================================
   const coverCellStyle = (days, stock) => (stock <= 0 && days <= 0) ? 'background:#FCA5A5;color:#7F1D1D;' : days <= 0 ? 'background:#F8FAFC;color:#94A3B8;' : days < 3 ? 'background:#FCA5A5;color:#7F1D1D;' : days < 7 ? 'background:#FDE68A;color:#78350F;' : days < 15 ? 'background:#FEF3C7;color:#78350F;' : days < 30 ? 'background:#ECFCCB;color:#365314;' : 'background:#BBF7D0;color:#14532D;';
@@ -220,52 +250,16 @@
 
   function ensureSummarizeModal() {
     if (document.getElementById('dsSummarizeModal')) return;
-    document.body.insertAdjacentHTML('beforeend', `<div id="dsSummarizeModal" style="display:none;position:fixed;inset:0;z-index:99999;background:#F8FAFC;flex-direction:column;width:100vw;height:100vh;overflow:hidden;font-family:'Segoe UI',system-ui,Arial,sans-serif;">
-      <div style="background:#0B2545;color:#ffffff;padding:5px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;border-bottom:1px solid #1e3a5f;">
-        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-          <span style="font-weight:800;font-size:12px;">Σ Dep. Stock Summarize</span>
-          <label style="display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;color:#bae6fd;">PC:<select id="dsSumPcSel" onchange="onDsSumFilterChange()" style="padding:1px 6px;background:#fff;color:#0f172a;border-radius:3px;font-weight:800;cursor:pointer;font-size:10px;"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="ALL">ALL</option></select></label>
-          <label style="display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;color:#bae6fd;">UNIT:<select id="dsSumUnitSel" onchange="onDsSumFilterChange()" style="padding:1px 6px;background:#fff;color:#0f172a;border-radius:3px;font-weight:800;cursor:pointer;font-size:10px;"><option value="BIO" selected>BIO</option><option value="PACK">PACK</option></select></label>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <button type="button" onclick="exportDepStockSummaryCsv()" style="padding:3px 10px;background:#ffffff;color:#1e293b;border:1px solid #cbd5e1;border-radius:3px;font-size:10px;font-weight:700;cursor:pointer;">Excel</button>
-          <button type="button" onclick="closeDepStockSummarizeModal()" style="padding:3px 10px;background:#d96b6b;color:#fff;border:none;border-radius:3px;font-size:10px;font-weight:700;cursor:pointer;">Close</button>
-        </div>
-      </div>
-      <div id="dsSummarizeBodyWrap" style="flex:1;min-height:0;overflow:auto;padding:4px 6px;background:#f8fafc;display:flex;flex-direction:column;"></div>
-    </div>`);
+    document.body.insertAdjacentHTML('beforeend', `<div id="dsSummarizeModal" style="display:none;position:fixed;inset:0;z-index:99999;background:#F8FAFC;flex-direction:column;width:100vw;height:100vh;overflow:hidden;font-family:'Segoe UI',system-ui,Arial,sans-serif;"><div style="background:#0B2545;color:#ffffff;padding:5px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;border-bottom:1px solid #1e3a5f;"><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;"><span style="font-weight:800;font-size:12px;">Σ Dep. Stock Summarize</span><label style="display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;color:#bae6fd;">PC:<select id="dsSumPcSel" onchange="onDsSumFilterChange()" style="padding:1px 6px;background:#fff;color:#0f172a;border-radius:3px;font-weight:800;cursor:pointer;font-size:10px;"><option value="2026" selected>2026</option><option value="2027">2027</option><option value="ALL">ALL</option></select></label><label style="display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;color:#bae6fd;">UNIT:<select id="dsSumUnitSel" onchange="onDsSumFilterChange()" style="padding:1px 6px;background:#fff;color:#0f172a;border-radius:3px;font-weight:800;cursor:pointer;font-size:10px;"><option value="BIO" selected>BIO</option><option value="PACK">PACK</option></select></label></div><div style="display:flex;align-items:center;gap:6px;"><button type="button" onclick="exportDepStockSummaryCsv()" style="padding:3px 10px;background:#ffffff;color:#1e293b;border:1px solid #cbd5e1;border-radius:3px;font-size:10px;font-weight:700;cursor:pointer;">Excel</button><button type="button" onclick="closeDepStockSummarizeModal()" style="padding:3px 10px;background:#d96b6b;color:#fff;border:none;border-radius:3px;font-size:10px;font-weight:700;cursor:pointer;">Close</button></div></div><div id="dsSummarizeBodyWrap" style="flex:1;min-height:0;overflow:auto;padding:4px 6px;background:#f8fafc;display:flex;flex-direction:column;"></div></div>`);
   }
-
   function ensureInlineMutationPopup() {
     if (document.getElementById('dsInlineMutPopup')) return;
-    document.body.insertAdjacentHTML('beforeend', `<div id="dsInlineMutPopup" onclick="closeDsInlineMutPopup()" style="display:none;position:fixed;inset:0;z-index:100020;background:rgba(2,6,23,0.45);align-items:center;justify-content:center;padding:12px;font-family:'Segoe UI',system-ui,Arial,sans-serif;">
-      <div onclick="event.stopPropagation()" style="width:100%;max-width:340px;background:#fff;border:1px solid #94a3b8;border-radius:8px;box-shadow:0 18px 40px rgba(15,23,42,.3);overflow:hidden;">
-        <div style="background:#0047AB;color:#fff;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;"><span id="dsImpTitle" style="font-weight:800;font-size:12px;">+ Mutasi Stock</span><button type="button" onclick="closeDsInlineMutPopup()" style="background:rgba(255,255,255,.18);border:none;color:#fff;width:22px;height:22px;border-radius:4px;cursor:pointer;font-weight:700;">✕</button></div>
-        <div style="padding:12px;display:flex;flex-direction:column;gap:8px;font-size:11px;color:#1e293b;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #e2e8f0;padding-bottom:4px;"><span id="dsImpBrandLbl" style="font-weight:800;color:#0B2545;font-size:11.5px;"></span><select id="dsImpPcSel" onchange="onDsImpPcChange()" style="display:none;padding:2px 6px;border:1px solid #94a3b8;border-radius:4px;font-weight:800;font-size:10px;color:#0B2545;background:#f8fafc;cursor:pointer;"><option value="2026">PC 2026</option><option value="2027">PC 2027</option></select></div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            <label style="display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:10px;color:#475569;">From Wh (Asal)<select id="dsImpFromWh" onchange="onDsImpFromChange()" style="padding:4px 6px;border:1px solid #94a3b8;border-radius:4px;font-weight:700;color:#0f172a;background:#fff;cursor:pointer;"><option value="BJM">Banjarmasin_WH</option><option value="BTL">Batulicin_WH</option><option value="HLS">Hulu Sungai_WH</option></select></label>
-            <label style="display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:10px;color:#475569;">To Wh (Tujuan)<select id="dsImpToWh" onchange="onDsImpToChange()" style="padding:4px 6px;border:1px solid #94a3b8;border-radius:4px;font-weight:700;color:#0f172a;background:#fff;cursor:pointer;"><option value="BJM">Banjarmasin_WH</option><option value="BTL">Batulicin_WH</option><option value="HLS">Hulu Sungai_WH</option></select></label>
-          </div>
-          <label style="display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:10px;color:#475569;"><span id="dsImpQtyLabel">Qty Mutasi</span><input id="dsImpQty" type="number" min="0" step="any" oninput="validateDsImpQty()" style="padding:5px 8px;border:1px solid #0047AB;border-radius:4px;font-weight:800;font-size:12px;text-align:right;color:#0f172a;"/></label>
-          <div id="dsImpMaxInfo" style="font-size:10px;font-weight:600;color:#0f766e;"></div>
-          <div id="dsImpErr" style="display:none;font-size:10px;font-weight:700;color:#dc2626;background:#fef2f2;border:1px solid #fecaca;padding:4px 6px;border-radius:4px;"></div>
-          <div id="dsImpRecBox" style="display:none;font-size:9.5px;line-height:1.35;color:#78350f;background:#fffbeb;border:1px solid #fcd34d;padding:5px 7px;border-radius:4px;"></div>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:6px;border-top:1px solid #e2e8f0;">
-            <button type="button" id="dsImpDelBtn" onclick="deleteDsInlineMutation()" style="display:none;padding:4px 10px;background:#dc2626;color:#fff;border:none;border-radius:4px;font-size:10.5px;font-weight:700;cursor:pointer;">Delete</button>
-            <div style="display:flex;gap:6px;margin-left:auto;"><button type="button" onclick="closeDsInlineMutPopup()" style="padding:4px 10px;background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;border-radius:4px;font-size:10.5px;font-weight:700;cursor:pointer;">Cancel</button><button type="button" id="dsImpSaveBtn" onclick="saveDsInlineMutation()" style="padding:4px 12px;background:#0047AB;color:#fff;border:none;border-radius:4px;font-size:10.5px;font-weight:700;cursor:pointer;">Save</button></div>
-          </div>
-        </div>
-      </div>
-    </div>`);
+    document.body.insertAdjacentHTML('beforeend', `<div id="dsInlineMutPopup" onclick="closeDsInlineMutPopup()" style="display:none;position:fixed;inset:0;z-index:100020;background:rgba(2,6,23,0.45);align-items:center;justify-content:center;padding:12px;font-family:'Segoe UI',system-ui,Arial,sans-serif;"><div onclick="event.stopPropagation()" style="width:100%;max-width:340px;background:#fff;border:1px solid #94a3b8;border-radius:8px;box-shadow:0 18px 40px rgba(15,23,42,.3);overflow:hidden;"><div style="background:#0047AB;color:#fff;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;"><span id="dsImpTitle" style="font-weight:800;font-size:12px;">+ Mutasi Stock</span><button type="button" onclick="closeDsInlineMutPopup()" style="background:rgba(255,255,255,.18);border:none;color:#fff;width:22px;height:22px;border-radius:4px;cursor:pointer;font-weight:700;">✕</button></div><div style="padding:12px;display:flex;flex-direction:column;gap:8px;font-size:11px;color:#1e293b;"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #e2e8f0;padding-bottom:4px;"><span id="dsImpBrandLbl" style="font-weight:800;color:#0B2545;font-size:11.5px;"></span><select id="dsImpPcSel" onchange="onDsImpPcChange()" style="display:none;padding:2px 6px;border:1px solid #94a3b8;border-radius:4px;font-weight:800;font-size:10px;color:#0B2545;background:#f8fafc;cursor:pointer;"><option value="2026">PC 2026</option><option value="2027">PC 2027</option></select></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><label style="display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:10px;color:#475569;">From Wh (Asal)<select id="dsImpFromWh" onchange="onDsImpFromChange()" style="padding:4px 6px;border:1px solid #94a3b8;border-radius:4px;font-weight:700;color:#0f172a;background:#fff;cursor:pointer;"><option value="BJM">Banjarmasin_WH</option><option value="BTL">Batulicin_WH</option><option value="HLS">Hulu Sungai_WH</option></select></label><label style="display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:10px;color:#475569;">To Wh (Tujuan)<select id="dsImpToWh" onchange="onDsImpToChange()" style="padding:4px 6px;border:1px solid #94a3b8;border-radius:4px;font-weight:700;color:#0f172a;background:#fff;cursor:pointer;"><option value="BJM">Banjarmasin_WH</option><option value="BTL">Batulicin_WH</option><option value="HLS">Hulu Sungai_WH</option></select></label></div><label style="display:flex;flex-direction:column;gap:3px;font-weight:700;font-size:10px;color:#475569;"><span id="dsImpQtyLabel">Qty Mutasi</span><input id="dsImpQty" type="number" min="0" step="any" oninput="validateDsImpQty()" style="padding:5px 8px;border:1px solid #0047AB;border-radius:4px;font-weight:800;font-size:12px;text-align:right;color:#0f172a;"/></label><div id="dsImpMaxInfo" style="font-size:10px;font-weight:600;color:#0f766e;"></div><div id="dsImpErr" style="display:none;font-size:10px;font-weight:700;color:#dc2626;background:#fef2f2;border:1px solid #fecaca;padding:4px 6px;border-radius:4px;"></div><div id="dsImpRecBox" style="display:none;font-size:9.5px;line-height:1.35;color:#78350f;background:#fffbeb;border:1px solid #fcd34d;padding:5px 7px;border-radius:4px;"></div><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:6px;border-top:1px solid #e2e8f0;"><button type="button" id="dsImpDelBtn" onclick="deleteDsInlineMutation()" style="display:none;padding:4px 10px;background:#dc2626;color:#fff;border:none;border-radius:4px;font-size:10.5px;font-weight:700;cursor:pointer;">Delete</button><div style="display:flex;gap:6px;margin-left:auto;"><button type="button" onclick="closeDsInlineMutPopup()" style="padding:4px 10px;background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;border-radius:4px;font-size:10.5px;font-weight:700;cursor:pointer;">Cancel</button><button type="button" id="dsImpSaveBtn" onclick="saveDsInlineMutation()" style="padding:4px 12px;background:#0047AB;color:#fff;border:none;border-radius:4px;font-size:10.5px;font-weight:700;cursor:pointer;">Save</button></div></div></div></div></div>`);
   }
 
   function getWhStockForBrandAndPc(bk, pc, unit) {
     const isPack = unit === 'PACK', stk = { BJM:0, BTL:0, HLS:0 };
-    (dsState.allAccessibleEnriched.length ? dsState.allAccessibleEnriched : dsState.rawRecords).forEach(r => {
-      if (normalizeBrandKey(r['Brand']) !== bk) return; const wb = whBucket(r['Wh']); if (!wb || wb === 'KA') return;
-      stk[wb] += pc === '2026' ? (isPack ? (+r['Stock Pack PC 2026'] || 0) : (+r['Bio PC 2026'] || 0)) : (isPack ? (+r['Stock Pack PC 2027'] || 0) : (+r['Bio PC 2027'] || 0));
-    });
+    (dsState.allAccessibleEnriched.length ? dsState.allAccessibleEnriched : dsState.rawRecords).forEach(r => { if (normalizeBrandKey(r['Brand']) !== bk) return; const wb = whBucket(r['Wh']); if (!wb || wb === 'KA') return; stk[wb] += pc === '2026' ? (isPack ? (+r['Stock Pack PC 2026'] || 0) : (+r['Bio PC 2026'] || 0)) : (isPack ? (+r['Stock Pack PC 2027'] || 0) : (+r['Bio PC 2027'] || 0)); });
     return stk;
   }
   function buildBrandMatrixData() {
@@ -293,14 +287,7 @@
     const spTh = '<th style="width:6px;min-width:6px;background:#f8fafc;border:none;padding:0;"></th>', spTd = '<td style="width:6px;min-width:6px;background:#f8fafc;border:none;padding:0;"></td>';
     const cTd = 'padding:1px 3px;border:1px solid #cbd5e1;text-align:center;line-height:1.15;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:9.5px;', cTh = 'padding:2px 3px;border:1px solid #64748b;text-align:center;line-height:1.15;white-space:nowrap;font-size:9.5px;', numW = 'width:40px;min-width:36px;';
     const mutCell = (r, wb) => `<td style="${cTd}background:#fff;color:#0f172a;width:48px;min-width:44px;padding:1px 2px;"><div style="display:flex;align-items:center;justify-content:space-between;gap:2px;"><span style="flex:1;text-align:center;font-weight:${r.allocIn[wb]>0?'700':'400'};color:${r.allocIn[wb]>0?'#0047AB':'#94a3b8'};">${fAlloc(r.allocIn[wb]||0)}</span><button type="button" data-brand="${esc(r.brand)}" data-to="${wb}" onclick="openDsInlineMutPopup(this.dataset.brand,this.dataset.to)" title="Tambah / Edit Mutasi ke ${wb}" style="width:13px;height:13px;line-height:11px;font-size:9.5px;font-weight:900;background:#e0ecff;color:#0047AB;border:1px solid #93c5fd;border-radius:2px;cursor:pointer;padding:0;flex-shrink:0;">+</button></div></td>`;
-    wrap.innerHTML = `<table style="width:100%;height:100%;border-collapse:collapse;background:#fff;font-family:'Segoe UI',system-ui,Arial,sans-serif;">
-      <thead style="position:sticky;top:0;z-index:10;user-select:none;">
-        <tr style="font-weight:800;color:#fff;height:21px;"><th colspan="4" style="${cTh}background:#0B2545;">Grand Total</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.BJM)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.BTL)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.HLS)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.actTot)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.KA)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.allTot)}</th>${spTh}<th style="${cTh}${numW}background:#0047AB;color:#fff;">${fmtNum(gt.aBJM)}</th><th style="${cTh}${numW}background:#0047AB;color:#fff;">${fmtNum(gt.aBTL)}</th><th style="${cTh}${numW}background:#0047AB;color:#fff;">${fmtNum(gt.aHLS)}</th><th style="${cTh}${numW}background:#0047AB;color:#fff;">${fmtNum(gt.aTot)}</th>${spTh}<th style="${cTh}${numW}background:#7030A0;">${fmtNum(gt.remBJM)}</th><th style="${cTh}${numW}background:#7030A0;">${fmtNum(gt.remBTL)}</th><th style="${cTh}${numW}background:#7030A0;">${fmtNum(gt.remHLS)}</th>${spTh}<th style="${cTh}${numW}background:#215921;">${Math.round(gt.cov.BJM)}</th><th style="${cTh}${numW}background:#215921;">${Math.round(gt.cov.BTL)}</th><th style="${cTh}${numW}background:#215921;">${Math.round(gt.cov.HLS)}</th><th style="${cTh}${numW}background:#215921;">${Math.round(gt.cov.TOT)}</th>${spTh}<th style="${cTh}${numW}background:#0F766E;">${fAvg(gt.rBJM)}</th><th style="${cTh}${numW}background:#0F766E;">${fAvg(gt.rBTL)}</th><th style="${cTh}${numW}background:#0F766E;">${fAvg(gt.rHLS)}</th><th style="${cTh}${numW}background:#0F766E;">${fAvg(gt.rTot)}</th></tr>
-        <tr style="font-weight:800;color:#fff;height:18px;"><th rowspan="2" style="${cTh}background:#0B2545;width:1%;">Prod. St</th><th rowspan="2" style="${cTh}background:#0B2545;width:1%;">Brand St</th><th rowspan="2" style="${cTh}background:#0B2545;width:1%;">Focus</th><th rowspan="2" style="${cTh}background:#0B2545;width:1%;padding-left:6px;padding-right:6px;">Brand</th><th colspan="3" style="${cTh}background:#0B2545;">ACT STOCK ${pcLbl}</th><th colspan="3" style="${cTh}background:#0B2545;">TOTAL STOCK ${pcLbl}</th>${spTh}<th colspan="4" style="${cTh}background:#0047AB;color:#fff;">MUTATION STOCK PC ${pcLbl}</th>${spTh}<th colspan="3" style="${cTh}background:#7030A0;">REMAINING + ALLOCATION</th>${spTh}<th colspan="4" style="${cTh}background:#215921;">STOCK COVER DAY</th>${spTh}<th colspan="4" style="${cTh}background:#0F766E;">AVG VOL / DAY (L3M)</th></tr>
-        <tr style="font-weight:700;color:#fff;height:17px;"><th style="${cTh}background:#0B2545;">BJM</th><th style="${cTh}background:#0B2545;">BTL</th><th style="${cTh}background:#0B2545;">HLS</th><th style="${cTh}background:#0B2545;">TOTAL GT</th><th style="${cTh}background:#0B2545;">KA</th><th style="${cTh}background:#0B2545;">TOTAL KA</th>${spTh}<th style="${cTh}background:#0047AB;color:#fff;">BJM</th><th style="${cTh}background:#0047AB;color:#fff;">BTL</th><th style="${cTh}background:#0047AB;color:#fff;">HLS</th><th style="${cTh}background:#0047AB;color:#fff;">TOTAL</th>${spTh}<th style="${cTh}background:#7030A0;">BJM</th><th style="${cTh}background:#7030A0;">BTL</th><th style="${cTh}background:#7030A0;">HLS</th>${spTh}<th style="${cTh}background:#215921;">BJM</th><th style="${cTh}background:#215921;">BTL</th><th style="${cTh}background:#215921;">HLS</th><th style="${cTh}background:#215921;">TOTAL</th>${spTh}<th style="${cTh}background:#0F766E;">BJM</th><th style="${cTh}background:#0F766E;">BTL</th><th style="${cTh}background:#0F766E;">HLS</th><th style="${cTh}background:#0F766E;">TOTAL</th></tr>
-      </thead>
-      <tbody>${rows.map(r => `<tr style="font-weight:600;"><td style="${cTd}background:#fff;width:1%;">${formatVirtualPillHtml(r.prodStatus,'prodStatus')}</td><td style="${cTd}background:#fff;width:1%;">${formatVirtualPillHtml(r.brandStatus,'brandStatus')}</td><td style="${cTd}background:#fff;width:1%;">${formatVirtualPillHtml(r.brandFocus,'brandFocus')}</td><td style="${cTd}text-align:left;padding:1px 6px;width:1%;font-weight:700;background:#fff;color:#0f172a;">${esc(r.brand)}</td><td style="${cTd}background:#fff;color:#0f172a;">${f(r.stk.BJM)}</td><td style="${cTd}background:#fff;color:#0f172a;">${f(r.stk.BTL)}</td><td style="${cTd}background:#fff;color:#0f172a;">${f(r.stk.HLS)}</td><td style="${cTd}font-weight:700;${totalSoftStyle(r.actTot)}">${f(r.actTot)}</td><td style="${cTd}background:#fff;color:#0f172a;">${r.stk.KA>0?f(r.stk.KA):''}</td><td style="${cTd}font-weight:700;${totalSoftStyle(r.allTot)}">${f(r.allTot)}</td>${spTd}${mutCell(r,'BJM')}${mutCell(r,'BTL')}${mutCell(r,'HLS')}<td style="${cTd}font-weight:700;${r.allocTot>0?'background:#DBEAFE;color:#1E3A8A;':'background:#F1F5F9;color:#94A3B8;'}">${fAlloc(r.allocTot)}</td>${spTd}<td style="${cTd}background:#fff;color:#0f172a;">${fRem(r.rem.BJM)}</td><td style="${cTd}background:#fff;color:#0f172a;">${fRem(r.rem.BTL)}</td><td style="${cTd}background:#fff;color:#0f172a;">${fRem(r.rem.HLS)}</td>${spTd}<td style="${cTd}${coverCellStyle(r.cov.BJM,r.rem.BJM)}">${r.rate.BJM>0?fmtDec1(r.cov.BJM):''}</td><td style="${cTd}${coverCellStyle(r.cov.BTL,r.rem.BTL)}">${r.rate.BTL>0?fmtDec1(r.cov.BTL):''}</td><td style="${cTd}${coverCellStyle(r.cov.HLS,r.rem.HLS)}">${r.rate.HLS>0?fmtDec1(r.cov.HLS):''}</td><td style="${cTd}font-weight:700;${coverCellStyle(r.cov.TOT,r.remTot)}">${r.rateTot>0?fmtDec1(r.cov.TOT):''}</td>${spTd}<td style="${cTd}background:#fff;color:#0f172a;">${fAvg(r.rate.BJM)}</td><td style="${cTd}background:#fff;color:#0f172a;">${fAvg(r.rate.BTL)}</td><td style="${cTd}background:#fff;color:#0f172a;">${fAvg(r.rate.HLS)}</td><td style="${cTd}font-weight:700;background:#CCFBF1;color:#115E59;">${fAvg(r.rateTot)}</td></tr>`).join('')}</tbody>
-    </table>`;
+    wrap.innerHTML = `<table style="width:100%;height:100%;border-collapse:collapse;background:#fff;font-family:'Segoe UI',system-ui,Arial,sans-serif;"><thead style="position:sticky;top:0;z-index:10;user-select:none;"><tr style="font-weight:800;color:#fff;height:21px;"><th colspan="4" style="${cTh}background:#0B2545;">Grand Total</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.BJM)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.BTL)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.HLS)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.actTot)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.KA)}</th><th style="${cTh}${numW}background:#0B2545;">${fmtNum(gt.allTot)}</th>${spTh}<th style="${cTh}${numW}background:#0047AB;color:#fff;">${fmtNum(gt.aBJM)}</th><th style="${cTh}${numW}background:#0047AB;color:#fff;">${fmtNum(gt.aBTL)}</th><th style="${cTh}${numW}background:#0047AB;color:#fff;">${fmtNum(gt.aHLS)}</th><th style="${cTh}${numW}background:#0047AB;color:#fff;">${fmtNum(gt.aTot)}</th>${spTh}<th style="${cTh}${numW}background:#7030A0;">${fmtNum(gt.remBJM)}</th><th style="${cTh}${numW}background:#7030A0;">${fmtNum(gt.remBTL)}</th><th style="${cTh}${numW}background:#7030A0;">${fmtNum(gt.remHLS)}</th>${spTh}<th style="${cTh}${numW}background:#215921;">${Math.round(gt.cov.BJM)}</th><th style="${cTh}${numW}background:#215921;">${Math.round(gt.cov.BTL)}</th><th style="${cTh}${numW}background:#215921;">${Math.round(gt.cov.HLS)}</th><th style="${cTh}${numW}background:#215921;">${Math.round(gt.cov.TOT)}</th>${spTh}<th style="${cTh}${numW}background:#0F766E;">${fAvg(gt.rBJM)}</th><th style="${cTh}${numW}background:#0F766E;">${fAvg(gt.rBTL)}</th><th style="${cTh}${numW}background:#0F766E;">${fAvg(gt.rHLS)}</th><th style="${cTh}${numW}background:#0F766E;">${fAvg(gt.rTot)}</th></tr><tr style="font-weight:800;color:#fff;height:18px;"><th rowspan="2" style="${cTh}background:#0B2545;width:1%;">Prod. St</th><th rowspan="2" style="${cTh}background:#0B2545;width:1%;">Brand St</th><th rowspan="2" style="${cTh}background:#0B2545;width:1%;">Focus</th><th rowspan="2" style="${cTh}background:#0B2545;width:1%;padding-left:6px;padding-right:6px;">Brand</th><th colspan="3" style="${cTh}background:#0B2545;">ACT STOCK ${pcLbl}</th><th colspan="3" style="${cTh}background:#0B2545;">TOTAL STOCK ${pcLbl}</th>${spTh}<th colspan="4" style="${cTh}background:#0047AB;color:#fff;">MUTATION STOCK PC ${pcLbl}</th>${spTh}<th colspan="3" style="${cTh}background:#7030A0;">REMAINING + ALLOCATION</th>${spTh}<th colspan="4" style="${cTh}background:#215921;">STOCK COVER DAY</th>${spTh}<th colspan="4" style="${cTh}background:#0F766E;">AVG VOL / DAY (L3M)</th></tr><tr style="font-weight:700;color:#fff;height:17px;"><th style="${cTh}background:#0B2545;">BJM</th><th style="${cTh}background:#0B2545;">BTL</th><th style="${cTh}background:#0B2545;">HLS</th><th style="${cTh}background:#0B2545;">TOTAL GT</th><th style="${cTh}background:#0B2545;">KA</th><th style="${cTh}background:#0B2545;">TOTAL KA</th>${spTh}<th style="${cTh}background:#0047AB;color:#fff;">BJM</th><th style="${cTh}background:#0047AB;color:#fff;">BTL</th><th style="${cTh}background:#0047AB;color:#fff;">HLS</th><th style="${cTh}background:#0047AB;color:#fff;">TOTAL</th>${spTh}<th style="${cTh}background:#7030A0;">BJM</th><th style="${cTh}background:#7030A0;">BTL</th><th style="${cTh}background:#7030A0;">HLS</th>${spTh}<th style="${cTh}background:#215921;">BJM</th><th style="${cTh}background:#215921;">BTL</th><th style="${cTh}background:#215921;">HLS</th><th style="${cTh}background:#215921;">TOTAL</th>${spTh}<th style="${cTh}background:#0F766E;">BJM</th><th style="${cTh}background:#0F766E;">BTL</th><th style="${cTh}background:#0F766E;">HLS</th><th style="${cTh}background:#0F766E;">TOTAL</th></tr></thead><tbody>${rows.map(r => `<tr style="font-weight:600;"><td style="${cTd}background:#fff;width:1%;">${formatVirtualPillHtml(r.prodStatus,'prodStatus')}</td><td style="${cTd}background:#fff;width:1%;">${formatVirtualPillHtml(r.brandStatus,'brandStatus')}</td><td style="${cTd}background:#fff;width:1%;">${formatVirtualPillHtml(r.brandFocus,'brandFocus')}</td><td style="${cTd}text-align:left;padding:1px 6px;width:1%;font-weight:700;background:#fff;color:#0f172a;">${esc(r.brand)}</td><td style="${cTd}background:#fff;color:#0f172a;">${f(r.stk.BJM)}</td><td style="${cTd}background:#fff;color:#0f172a;">${f(r.stk.BTL)}</td><td style="${cTd}background:#fff;color:#0f172a;">${f(r.stk.HLS)}</td><td style="${cTd}font-weight:700;${totalSoftStyle(r.actTot)}">${f(r.actTot)}</td><td style="${cTd}background:#fff;color:#0f172a;">${r.stk.KA>0?f(r.stk.KA):''}</td><td style="${cTd}font-weight:700;${totalSoftStyle(r.allTot)}">${f(r.allTot)}</td>${spTd}${mutCell(r,'BJM')}${mutCell(r,'BTL')}${mutCell(r,'HLS')}<td style="${cTd}font-weight:700;${r.allocTot>0?'background:#DBEAFE;color:#1E3A8A;':'background:#F1F5F9;color:#94A3B8;'}">${fAlloc(r.allocTot)}</td>${spTd}<td style="${cTd}background:#fff;color:#0f172a;">${fRem(r.rem.BJM)}</td><td style="${cTd}background:#fff;color:#0f172a;">${fRem(r.rem.BTL)}</td><td style="${cTd}background:#fff;color:#0f172a;">${fRem(r.rem.HLS)}</td>${spTd}<td style="${cTd}${coverCellStyle(r.cov.BJM,r.rem.BJM)}">${r.rate.BJM>0?fmtDec1(r.cov.BJM):''}</td><td style="${cTd}${coverCellStyle(r.cov.BTL,r.rem.BTL)}">${r.rate.BTL>0?fmtDec1(r.cov.BTL):''}</td><td style="${cTd}${coverCellStyle(r.cov.HLS,r.rem.HLS)}">${r.rate.HLS>0?fmtDec1(r.cov.HLS):''}</td><td style="${cTd}font-weight:700;${coverCellStyle(r.cov.TOT,r.remTot)}">${r.rateTot>0?fmtDec1(r.cov.TOT):''}</td>${spTd}<td style="${cTd}background:#fff;color:#0f172a;">${fAvg(r.rate.BJM)}</td><td style="${cTd}background:#fff;color:#0f172a;">${fAvg(r.rate.BTL)}</td><td style="${cTd}background:#fff;color:#0f172a;">${fAvg(r.rate.HLS)}</td><td style="${cTd}font-weight:700;background:#CCFBF1;color:#115E59;">${fAvg(r.rateTot)}</td></tr>`).join('')}</tbody></table>`;
   }
 
   function syncPopupFieldsForTarget() {
@@ -314,83 +301,31 @@
     document.getElementById('dsImpQty').value = ex ? (isPack ? Math.round(ex.pack || ex.bio * ctx.ratio) : Number(ex.bio).toFixed(2)) : '';
     document.getElementById('dsImpDelBtn').style.display = ex ? 'inline-block' : 'none';
     const recBox = document.getElementById('dsImpRecBox');
-    if (recBox) {
-      const recs = (dsState.intelligence?.mutations || []).filter(m => normalizeBrandKey(m.brand) === ctx.bk);
-      if (recs.length) {
-        recBox.style.display = 'block';
-        recBox.innerHTML = `<div style="font-weight:800;margin-bottom:2px;">💡 Recommendation Mutation:</div>` + recs.map(m => `<div>• ${esc(m.fromWh)} → <b>${esc(m.toWh)}</b>: <b>${isPack ? `${fmtNum(m.transferPack)} Pack` : `${fmtBio(m.transferBio)} Bio`}</b> <span style="color:#92400e;">(${esc(m.toCover)})</span></div>`).join('');
-      } else { recBox.style.display = 'none'; recBox.innerHTML = ''; }
-    }
+    if (recBox) { const recs = (dsState.intelligence?.mutations || []).filter(m => normalizeBrandKey(m.brand) === ctx.bk); if (recs.length) { recBox.style.display = 'block'; recBox.innerHTML = `<div style="font-weight:800;margin-bottom:2px;">💡 Recommendation Mutation:</div>` + recs.map(m => `<div>• ${esc(m.fromWh)} → <b>${esc(m.toWh)}</b>: <b>${isPack ? `${fmtNum(m.transferPack)} Pack` : `${fmtBio(m.transferBio)} Bio`}</b> <span style="color:#92400e;">(${esc(m.toCover)})</span></div>`).join(''); } else { recBox.style.display = 'none'; recBox.innerHTML = ''; } }
     window.onDsImpFromChange();
   }
-
-  window.openDsInlineMutPopup = (brand, toCode) => {
-    ensureInlineMutationPopup();
-    const { rows, pc, unit } = buildBrandMatrixData(), isPack = unit === 'PACK', row = rows.find(x => normalizeBrandKey(x.brand) === normalizeBrandKey(brand)); if (!row) return;
-    const targetPc = pc === 'ALL' ? '2026' : pc;
-    dsState.activePopupCtx = { brand:row.brand, bk:row.bk, toCode, pc:targetPc, unit, ratio:row.ratio || 500, stk:getWhStockForBrandAndPc(row.bk, targetPc, unit), hasExisting:false };
-    document.getElementById('dsImpBrandLbl').textContent = row.brand;
-    const pcSel = document.getElementById('dsImpPcSel'); pcSel.style.display = pc === 'ALL' ? 'inline-block' : 'none'; pcSel.value = targetPc;
-    document.getElementById('dsImpQtyLabel').textContent = `Qty Mutasi (${isPack ? 'PACK' : 'BIO'})`;
-    syncPopupFieldsForTarget(); document.getElementById('dsInlineMutPopup').style.display = 'flex';
-    setTimeout(() => document.getElementById('dsImpQty')?.focus(), 40);
-  };
+  window.openDsInlineMutPopup = (brand, toCode) => { ensureInlineMutationPopup(); const { rows, pc, unit } = buildBrandMatrixData(), isPack = unit === 'PACK', row = rows.find(x => normalizeBrandKey(x.brand) === normalizeBrandKey(brand)); if (!row) return; const targetPc = pc === 'ALL' ? '2026' : pc; dsState.activePopupCtx = { brand:row.brand, bk:row.bk, toCode, pc:targetPc, unit, ratio:row.ratio || 500, stk:getWhStockForBrandAndPc(row.bk, targetPc, unit), hasExisting:false }; document.getElementById('dsImpBrandLbl').textContent = row.brand; const pcSel = document.getElementById('dsImpPcSel'); pcSel.style.display = pc === 'ALL' ? 'inline-block' : 'none'; pcSel.value = targetPc; document.getElementById('dsImpQtyLabel').textContent = `Qty Mutasi (${isPack ? 'PACK' : 'BIO'})`; syncPopupFieldsForTarget(); document.getElementById('dsInlineMutPopup').style.display = 'flex'; setTimeout(() => document.getElementById('dsImpQty')?.focus(), 40); };
   window.closeDsInlineMutPopup = () => { const m = document.getElementById('dsInlineMutPopup'); if (m) m.style.display = 'none'; dsState.activePopupCtx = null; };
   window.onDsImpPcChange = () => { if (!dsState.activePopupCtx) return; dsState.activePopupCtx.pc = document.getElementById('dsImpPcSel')?.value || '2026'; syncPopupFieldsForTarget(); };
   window.onDsImpToChange = () => { const ctx = dsState.activePopupCtx; if (!ctx) return; ctx.toCode = document.getElementById('dsImpToWh')?.value || 'BTL'; const fSel = document.getElementById('dsImpFromWh'); if (fSel && fSel.value === ctx.toCode) fSel.value = ctx.toCode === 'BJM' ? 'BTL' : 'BJM'; syncPopupFieldsForTarget(); };
   window.onDsImpFromChange = () => { const ctx = dsState.activePopupCtx; if (!ctx) return; const fw = document.getElementById('dsImpFromWh')?.value || '', max = ctx.stk[fw] || 0; document.getElementById('dsImpMaxInfo').textContent = `Maks. dari ${WH_CODE_TO_LABEL[fw] || fw}: ${ctx.unit === 'PACK' ? fmtNum(max) : fmtBio(max)} ${ctx.unit}`; window.validateDsImpQty(); };
-  window.validateDsImpQty = () => {
-    const ctx = dsState.activePopupCtx; if (!ctx) return false;
-    const fw = document.getElementById('dsImpFromWh')?.value || '', tw = document.getElementById('dsImpToWh')?.value || '', max = ctx.stk[fw] || 0, val = Number(document.getElementById('dsImpQty')?.value || 0);
-    const err = document.getElementById('dsImpErr'), btn = document.getElementById('dsImpSaveBtn');
-    const msg = fw === tw ? 'From Wh dan To Wh tidak boleh sama.' : val < 0 ? 'Qty tidak boleh negatif.' : val > max + 1e-6 ? `Melebihi stok ${WH_CODE_TO_LABEL[fw] || fw}! Maksimal ${ctx.unit === 'PACK' ? fmtNum(max) : fmtBio(max)} ${ctx.unit}.` : '';
-    err.style.display = msg ? 'block' : 'none'; err.textContent = msg;
-    const ok = !msg && val > 0; btn.disabled = !ok; btn.style.background = ok ? '#0047AB' : '#cbd5e1'; btn.style.cursor = ok ? 'pointer' : 'not-allowed'; return ok;
-  };
-  window.saveDsInlineMutation = async () => {
-    const ctx = dsState.activePopupCtx; if (!ctx || !window.validateDsImpQty()) return;
-    const fw = document.getElementById('dsImpFromWh').value, tw = document.getElementById('dsImpToWh').value, rawQ = Number(document.getElementById('dsImpQty').value || 0);
-    const bio = ctx.unit === 'PACK' ? (rawQ / (ctx.ratio || 500)) : rawQ, pack = ctx.unit === 'PACK' ? Math.round(rawQ) : Math.round(rawQ * (ctx.ratio || 500));
-    const btn = document.getElementById('dsImpSaveBtn'), prev = [...dsState.mutationPlans]; btn.disabled = true; btn.textContent = 'Saving...';
-    dsState.mutationPlans = dsState.mutationPlans.filter(p => !(normalizeBrandKey(p.brand) === ctx.bk && p.pc === ctx.pc && whBucket(p.toWh) === tw));
-    dsState.mutationPlans.push({ pc:ctx.pc, brand:ctx.brand, fromWh:WH_CODE_TO_LABEL[fw], toWh:WH_CODE_TO_LABEL[tw], bio:Number(bio.toFixed(4)), pack });
-    try { await saveMutationPlansToCloudflare(ctx.pc); window.closeDsInlineMutPopup(); refreshTableInstant(); typeof showToast === 'function' && showToast(`Mutasi ${ctx.brand} [PC ${ctx.pc}] (${fw} → ${tw}) tersimpan di Cloudflare!`, 'success'); }
-    catch (e) { dsState.mutationPlans = prev; typeof showToast === 'function' && showToast('Gagal menyimpan ke Cloudflare: ' + e.message, 'error'); }
-    finally { btn.textContent = 'Save'; btn.disabled = false; }
-  };
-  window.deleteDsInlineMutation = async () => {
-    const ctx = dsState.activePopupCtx; if (!ctx) return;
-    const tw = document.getElementById('dsImpToWh')?.value || ctx.toCode, prev = [...dsState.mutationPlans];
-    dsState.mutationPlans = dsState.mutationPlans.filter(p => !(normalizeBrandKey(p.brand) === ctx.bk && p.pc === ctx.pc && whBucket(p.toWh) === tw));
-    try { await saveMutationPlansToCloudflare(ctx.pc); window.closeDsInlineMutPopup(); refreshTableInstant(); typeof showToast === 'function' && showToast(`Mutasi ${ctx.brand} [PC ${ctx.pc}] ke ${tw} dihapus dari Cloudflare.`, 'info'); }
-    catch (e) { dsState.mutationPlans = prev; typeof showToast === 'function' && showToast('Gagal menghapus di Cloudflare: ' + e.message, 'error'); }
-  };
-
+  window.validateDsImpQty = () => { const ctx = dsState.activePopupCtx; if (!ctx) return false; const fw = document.getElementById('dsImpFromWh')?.value || '', tw = document.getElementById('dsImpToWh')?.value || '', max = ctx.stk[fw] || 0, val = Number(document.getElementById('dsImpQty')?.value || 0), err = document.getElementById('dsImpErr'), btn = document.getElementById('dsImpSaveBtn'), msg = fw === tw ? 'From Wh dan To Wh tidak boleh sama.' : val < 0 ? 'Qty tidak boleh negatif.' : val > max + 1e-6 ? `Melebihi stok ${WH_CODE_TO_LABEL[fw] || fw}! Maksimal ${ctx.unit === 'PACK' ? fmtNum(max) : fmtBio(max)} ${ctx.unit}.` : ''; err.style.display = msg ? 'block' : 'none'; err.textContent = msg; const ok = !msg && val > 0; btn.disabled = !ok; btn.style.background = ok ? '#0047AB' : '#cbd5e1'; btn.style.cursor = ok ? 'pointer' : 'not-allowed'; return ok; };
+  window.saveDsInlineMutation = async () => { const ctx = dsState.activePopupCtx; if (!ctx || !window.validateDsImpQty()) return; const fw = document.getElementById('dsImpFromWh').value, tw = document.getElementById('dsImpToWh').value, rawQ = Number(document.getElementById('dsImpQty').value || 0), bio = ctx.unit === 'PACK' ? (rawQ / (ctx.ratio || 500)) : rawQ, pack = ctx.unit === 'PACK' ? Math.round(rawQ) : Math.round(rawQ * (ctx.ratio || 500)), btn = document.getElementById('dsImpSaveBtn'), prev = [...dsState.mutationPlans]; btn.disabled = true; btn.textContent = 'Saving...'; dsState.mutationPlans = dsState.mutationPlans.filter(p => !(normalizeBrandKey(p.brand) === ctx.bk && p.pc === ctx.pc && whBucket(p.toWh) === tw)); dsState.mutationPlans.push({ pc:ctx.pc, brand:ctx.brand, fromWh:WH_CODE_TO_LABEL[fw], toWh:WH_CODE_TO_LABEL[tw], bio:Number(bio.toFixed(4)), pack }); try { await saveMutationPlansToCloudflare(ctx.pc); window.closeDsInlineMutPopup(); refreshTableInstant(); typeof showToast === 'function' && showToast(`Mutasi ${ctx.brand} [PC ${ctx.pc}] (${fw} → ${tw}) tersimpan!`, 'success'); } catch (e) { dsState.mutationPlans = prev; typeof showToast === 'function' && showToast('Gagal menyimpan: ' + e.message, 'error'); } finally { btn.textContent = 'Save'; btn.disabled = false; } };
+  window.deleteDsInlineMutation = async () => { const ctx = dsState.activePopupCtx; if (!ctx) return; const tw = document.getElementById('dsImpToWh')?.value || ctx.toCode, prev = [...dsState.mutationPlans]; dsState.mutationPlans = dsState.mutationPlans.filter(p => !(normalizeBrandKey(p.brand) === ctx.bk && p.pc === ctx.pc && whBucket(p.toWh) === tw)); try { await saveMutationPlansToCloudflare(ctx.pc); window.closeDsInlineMutPopup(); refreshTableInstant(); typeof showToast === 'function' && showToast(`Mutasi ${ctx.brand} [PC ${ctx.pc}] ke ${tw} dihapus.`, 'info'); } catch (e) { dsState.mutationPlans = prev; typeof showToast === 'function' && showToast('Gagal menghapus: ' + e.message, 'error'); } };
   window.onDsSumFilterChange = () => { dsState.sumPc = document.getElementById('dsSumPcSel')?.value || '2026'; dsState.sumUnit = document.getElementById('dsSumUnitSel')?.value || 'BIO'; renderDsSummarizeMatrix(); };
   window.openDepStockSummarizeModal = () => { if (!dsState.hasQueried || !dsState.filteredRecords.length) return; ensureSummarizeModal(); const pcS = document.getElementById('dsSumPcSel'), uS = document.getElementById('dsSumUnitSel'); if (pcS) pcS.value = dsState.sumPc || '2026'; if (uS) uS.value = dsState.sumUnit === 'PACK' ? 'PACK' : 'BIO'; renderDsSummarizeMatrix(); const m = document.getElementById('dsSummarizeModal'); if (m) { m.classList.remove('hidden'); m.style.display = 'flex'; } };
   window.closeDepStockSummarizeModal = () => { window.closeDsInlineMutPopup(); const m = document.getElementById('dsSummarizeModal'); if (m) { m.classList.add('hidden'); m.style.display = 'none'; } };
-  window.exportDepStockSummaryCsv = () => {
-    const { rows, pc, unit } = buildBrandMatrixData(), isP = unit === 'PACK', fx = v => isP ? Math.round(v) : (Number(v) || 0).toFixed(2);
-    const lines = [`Prod. Status,Brand Status,Brand Focus,Brand,ACT BJM,ACT BTL,ACT HLS,TOTAL GT,KA,TOTAL KA,MUT BJM,MUT BTL,MUT HLS,MUT TOTAL,REM+ALLOC BJM,REM+ALLOC BTL,REM+ALLOC HLS,COV BJM,COV BTL,COV HLS,COV TOT,AVG VOL/DAY (L3M) BJM,AVG VOL/DAY (L3M) BTL,AVG VOL/DAY (L3M) HLS,AVG VOL/DAY (L3M) TOT`, ...rows.map(r => [`"${r.prodStatus}"`,`"${r.brandStatus}"`,`"${r.brandFocus}"`,`"${r.brand}"`,fx(r.stk.BJM),fx(r.stk.BTL),fx(r.stk.HLS),fx(r.actTot),fx(r.stk.KA),fx(r.allTot),fx(r.allocIn.BJM),fx(r.allocIn.BTL),fx(r.allocIn.HLS),fx(r.allocTot),fx(r.rem.BJM),fx(r.rem.BTL),fx(r.rem.HLS),r.cov.BJM.toFixed(1),r.cov.BTL.toFixed(1),r.cov.HLS.toFixed(1),r.cov.TOT.toFixed(1),fx(r.rate.BJM),fx(r.rate.BTL),fx(r.rate.HLS),fx(r.rateTot)].join(','))];
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type:'text/csv;charset=utf-8;' })); a.download = `Dep_Stock_Summarize_PC${pc}_${unit}_${new Date().toISOString().slice(0,10)}.csv`; a.click();
-  };
+  window.exportDepStockSummaryCsv = () => { const { rows, pc, unit } = buildBrandMatrixData(), isP = unit === 'PACK', fx = v => isP ? Math.round(v) : (Number(v) || 0).toFixed(2), lines = [`Prod. Status,Brand Status,Brand Focus,Brand,ACT BJM,ACT BTL,ACT HLS,TOTAL GT,KA,TOTAL KA,MUT BJM,MUT BTL,MUT HLS,MUT TOTAL,REM+ALLOC BJM,REM+ALLOC BTL,REM+ALLOC HLS,COV BJM,COV BTL,COV HLS,COV TOT,AVG VOL/DAY (L3M) BJM,AVG VOL/DAY (L3M) BTL,AVG VOL/DAY (L3M) HLS,AVG VOL/DAY (L3M) TOT`, ...rows.map(r => [`"${r.prodStatus}"`,`"${r.brandStatus}"`,`"${r.brandFocus}"`,`"${r.brand}"`,fx(r.stk.BJM),fx(r.stk.BTL),fx(r.stk.HLS),fx(r.actTot),fx(r.stk.KA),fx(r.allTot),fx(r.allocIn.BJM),fx(r.allocIn.BTL),fx(r.allocIn.HLS),fx(r.allocTot),fx(r.rem.BJM),fx(r.rem.BTL),fx(r.rem.HLS),r.cov.BJM.toFixed(1),r.cov.BTL.toFixed(1),r.cov.HLS.toFixed(1),r.cov.TOT.toFixed(1),fx(r.rate.BJM),fx(r.rate.BTL),fx(r.rate.HLS),fx(r.rateTot)].join(','))]; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type:'text/csv;charset=utf-8;' })); a.download = `Dep_Stock_Summarize_PC${pc}_${unit}_${new Date().toISOString().slice(0,10)}.csv`; a.click(); };
 
   function injectDepStockSection() {
     if (document.getElementById('tab-depstock')) return;
     const mainEl = document.querySelector('#appShell main') || document.body, sec = document.createElement('section');
     sec.id = 'tab-depstock'; sec.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2.5 gap-1.5 bg-[#F8FAFC]';
-    sec.innerHTML = `
-      <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0"><div class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-extrabold text-[#2B547E]">▸ Dep. Stock Status</span><span id="dsShowingLabel" class="text-[10px] font-semibold text-slate-600">(0 / 0 rows loaded)</span><span id="dsSyncBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-sky-50 text-sky-700 border-sky-300">● Connecting qmaps-server...</span></div><div class="flex items-center gap-1.5"><button type="button" id="dsInquiryBtn" onclick="runDepStockInquiry()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"><span id="dsInquiryLabel">Refresh</span></button><button type="button" id="dsSummarizeBtn" disabled onclick="openDepStockSummarizeModal()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed"><span>Σ</span><span>Summarize</span></button><button type="button" id="dsExcelBtn" disabled onclick="exportDepStockCsv()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed">Excel</button><button type="button" onclick="resetDepStockViewState();switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Close</button></div></div>
-      <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-x-2 gap-y-1 text-[10px] shrink-0">${buildMultiSelectHtml('wh','Wh',true)}${buildMultiSelectHtml('brand','Brand',false)}${buildMultiSelectHtml('pc','Pita Cukai',true)}${buildMultiSelectHtml('mutation','Mut. Plan',true)}${buildMultiSelectHtml('prodStatus','Prod. St',false)}${buildMultiSelectHtml('brandStatus','Brand St',false)}${buildMultiSelectHtml('brandFocus','Focus',false)}</div>
-      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] shrink-0"><span id="dsRunRateBasisInfo" class="text-[9.5px] font-semibold text-blue-700">※ Basis Avg/WD: L3M Sales Detail (R2)</span><div id="dsSummaryPill" class="px-2.5 py-0.5 bg-white border border-slate-300 rounded-xs font-mono font-bold text-[10px] text-slate-700 shrink-0">Stock Date: - • Total Pack: 0 • Total Bio: 0,00</div></div>
-      <div style="position:relative;flex:1;min-height:220px;" class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs"><div id="dsLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4"><div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div><span class="text-[11px] font-extrabold text-[#2B547E]">Memuat Dep. Stock Status (D1), Product Detail &amp; L3M (R2)...</span></div><div id="dsTableScrollWrap" onscroll="onDsVirtualTableScroll()" class="w-full h-full overflow-x-auto overflow-y-auto"><table class="w-full table-fixed border-collapse text-[9.5px]"><thead id="dsTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead><tbody id="dsTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody></table></div></div>`;
+    sec.innerHTML = `<input type="file" id="dsUploadFileInput" accept=".xlsx,.xls,.csv" onchange="onDepStockFileSelected(event)" class="hidden"/><div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0"><div class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-extrabold text-[#2B547E]">▸ Dep. Stock Status</span><span id="dsShowingLabel" class="text-[10px] font-semibold text-slate-600">(0 / 0 rows loaded)</span><span id="dsSyncBadge" class="text-[9.5px] font-bold px-2 py-0.5 rounded-full border bg-sky-50 text-sky-700 border-sky-300">● Connecting qmaps-server...</span></div><div class="flex items-center gap-1.5"><button type="button" id="dsInquiryBtn" onclick="runDepStockInquiry()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"><span id="dsInquiryLabel">Refresh</span></button><button type="button" id="dsSummarizeBtn" disabled onclick="openDepStockSummarizeModal()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed"><span>Σ</span><span>Summarize</span></button><button type="button" id="dsUploadBtn" onclick="triggerDepStockUpload()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Upload</button><button type="button" id="dsExcelBtn" disabled onclick="exportDepStockCsv()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed">Excel</button><button type="button" onclick="resetDepStockViewState();switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Close</button></div></div><div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-1 text-[10px] shrink-0">${buildMultiSelectHtml('wh','Wh',true)}${buildMultiSelectHtml('brand','Brand',false)}${buildMultiSelectHtml('pc','Pita Cukai',true)}${buildMultiSelectHtml('mutation','Mut. Plan',true)}${buildMultiSelectHtml('prodStatus','Prod. Status',false)}${buildMultiSelectHtml('brandStatus','Brand Status',false)}${buildMultiSelectHtml('brandFocus','Focus',false)}</div><div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] shrink-0"><span id="dsRunRateBasisInfo" class="text-[9.5px] font-semibold text-blue-700">※ Basis Avg/WD: L3M Sales Detail (R2)</span><div id="dsSummaryPill" class="px-2.5 py-0.5 bg-white border border-slate-300 rounded-xs font-mono font-bold text-[10px] text-slate-700 shrink-0">Stock Date: - • Total Pack: 0 • Total Bio: 0,00</div></div><div style="position:relative;flex:1;min-height:220px;" class="relative w-full flex-1 min-h-[220px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs"><div id="dsLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4"><div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div><span class="text-[11px] font-extrabold text-[#2B547E]">Memuat Dep. Stock Status (D1), Product Detail &amp; L3M (R2)...</span></div><div id="dsTableScrollWrap" onscroll="onDsVirtualTableScroll()" class="w-full h-full overflow-x-auto overflow-y-auto"><table class="w-full table-fixed border-collapse text-[9.5px]"><thead id="dsTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead><tbody id="dsTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody></table></div></div>`;
     mainEl.appendChild(sec); renderDepStockTableHeader();
   }
 
-  function renderDepStockTableHeader() {
-    const th = document.getElementById('dsTableHead');
-    if (th) th.innerHTML = `<tr>${getActiveColumns().map(c => `<th style="width:${c.width};min-width:${c.width};text-align:center;font-size:9.5px;" class="px-1 py-1.5 border-r border-slate-300 whitespace-normal leading-tight ${c.pill==='prodStatus'?'bg-amber-100/80 text-amber-900':c.pill==='brandStatus'?'bg-emerald-100/80 text-emerald-900':c.pill==='brandFocus'?'bg-sky-100/80 text-sky-900':''}">${c.label}</th>`).join('')}</tr>`;
-  }
+  function renderDepStockTableHeader() { const th = document.getElementById('dsTableHead'); if (th) th.innerHTML = `<tr>${getActiveColumns().map(c => `<th style="width:${c.width};min-width:${c.width};text-align:center;font-size:9.5px;" class="px-1 py-1.5 border-r border-slate-300 whitespace-normal leading-tight ${c.pill==='prodStatus'?'bg-amber-100/80 text-amber-900':c.pill==='brandStatus'?'bg-emerald-100/80 text-emerald-900':c.pill==='brandFocus'?'bg-sky-100/80 text-sky-900':''}">${c.label}</th>`).join('')}</tr>`; }
   function renderVirtualTableWindow(reset = false) {
     const tb = document.getElementById('dsTableBody'), sw = document.getElementById('dsTableScrollWrap'); if (!tb || !sw) return;
     const cols = getActiveColumns(), tot = dsState.filteredRecords.length;
@@ -399,10 +334,7 @@
     if (!reset && dsState.lastVRange.start === s && dsState.lastVRange.end === e && dsState.lastVRange.total === tot) return;
     dsState.lastVRange = { start:s, end:e, total:tot };
     let html = s > 0 ? `<tr style="height:${s * ROW_HEIGHT_PX}px;"><td colspan="${cols.length}" style="padding:0;border:none;"></td></tr>` : '';
-    for (let i = s; i < e; i++) {
-      const r = dsState.filteredRecords[i], bg = (r._riskStatus === 'CRITICAL' || r._riskStatus === 'EMPTY') ? 'bg-rose-50/55' : (r._riskStatus === 'OVERSTOCK' ? 'bg-indigo-50/40' : (i % 2 ? 'bg-slate-50/70' : 'bg-white'));
-      html += `<tr style="height:${ROW_HEIGHT_PX}px;" class="${bg} hover:bg-blue-50/70">${cols.map(c => `<td style="width:${c.width};min-width:${c.width};text-align:${c.align};height:${ROW_HEIGHT_PX}px;font-size:9.5px;line-height:1.15;" class="px-1 py-0.5 border-r border-slate-200 ${c.wrap?'whitespace-normal break-words':'truncate whitespace-nowrap'} ${c.key.startsWith('Total')?'font-bold text-slate-900':''}">${formatCellDisplay(c, r)}</td>`).join('')}</tr>`;
-    }
+    for (let i = s; i < e; i++) { const r = dsState.filteredRecords[i], bg = (r._riskStatus === 'CRITICAL' || r._riskStatus === 'EMPTY') ? 'bg-rose-50/55' : (r._riskStatus === 'OVERSTOCK' ? 'bg-indigo-50/40' : (i % 2 ? 'bg-slate-50/70' : 'bg-white')); html += `<tr style="height:${ROW_HEIGHT_PX}px;" class="${bg} hover:bg-blue-50/70">${cols.map(c => `<td style="width:${c.width};min-width:${c.width};text-align:${c.align};height:${ROW_HEIGHT_PX}px;font-size:9.5px;line-height:1.15;" class="px-1 py-0.5 border-r border-slate-200 ${c.wrap?'whitespace-normal break-words':'truncate whitespace-nowrap'} ${c.key.startsWith('Total')?'font-bold text-slate-900':''}">${formatCellDisplay(c, r)}</td>`).join('')}</tr>`; }
     if (e < tot) html += `<tr style="height:${(tot - e) * ROW_HEIGHT_PX}px;"><td colspan="${cols.length}" style="padding:0;border:none;"></td></tr>`;
     tb.innerHTML = html;
   }
@@ -444,48 +376,29 @@
       const closed = ((await arRes.json())?.files || []).map(f => String(f.ym || '').trim()).filter(ym => /^\d{4}-\d{2}$/.test(ym) && ym < curYm).sort(), l3m = closed.slice(-3); if (!l3m.length) return dsState.runRateMap;
       const prodMap = await loadProductMetaFromServer(false), payloads = await Promise.all(l3m.map(async ym => { try { const r = await fetch(`${R2_ARCHIVE_ITEM_URL}${encodeURIComponent(ym)}`, { cache:'no-store' }); if (!r.ok) return []; const j = await r.json(); return Array.isArray(j?.rows) ? j.rows : (Array.isArray(j) ? j : []); } catch (_) { return []; } }));
       let totalWd = 0;
-      l3m.forEach((ym, idx) => {
-        const rows = payloads[idx]; if (!rows.length) return; const [y, m] = ym.split('-').map(Number); totalWd += countWorkingDaysMonToSat(y, m, null).wdCount;
-        for (let i = 0; i < rows.length; i++) {
-          const r = rows[i] || {}, wh = getFieldLoose(r, ['Ws. Name','ws_name','Wh','Warehouse','WH'], ''), pm = prodMap[String(getFieldLoose(r, ['Prod. Code','prod_code'], '')).trim().toUpperCase()] || null, brd = String(pm?.brand || getFieldLoose(r, ['Brand','Prod. Name','prod_name','SKU','Product'], '')).trim();
-          const qty = parseNumericSafe(getFieldLoose(r, ['Sales Qty.','sales_qty','Qty'], 0)), rawBio = r.BIO !== undefined ? r.BIO : (r.Bio !== undefined ? r.Bio : getFieldLoose(r, ['Total Bio'], '')), bio = rawBio !== '' ? parseNumericSafe(rawBio) : ((qty * (pm?.stick || 0)) / 10000);
-          if (wh && brd) { const k = `${normalizeWhKey(wh)}||${normalizeBrandKey(brd)}`; if (!acc[k]) acc[k] = { bio:0, pack:0 }; acc[k].bio += bio; acc[k].pack += qty; }
-        }
-      });
+      l3m.forEach((ym, idx) => { const rows = payloads[idx]; if (!rows.length) return; const [y, m] = ym.split('-').map(Number); totalWd += countWorkingDaysMonToSat(y, m, null).wdCount; for (let i = 0; i < rows.length; i++) { const r = rows[i] || {}, wh = getFieldLoose(r, ['Ws. Name','ws_name','Wh','Warehouse','WH'], ''), pm = prodMap[String(getFieldLoose(r, ['Prod. Code','prod_code'], '')).trim().toUpperCase()] || null, brd = String(pm?.brand || getFieldLoose(r, ['Brand','Prod. Name','prod_name','SKU','Product'], '')).trim(), qty = parseNumericSafe(getFieldLoose(r, ['Sales Qty.','sales_qty','Qty'], 0)), rawBio = r.BIO !== undefined ? r.BIO : (r.Bio !== undefined ? r.Bio : getFieldLoose(r, ['Total Bio'], '')), bio = rawBio !== '' ? parseNumericSafe(rawBio) : ((qty * (pm?.stick || 0)) / 10000); if (wh && brd) { const k = `${normalizeWhKey(wh)}||${normalizeBrandKey(brd)}`; if (!acc[k]) acc[k] = { bio:0, pack:0 }; acc[k].bio += bio; acc[k].pack += qty; } } });
       if (Object.keys(acc).length && totalWd > 0) { Object.keys(acc).forEach(k => { dsState.runRateMap[k] = { avgBioPerWd:acc[k].bio / totalWd, avgPackPerWd:acc[k].pack / totalWd, mtdBio:acc[k].bio, elapsedWd:totalWd }; }); dsState.runRatePeriodLabel = `L3M: ${l3m[0]} s/d ${l3m.at(-1)} (${totalWd} WD)`; }
     } catch (_) {}
     return dsState.runRateMap;
   }
 
   async function fetchDepStockFromD1() {
-    const res = await fetch(`${DEP_STOCK_API_URL}?limit=100000&_t=${Date.now()}`, { cache:'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const json = await res.json();
-    if (!json?.ok && !json?.success) throw new Error(json?.error || json?.message || 'Gagal membaca /api/dep_stock_status');
-    const rawRows = Array.isArray(json?.rows) ? json.rows : [];
-    const prodMap = dsState.productMetaByCode || {}, todayIso = getTodayIsoWita(), aggMap = new Map();
+    const res = await fetch(`${DEP_STOCK_API_URL}?limit=100000&_t=${Date.now()}`, { cache:'no-store' }); if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json(); if (!json?.ok && !json?.success) throw new Error(json?.error || json?.message || 'Gagal membaca /api/dep_stock_status');
+    const rawRows = Array.isArray(json?.rows) ? json.rows : [], prodMap = dsState.productMetaByCode || {}, todayIso = getTodayIsoWita(), aggMap = new Map();
     let latestDate = '';
     for (const r of rawRows) {
-      const wh = mapDepStockWh(getFieldLoose(r, ['Wh','wh','Warehouse'], ''));
-      if (!wh) continue;
-      const prodCode = String(getFieldLoose(r, ['Prod. Code','prod_code'], '')).trim().toUpperCase();
-      const brand = String(prodMap[prodCode]?.brand || '').trim();
-      if (!brand) continue;
-      const batch = String(getFieldLoose(r, ['Batch','batch_no'], '')).trim();
-      const avail = parseNumericSafe(getFieldLoose(r, ['Avail Qty.','avail_qty'], 0));
-      const ppb = parseNumericSafe(getFieldLoose(r, ['Packs per Box','packs_per_box'], 0));
-      const p26 = batch.startsWith('26') ? avail : 0, p27 = batch.startsWith('27') ? avail : 0;
-      const b26 = ppb > 0 ? (p26 / ppb) : 0, b27 = ppb > 0 ? (p27 / ppb) : 0;
-      const upd = String(getFieldLoose(r, ['updated_at','Stock Date','stock_date'], '')).trim().slice(0, 10);
-      if (/^\d{4}-\d{2}-\d{2}$/.test(upd) && upd > latestDate) latestDate = upd;
-      const key = `${wh}||${normalizeBrandKey(brand)}`;
-      let g = aggMap.get(key);
-      if (!g) { g = { 'Wh':wh, 'Stock Date':upd || todayIso, 'Brand':brand, 'Stock Pack PC 2026':0, 'Stock Pack PC 2027':0, 'Total Stock Pack':0, 'Bio PC 2026':0, 'Bio PC 2027':0, 'Total Bio':0 }; aggMap.set(key, g); }
-      g['Stock Pack PC 2026'] += p26; g['Stock Pack PC 2027'] += p27; g['Total Stock Pack'] += (p26 + p27);
-      g['Bio PC 2026'] += b26; g['Bio PC 2027'] += b27; g['Total Bio'] += (b26 + b27);
+      const wh = mapDepStockWh(getFieldLoose(r, ['Wh','wh','Warehouse'], '')); if (!wh) continue;
+      const prodCode = String(getFieldLoose(r, ['Prod. Code','prod_code'], '')).trim().toUpperCase(), brand = String(prodMap[prodCode]?.brand || '').trim(); if (!brand) continue;
+      const batch = String(getFieldLoose(r, ['Batch','batch_no'], '')).trim(), avail = parseNumericSafe(getFieldLoose(r, ['Avail Qty.','avail_qty'], 0)), ppb = parseNumericSafe(getFieldLoose(r, ['Packs per Box','packs_per_box'], 0));
+      const p26 = batch.startsWith('26') ? avail : 0, p27 = batch.startsWith('27') ? avail : 0, b26 = ppb > 0 ? (p26 / ppb) : 0, b27 = ppb > 0 ? (p27 / ppb) : 0;
+      const dVal = String(getFieldLoose(r, ['date','Date','Stock Date','stock_date','updated_at'], '')).trim().slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dVal) && dVal > latestDate) latestDate = dVal;
+      const key = `${wh}||${normalizeBrandKey(brand)}`; let g = aggMap.get(key);
+      if (!g) { g = { 'Wh':wh, 'Stock Date':dVal || todayIso, 'Brand':brand, 'Stock Pack PC 2026':0, 'Stock Pack PC 2027':0, 'Total Stock Pack':0, 'Bio PC 2026':0, 'Bio PC 2027':0, 'Total Bio':0 }; aggMap.set(key, g); }
+      g['Stock Pack PC 2026'] += p26; g['Stock Pack PC 2027'] += p27; g['Total Stock Pack'] += (p26 + p27); g['Bio PC 2026'] += b26; g['Bio PC 2027'] += b27; g['Total Bio'] += (b26 + b27);
     }
-    const finalDate = latestDate || todayIso;
-    return [...aggMap.values()].map(g => ({ ...g, 'Stock Date': finalDate }));
+    const finalDate = latestDate || todayIso; return [...aggMap.values()].map(g => ({ ...g, 'Stock Date': finalDate }));
   }
 
   async function loadDepStockData(forceRefresh = false) {
@@ -497,26 +410,20 @@
   }
 
   window.runDepStockInquiry = async () => {
-    injectDepStockSection(); applyRoleWarehouseLockUi(); setActionBtnsEnabled(false);
-    setSyncBadge('⟳ Memuat qmaps-server...', 'bg-sky-50 text-sky-700 border-sky-300');
+    injectDepStockSection(); applyRoleWarehouseLockUi(); setActionBtnsEnabled(false); setSyncBadge('⟳ Memuat qmaps-server...', 'bg-sky-50 text-sky-700 border-sky-300');
     const ov = document.getElementById('dsLoadingOverlay'), btn = document.getElementById('dsInquiryBtn'), lbl = document.getElementById('dsInquiryLabel');
     if (ov) { ov.classList.remove('hidden'); ov.style.display = 'flex'; } if (btn) btn.disabled = true; if (lbl) lbl.textContent = 'Loading...';
     try {
-      await loadProductMetaFromServer(true);
-      await Promise.all([loadDepStockData(true), loadLatestSalesRunRateMap(true), loadMutationPlansFromCloudflare()]);
+      await loadProductMetaFromServer(true); await Promise.all([loadDepStockData(true), loadLatestSalesRunRateMap(true), loadMutationPlansFromCloudflare()]);
       dsState.hasQueried = true; applyAllFiltersAndRefreshView();
       const be = document.getElementById('dsRunRateBasisInfo'); if (be) be.textContent = `※ Basis Avg/WD: ${dsState.runRatePeriodLabel} • Sumber: Cloudflare D1 (dep_stock_status) + Product Detail`;
-      renderDepStockTableHeader();
-      const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0;
-      renderVirtualTableWindow(true); updateSummaryBadge();
+      renderDepStockTableHeader(); const sw = document.getElementById('dsTableScrollWrap'); if (sw) sw.scrollTop = 0; renderVirtualTableWindow(true); updateSummaryBadge();
       setSyncBadge('✓ Synced qmaps-server (Real-Time)', 'bg-emerald-50 text-emerald-700 border-emerald-300');
-    } catch (err) {
-      setActionBtnsEnabled(false); setSyncBadge('! Gagal Muat qmaps-server', 'bg-rose-50 text-rose-700 border-rose-300');
-      typeof showToast === 'function' && showToast('Gagal memuat Dep. Stock Status: ' + err.message, 'error');
-    } finally { if (ov) { ov.classList.add('hidden'); ov.style.display = 'none'; } if (btn) btn.disabled = false; if (lbl) lbl.textContent = 'Refresh'; }
+    } catch (err) { setActionBtnsEnabled(false); setSyncBadge('! Gagal Muat qmaps-server', 'bg-rose-50 text-rose-700 border-rose-300'); typeof showToast === 'function' && showToast('Gagal memuat Dep. Stock Status: ' + err.message, 'error'); }
+    finally { if (ov) { ov.classList.add('hidden'); ov.style.display = 'none'; } if (btn) btn.disabled = false; if (lbl) lbl.textContent = 'Refresh'; }
   };
   window.resetDepStockViewState = () => {
-    window.closeDepStockSummarizeModal();
+    window.closeDepStockSummarizeModal(); window.closeDsUploadPwdModal();
     dsState.allAccessibleEnriched = []; dsState.filteredRecords = []; dsState.intelligence = null; dsState.hasQueried = false; dsState.lastVRange = { start:-1, end:-1, total:-1 };
     setActionBtnsEnabled(false); setSyncBadge('● Connecting qmaps-server...', 'bg-sky-50 text-sky-700 border-sky-300');
     Object.keys(dsState.multiFilters).forEach(k => { dsState.multiFilters[k].clear(); updateDsMultiLabel(k); });

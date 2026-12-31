@@ -5,7 +5,7 @@ export async function handleDepStockStatus(request, env, url, p, m) {
   const isSync = p === "/api/sync/dep_stock_status" || p === "/api/sync/dep-stock-status";
   const isApi = p === "/api/dep_stock_status" || p === "/api/dep-stock-status";
 
-  if (isSync && m === "POST") {
+  if ((isSync && m === "POST") || (isApi && m === "PUT")) {
     try {
       if (!isAuthorizedAdmin(request, env)) return jsonWithCors({ ok:false, success:false, message:"Unauthorized" }, 401);
       await ensureDepStockStatusTable(env);

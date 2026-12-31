@@ -8,14 +8,20 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#020817;color:var(--txt);font-size:14px;overflow-x:hidden}
 body.in-app{background:var(--bg);padding-bottom:66px}.hide{display:none!important}
-/* FIX BOOT LOGO RESPONSIVE DI MOBILE */
+/* BOOT LOGO DIAGONAL + CAKAR MIRING DI TENGAH */
 #qmapsBootLoader,#bootLoader,#bootCinematic,#qmapsBootOverlay,#cinematicBoot,[data-qmaps-boot]{padding:12px!important;max-width:100vw!important;overflow:hidden!important}
-#qmapsBootLoader img,#bootLoader img,#bootCinematic img,#qmapsBootOverlay img,#cinematicBoot img,[data-qmaps-boot] img{max-width:44vw!important;max-height:46px!important;width:auto!important;height:auto!important;object-fit:contain!important}
-#qmapsBootLoader .boot-logo-row,#bootLoader .boot-logo-row,#qmapsBootOverlay .boot-logo-row{gap:8px!important;flex-wrap:nowrap!important;justify-content:center!important;width:100%!important}
-/* FIX FACE SCAN OVERLAY & CAMERA */
+#qmapsBootLoader .boot-logo-row,#bootLoader .boot-logo-row,#qmapsBootOverlay .boot-logo-row,[data-qmaps-boot] .boot-logo-row{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:14px!important;position:relative!important;width:100%!important;padding:18px 0!important}
+#qmapsBootLoader img[src*="qmapsportal"],#bootLoader img[src*="qmapsportal"],#qmapsBootOverlay img[src*="qmapsportal"],#cinematicBoot img[src*="qmapsportal"],[data-qmaps-boot] img[src*="qmapsportal"]{max-width:66vw!important;max-height:48px!important;width:auto!important;height:auto!important;object-fit:contain!important;transform:translate(-6%,-8px)!important}
+#qmapsBootLoader img[src*="logo-ktng"],#bootLoader img[src*="logo-ktng"],#qmapsBootOverlay img[src*="logo-ktng"],#cinematicBoot img[src*="logo-ktng"],[data-qmaps-boot] img[src*="logo-ktng"]{max-width:44vw!important;max-height:36px!important;width:auto!important;height:auto!important;object-fit:contain!important;transform:translate(10%,8px)!important}
+/* SEMBUNYIKAN LOCK-LOCATION & LAT/LONG DI LOGIN */
+#loginGpsStatusText,#qmapsLoginGpsOverlay,.login-gps-pill,body:not(.in-app) [data-gps-banner],body:not(.in-app) .hud-gps-bar{display:none!important}
+/* FACE SCAN: MIRROR KAMERA + SEMBUNYIKAN TOMBOL X + BACK KECIL */
 body.face-active #loginScreen .lg-top,body.face-active #loginScreen .lg-logos,body.face-active #loginScreen .lg-mid,body.face-active #loginScreen #loginGpsBox,body.face-active #loginCelebrationOverlay{visibility:hidden!important;opacity:0!important;pointer-events:none!important}
 #qmapsFaceAuthModal{position:fixed!important;inset:0!important;z-index:2147483645!important;width:100vw!important;height:100dvh!important}
-#qmapsFaceAuthModal video{display:block!important;visibility:visible!important;opacity:1!important;object-fit:cover!important}
+#qmapsFaceAuthModal video{display:block!important;visibility:visible!important;opacity:1!important;object-fit:cover!important;transform:scaleX(-1)!important;-webkit-transform:scaleX(-1)!important}
+#qmapsFaceAuthModal .close-btn,#qmapsFaceAuthModal [data-close],#qmapsFaceAuthModal button[aria-label*="close" i],#qmapsFaceAuthModal button[aria-label*="tutup" i],#qmapsFaceAuthModal button.face-close-btn{display:none!important;visibility:hidden!important;pointer-events:none!important}
+#mobFaceBackBtn{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:2147483647;display:none;align-items:center;gap:4px;padding:6px 11px;border-radius:99px;border:1px solid rgba(125,211,252,.55);background:rgba(2,8,23,.78);color:#e0f2fe;font-size:11px;font-weight:700;letter-spacing:.04em;cursor:pointer;backdrop-filter:blur(6px)}
+body.face-active #mobFaceBackBtn{display:inline-flex}
 /* PERMISSION GATE */
 #qmapsPermGate{position:fixed;inset:0;z-index:2147483640;background:radial-gradient(circle at 50% 38%,rgba(14,165,233,.14) 0%,transparent 55%),#060d18;display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px;color:#e2e8f0;transition:opacity .5s,visibility .5s}
 #qmapsPermGate.is-hidden{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
@@ -30,14 +36,17 @@ body.face-active #loginScreen .lg-top,body.face-active #loginScreen .lg-logos,bo
 .perm-btn{width:100%;padding:12px;border-radius:12px;border:1px solid #7dd3fc;background:linear-gradient(135deg,#0ea5e9,#0369a1);color:#fff;font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;cursor:pointer;margin-top:6px}
 /* LOGIN SCREEN */
 #loginScreen{position:relative;min-height:100dvh;width:100%;display:flex;flex-direction:column;justify-content:space-between;background:#020817;color:#fff;overflow:hidden}
-.lg-bg{position:fixed;inset:0;z-index:0;background:url('rise-up-banner-mobile.jpeg?v=202701010200') center/cover no-repeat;pointer-events:none}
+.lg-bg{position:fixed;inset:0;z-index:0;background:url('rise-up-banner-mobile.jpeg?v=202701010215') center/cover no-repeat;pointer-events:none}
 .lg-dim{position:fixed;inset:0;z-index:0;background:linear-gradient(180deg,rgba(2,8,23,.58) 0%,rgba(2,8,23,.18) 50%,rgba(2,8,23,.55) 100%);pointer-events:none}
 #loginCelebrationOverlay{position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;transition:opacity .8s ease;overflow:hidden}
 #loginSilhouetteGlow{position:absolute;inset:0;background:radial-gradient(circle at center,rgba(239,68,68,.32) 0%,rgba(37,99,235,.28) 44%,transparent 74%);opacity:0;transform:scale(.88);transition:opacity 1s ease,transform 1.6s ease}
 .lg-top{position:relative;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.15);font-size:10px;font-weight:700;letter-spacing:.08em}
 .dot{width:9px;height:9px;border-radius:99px;background:#38bdf8;box-shadow:0 0 10px #38bdf8;display:inline-block;flex-shrink:0}.dot.off{background:#f43f5e;box-shadow:0 0 10px #f43f5e}
 #loginDateTimeText{font-size:10px;font-weight:600;color:#e0f2fe;white-space:nowrap;letter-spacing:.02em}
-.lg-logos{position:relative;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px}.lg-logos img.l1{height:38px;max-width:60vw;object-fit:contain}.lg-logos img.l2{height:28px;max-width:30vw;object-fit:contain}
+.lg-logos{position:relative;z-index:10;display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 12px 4px}
+.lg-logos img.l1{height:34px;max-width:46vw;object-fit:contain;transform:translateY(-5px)}
+.lg-claw{width:3px;height:38px;border-radius:99px;transform:rotate(22deg);background:linear-gradient(180deg,transparent 0%,#38bdf8 25%,#fff 50%,#38bdf8 75%,transparent 100%);box-shadow:0 0 10px #38bdf8,0 0 16px rgba(224,242,254,.9);flex-shrink:0}
+.lg-logos img.l2{height:26px;max-width:28vw;object-fit:contain;transform:translateY(6px)}
 .lg-mid{position:relative;z-index:10;flex:1;display:flex;align-items:center;justify-content:center;padding:16px}
 #loginForm{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
 .nik-wrap{position:relative}
@@ -48,7 +57,6 @@ body.face-active #loginScreen .lg-top,body.face-active #loginScreen .lg-logos,bo
 #togglePassVisibilityBtn{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:#fde68a;cursor:pointer;padding:4px}
 #loginErrorBox{text-align:center;font-weight:900;font-size:13px;letter-spacing:.08em;text-transform:uppercase;text-shadow:0 2px 8px #000}
 #loginSubmitBtn{width:100%;padding:13px;border-radius:10px;background:rgba(14,165,233,.35);border:2px solid #7dd3fc;color:#fff;font-weight:800;font-size:13px;letter-spacing:.14em;text-transform:uppercase;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
-/* FOOTER: RY CUBE KIRI BAWAH */
 #loginGpsBox{position:relative;z-index:10;padding:8px 14px calc(8px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:flex-start}
 .ry-wrap{position:relative;width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 #ryCubeElectricCanvas{position:absolute;width:76px;height:76px;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
@@ -79,6 +87,8 @@ body.face-active #loginScreen .lg-top,body.face-active #loginScreen .lg-logos,bo
 </style>
 </head>
 <body>
+  <button type="button" id="mobFaceBackBtn" onclick="closeFaceModalBack()">← Back</button>
+
   <div id="qmapsPermGate" aria-modal="true" role="dialog">
     <div class="perm-card">
       <div class="perm-bar"><img src="qmapsportal.png" alt="Q-MAPS"><span style="width:1px;height:18px;background:#64748b"></span><img src="logo-ktng.png" alt="KT&G"></div>
@@ -102,7 +112,7 @@ body.face-active #loginScreen .lg-top,body.face-active #loginScreen .lg-logos,bo
       <span style="display:flex;align-items:center;gap:6px"><span id="loginOnlineCircle" class="dot"></span><span id="loginOnlineStatusText">ONLINE</span></span>
       <span id="loginDateTimeText">-</span>
     </div>
-    <div class="lg-logos"><img id="qmapsPortalLogoImg" src="qmapsportal.png" alt="Q-MAPS" class="l1"><img src="logo-ktng.png" alt="KT&G" class="l2"></div>
+    <div class="lg-logos"><img id="qmapsPortalLogoImg" src="qmapsportal.png" alt="Q-MAPS" class="l1"><span class="lg-claw" aria-hidden="true"></span><img src="logo-ktng.png" alt="KT&G" class="l2"></div>
     <div class="lg-mid">
       <form id="loginForm" onsubmit="return false">
         <div class="nik-wrap">
@@ -126,7 +136,6 @@ body.face-active #loginScreen .lg-top,body.face-active #loginScreen .lg-logos,bo
           <div style="font-size:6px;letter-spacing:.16em;color:#cbd5e1;font-weight:600">ARCHITECTING FUTURE SYSTEMS</div>
         </div>
       </div>
-      <span id="loginGpsStatusText" class="hide"></span>
     </footer>
   </div>
 
@@ -174,7 +183,7 @@ body.face-active #loginScreen .lg-top,body.face-active #loginScreen .lg-logos,bo
   </div>
 
 <script>
-const APP_VER = '202701010200', API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
+const APP_VER = '202701010215', API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
 const API_INPUT = `${API_BASE}/api/mobile/input`, API_STOCK = `${API_BASE}/api/dep_stock_status`, API_PROD = `${API_BASE}/api/product_detail`;
 const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DEV = 'qmaps_device_id', K_DRAFTS = 'qm_mob_drafts', K_STOCK = 'qm_mob_stock_cache';
 const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -203,9 +212,28 @@ setInterval(() => {
   setSafeText('loginDateTimeText', `${['Min','Sen','Sel','Rab','Kam','Jum','Sab'][n.getDay()]}, ${p(n.getDate())} ${['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][n.getMonth()]} ${n.getFullYear()}, ${p(n.getHours())}.${p(n.getMinutes())}`);
 }, 1000);
 
-// Pantau kemunculan #qmapsFaceAuthModal agar NIK & header/footer login otomatis tersembunyi
+// Tutup modal face auth via tombol ← Back kecil di kanan atas
+function closeFaceModalBack() {
+  const m = $('qmapsFaceAuthModal');
+  if (m) {
+    m.querySelectorAll('video').forEach(v => { try { v.srcObject?.getTracks?.().forEach(t => t.stop()); } catch {} });
+    m.remove();
+  }
+  try { window.state.cameraStream?.getTracks?.().forEach(t => t.stop()); window.state.cameraStream = null; } catch {}
+  document.body.classList.remove('face-active'); lastNik = ''; setHighlight('idle');
+}
+
+// Pantau modal face auth & paksa hide tombol X + mirror video
 new MutationObserver(() => {
-  document.body.classList.toggle('face-active', Boolean($('qmapsFaceAuthModal')));
+  const m = $('qmapsFaceAuthModal');
+  document.body.classList.toggle('face-active', Boolean(m));
+  if (m) {
+    m.querySelectorAll('video').forEach(v => { v.style.transform = 'scaleX(-1)'; v.style.webkitTransform = 'scaleX(-1)'; v.style.display = 'block'; v.style.opacity = '1'; });
+    m.querySelectorAll('button').forEach(b => {
+      const txt = (b.textContent || '').trim();
+      if (txt === '×' || txt === '✕' || /^x$/i.test(txt)) b.style.display = 'none';
+    });
+  }
 }).observe(document.documentElement, { childList:true, subtree:true });
 
 // GEBYAR + RISE-UP.MP3
@@ -291,9 +319,7 @@ const setHighlight = st => {
 };
 const launchFace = async rec => {
   if ($('qmapsFaceAuthModal')) return;
-  document.body.classList.add('face-active');
-  $('loginSubmitBtn')?.classList.add('hide');
-  window.stopLoginIntroCelebration?.();
+  document.body.classList.add('face-active'); $('loginSubmitBtn')?.classList.add('hide'); window.stopLoginIntroCelebration?.();
   const done = u => completeLogin(u);
   !(rec.face_descriptor && rec.face_descriptor.length > 50) ? window.openFirstTimeFaceEnrollmentModal(rec, done) : window.openQmapsFaceLoginModal(rec.nik, done);
 };

@@ -1,9 +1,9 @@
-// QMAPS MOBILE SHELL - Windows 11 Clear Glass + Direct HP App Launchers (Darwinbox, WhatsApp, Gmail, Outlook)
+// QMAPS MOBILE SHELL - Windows 11 Clear Glass + Draggable Desktop Icons + Drop-to-Start Menu
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
   const API_INPUT = `${API_BASE}/api/mobile/input`, API_STOCK = `${API_BASE}/api/dep_stock_status`, API_PROD = `${API_BASE}/api/product_detail`;
-  const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DRAFTS = 'qm_mob_drafts', K_STOCK = 'qm_mob_stock_cache';
+  const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DRAFTS = 'qm_mob_drafts', K_STOCK = 'qm_mob_stock_cache', K_LAY = 'qm_mob_desk_layout_v1';
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   const todayWita = () => new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10);
@@ -13,10 +13,10 @@
   const toast = (m, t = 'success') => window.showToast?.(m, t);
 
   const EXT_APPS = {
-    whatsapp:  { name:'WhatsApp',  pkg:'com.whatsapp',                 scheme:'whatsapp://send',  web:'https://api.whatsapp.com/send' },
-    darwinbox: { name:'Darwinbox', pkg:'com.darwinbox.darwinbox',      scheme:'darwinbox://',     web:'https://darwinbox.com' },
-    gmail:     { name:'Gmail',     pkg:'com.google.android.gm',        scheme:'googlegmail://',   web:'https://mail.google.com' },
-    outlook:   { name:'Outlook',   pkg:'com.microsoft.office.outlook', scheme:'ms-outlook://',    web:'https://outlook.office.com/mail/' }
+    whatsapp:  { name:'WhatsApp',  pkg:'com.whatsapp',                 scheme:'whatsapp://send', web:'https://web.whatsapp.com' },
+    darwinbox: { name:'Darwinbox', pkg:'com.darwinbox.darwinbox',      scheme:'darwinbox://',    web:'https://darwinbox.com' },
+    gmail:     { name:'Gmail',     pkg:'com.google.android.gm',        scheme:'googlegmail://',  web:'https://mail.google.com' },
+    outlook:   { name:'Outlook',   pkg:'com.microsoft.office.outlook', scheme:'ms-outlook://',   web:'https://outlook.office.com/mail/' }
   };
 
   const APPS = [
@@ -33,10 +33,13 @@
     { id:'user',      name:'User Info',      short:'User',      bg:'linear-gradient(135deg,#ec4899,#8b5cf6)', d:'M12 12a4 4 0 100-8 4 4 0 000 8z M4 20a8 8 0 0116 0' }
   ];
 
+  const loadLayout = () => { try { const v = JSON.parse(localStorage.getItem(K_LAY) || '{}'); return { hidden: Array.isArray(v.hidden) ? v.hidden : [], pos: v.pos && typeof v.pos === 'object' ? v.pos : {} }; } catch { return { hidden:[], pos:{} }; } };
+  const saveLayout = () => { try { localStorage.setItem(K_LAY, JSON.stringify(deskLayout)); } catch {} };
+  let deskLayout = loadLayout();
   let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null, clkTimer = null;
-  let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, winMax = false;
+  let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, winMax = false, curExtKey = '', activeWinId = '';
   const notifs = [
-    { t:'Darwinbox, WhatsApp, Gmail & Outlook siap dibuka.', time:'Baru saja' },
+    { t:'Tahan & geser ikon desktop; jatuhkan ke tombol Windows untuk sembunyikan.', time:'Baru saja' },
     { t:'Sinkronisasi otomatis berjalan saat online.', time:'Hari ini' }
   ];
 
@@ -54,17 +57,21 @@
   .w12-rose .p3{inset:68px 42px 0 42px;transform:rotate(-12deg);background:linear-gradient(135deg,#93c5fd 0%,#2563eb 42%,#0b1a3f 90%)}
   .w12-rose .p4{inset:108px 72px 12px 66px;transform:rotate(28deg);background:linear-gradient(135deg,#bfdbfe 0%,#3b82f6 36%,#172554 92%)}
   .w12-logo{position:absolute;left:50%;top:50%;width:82%;max-width:320px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none}
-  .w12-desk{position:relative;z-index:2;flex:1;overflow-y:auto;padding:max(10px,env(safe-area-inset-top)) 10px 64px;display:flex;flex-direction:column}
-  .w12-top-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-  .w12-icons{display:grid;grid-template-columns:repeat(2,64px);gap:8px 4px;align-content:start}
-  .w12-ico{background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 2px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:background .15s}
-  .w12-ico:active,.w12-ico:hover{background:rgba(56,189,248,.18);border-color:rgba(125,211,252,.38)}
-  .w12-ico-b{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35)}
-  .w12-ico-b svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2}
-  .w12-ico span{font-size:8px;font-weight:700;text-align:center;text-shadow:0 1px 4px rgba(0,0,0,.95);line-height:1.1}
-  .w12-desk-r{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;max-width:48%}
+  .w12-desk{position:relative;z-index:2;flex:1;overflow:hidden;touch-action:none}
+  .w12-desk-r{position:absolute;top:max(10px,env(safe-area-inset-top));right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;pointer-events:none;z-index:1}
   .w12-bigclk{font-size:32px;font-weight:700;line-height:1;color:#fff;text-shadow:0 4px 18px rgba(56,189,248,.45);font-variant-numeric:tabular-nums}
   .w12-bigdate{font-size:9px;color:#c7d2fe;letter-spacing:.04em}
+  .w12-icons{position:absolute;inset:0;z-index:2}
+  .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 2px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:background .15s,opacity .15s;user-select:none;-webkit-user-select:none;width:64px}
+  .w12-desk .w12-ico{position:absolute;touch-action:none}
+  .w12-ico.dragging{z-index:120!important;transform:scale(1.12);opacity:.9;background:rgba(56,189,248,.22);border-color:rgba(125,211,252,.6);box-shadow:0 12px 28px rgba(0,0,0,.55)}
+  .w12-ico:active,.w12-ico:hover{background:rgba(56,189,248,.18);border-color:rgba(125,211,252,.38)}
+  .w12-ico-b{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35);pointer-events:none}
+  .w12-ico-b svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2}
+  .w12-ico span.lbl{font-size:8px;font-weight:700;text-align:center;text-shadow:0 1px 4px rgba(0,0,0,.95);line-height:1.1;pointer-events:none}
+  .w12-pin-add{position:absolute;top:-2px;right:4px;width:16px;height:16px;border-radius:50%;border:1px solid #bae6fd;background:#0284c7;color:#fff;font-size:10px;font-weight:900;line-height:14px;text-align:center;cursor:pointer;z-index:4}
+  .w12-drop-hint{position:fixed;left:50%;bottom:calc(62px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:5px 12px;border-radius:99px;background:rgba(2,132,199,.92);border:1px solid #bae6fd;color:#fff;font-size:9.5px;font-weight:700;z-index:115;pointer-events:none;display:none;white-space:nowrap}
+  .w12-drop-hint.on{display:block}
   /* APP WINDOW */
   .w12-win{position:fixed;left:8px;right:8px;top:max(10px,env(safe-area-inset-top));bottom:60px;max-width:560px;margin:0 auto;display:flex;flex-direction:column;border-radius:12px;background:rgba(9,13,28,.88);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid rgba(186,230,253,.28);box-shadow:0 20px 50px rgba(0,0,0,.72);z-index:60;overflow:hidden}
   .w12-win.closed{display:none!important}
@@ -75,7 +82,11 @@
   .w12-tico svg{width:11px;height:11px;stroke:#fff;fill:none;stroke-width:2.3}
   .w12-cbtn{width:28px;height:24px;border:none;border-radius:5px;background:transparent;color:#cbd5e1;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
   .w12-cbtn:hover{background:rgba(255,255,255,.14)}.w12-cbtn.x:hover{background:#e11d48;color:#fff}
-  .w12-body{flex:1;overflow-y:auto;padding:12px}
+  .w12-body{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column}
+  .w12-body.is-frame{padding:0;overflow:hidden}
+  .ms-iframe-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;background:rgba(15,23,48,.92);border-bottom:1px solid rgba(147,197,253,.2);font-size:9px;color:#cbd5e1;flex-shrink:0}
+  .ms-iframe-bar button{padding:4px 8px;border-radius:6px;border:1px solid rgba(147,197,253,.35);background:rgba(56,189,248,.18);color:#e0f2fe;font-size:9px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap}
+  #msExtFrame{flex:1;width:100%;height:100%;border:0;background:#fff}
   .ms-donut-row{display:flex;align-items:center;gap:12px;margin-bottom:10px}
   .ms-leg{flex:1;display:flex;flex-direction:column;gap:7px;font-size:9.5px;color:#cbd5e1}
   .ms-leg-i{display:flex;justify-content:space-between}.ms-leg-i b{color:#fff}
@@ -93,10 +104,8 @@
   .ms-in:focus{border-color:#38bdf8}
   .ms-btn{width:100%;padding:9px;border:none;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;margin-top:9px;font-family:inherit}
   .ms-pri{background:linear-gradient(135deg,#0284c7,#4f46e5);color:#fff}.ms-ok{background:linear-gradient(135deg,#059669,#10b981);color:#fff}
-  .ms-wa{background:linear-gradient(135deg,#22c55e,#15803d);color:#fff}
-  .ms-db{background:linear-gradient(135deg,#0ea5e9,#1d4ed8);color:#fff}
-  .ms-gm{background:linear-gradient(135deg,#ef4444,#f59e0b);color:#fff}
-  .ms-ol{background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff}
+  .ms-wa{background:linear-gradient(135deg,#22c55e,#15803d);color:#fff}.ms-db{background:linear-gradient(135deg,#0ea5e9,#1d4ed8);color:#fff}
+  .ms-gm{background:linear-gradient(135deg,#ef4444,#f59e0b);color:#fff}.ms-ol{background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff}
   .ms-out{background:rgba(255,255,255,.08);color:#e2e8f0;border:1px solid rgba(147,197,253,.28)}.ms-err{background:linear-gradient(135deg,#be123c,#e11d48);color:#fff}
   .ms-item{padding:8px 0;border-bottom:1px solid rgba(148,163,184,.16);font-size:10.5px}
   .ms-row{display:flex;justify-content:space-between;align-items:center;gap:6px}
@@ -108,31 +117,36 @@
   .ms-fcard b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#f8fafc}
   .ms-map{width:100%;height:230px;border-radius:9px;overflow:hidden;background:#050b16;position:relative;border:1px solid rgba(147,197,253,.28)}
   .ms-map img{width:100%;height:100%;object-fit:cover;display:block}.ms-pin{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#38bdf8;border:2px solid #fff;box-shadow:0 0 12px #38bdf8}
-  /* WINDOWS 11 CLEAR GLASS TASKBAR */
-  .w11-tb{position:fixed;left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));height:46px;padding:0 10px;border-radius:99px;background:rgba(255,255,255,.11);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.24);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.28);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4px;z-index:90}
-  .w11-tb-center{display:flex;align-items:center;justify-content:center;gap:2px}
-  .w11-tb-btn{position:relative;width:30px;height:30px;border-radius:8px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s}
+  /* WINDOWS 11 TASKBAR */
+  .w11-tb{position:fixed;left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));height:46px;padding:0 8px;border-radius:99px;background:rgba(255,255,255,.11);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.24);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.28);display:flex;align-items:center;justify-content:space-between;gap:6px;z-index:90}
+  .w11-tb-left,.w11-tb-right{display:flex;align-items:center;gap:4px;min-width:0}
+  .w11-tb-btn{position:relative;width:32px;height:32px;border-radius:8px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:background .15s,transform .15s,box-shadow .15s}
   .w11-tb-btn:hover,.w11-tb-btn:active,.w11-tb-btn.act{background:rgba(255,255,255,.18)}
   .w11-tb-btn.act::after{content:"";position:absolute;bottom:2px;width:12px;height:2.5px;border-radius:99px;background:#38bdf8}
-  .w11-tb-btn.start svg{width:18px;height:18px;fill:#60a5fa;filter:drop-shadow(0 0 6px rgba(96,165,250,.55))}
-  .w11-tb-btn.wa{color:#4ade80}
-  .w11-tb-btn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2}
-  .w11-tb-right{display:flex;align-items:center;justify-content:flex-end;gap:3px;min-width:0}
+  .w11-tb-btn.start svg{width:18px;height:18px;fill:#fff;filter:drop-shadow(0 0 6px rgba(96,165,250,.75))}
+  .w11-tb-btn.start.drop-target{background:rgba(56,189,248,.48);border:1.5px solid #bae6fd;transform:scale(1.22);box-shadow:0 0 18px rgba(56,189,248,.85)}
+  .w11-home-bg{border-radius:9px;background:linear-gradient(145deg,rgba(56,189,248,.42),rgba(37,99,235,.55));border:1px solid rgba(186,230,253,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 12px rgba(56,189,248,.38);color:#fff}
+  .w11-home-bg svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:2.2}
+  .w11-tb-open{display:none;align-items:center;gap:5px;height:30px;padding:0 9px;border-radius:8px;background:rgba(255,255,255,.16);border:1px solid rgba(186,230,253,.32);color:#fff;font-size:9px;font-weight:700;cursor:pointer;font-family:inherit;max-width:118px;white-space:nowrap;overflow:hidden;position:relative}
+  .w11-tb-open.on{display:inline-flex}
+  .w11-tb-open::after{content:"";position:absolute;left:22%;right:22%;bottom:1px;height:2px;border-radius:99px;background:#38bdf8}
+  .w11-tb-open svg{width:13px;height:13px;stroke:#7dd3fc;fill:none;stroke-width:2.2;flex-shrink:0}
+  .w11-tb-open span{overflow:hidden;text-overflow:ellipsis}
   .w11-dot{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 6px #34d399;flex-shrink:0}.w11-dot.off{background:#fb7185;box-shadow:0 0 6px #fb7185}
-  .w11-tray{position:relative;width:24px;height:26px;border-radius:6px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
-  .w11-tray:hover{background:rgba(255,255,255,.15)}
-  .w11-tray svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2}
+  .w11-tray{position:relative;width:26px;height:28px;border-radius:7px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+  .w11-tray:hover{background:rgba(255,255,255,.16)}
+  .w11-tray svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2}
   .w11-sbadge{display:none;position:absolute;top:0;right:-1px;min-width:12px;height:12px;padding:0 2px;border-radius:99px;background:#f59e0b;color:#fff;font-size:7px;font-weight:900;align-items:center;justify-content:center}
   .w11-sbadge.on{display:inline-flex}
-  .w11-tclk{text-align:right;line-height:1.1;font-size:7.5px;color:#e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;padding-left:2px}
-  .w11-tclk b{display:block;font-size:8.8px;color:#fff}
-  /* WINDOWS 11 CENTERED CLEAR GLASS START MENU (WITH PROFILE IN FOOTER) */
-  .w11-sm{position:fixed;left:50%;bottom:calc(60px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(360px,calc(100vw - 16px));border-radius:16px;background:rgba(15,23,48,.52);backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.22);box-shadow:0 24px 60px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.25);display:none;flex-direction:column;overflow:hidden;z-index:95}
+  .w11-tclk{text-align:right;line-height:1.1;font-size:7.4px;color:#e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;padding:0 1px}
+  .w11-tclk b{display:block;font-size:8.6px;color:#fff}
+  /* START MENU */
+  .w11-sm{position:fixed;left:8px;bottom:calc(60px + env(safe-area-inset-bottom));width:min(344px,calc(100vw - 16px));border-radius:16px;background:rgba(15,23,48,.62);backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.22);box-shadow:0 24px 60px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.25);display:none;flex-direction:column;overflow:hidden;z-index:95}
   .w11-sm.open{display:flex}
   .w11-sm-body{padding:14px 14px 10px;display:flex;flex-direction:column;gap:10px;max-height:66vh;overflow-y:auto}
   .w11-sm-search{width:100%;padding:8px 13px;border-radius:99px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.1);color:#fff;font-size:11px;font-family:inherit;outline:none}
   .w11-sm-search::placeholder{color:#cbd5e1}
-  .w11-sm-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 4px}
+  .w11-sm-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 2px;justify-items:center}
   .w11-sm-rec{display:flex;flex-direction:column;gap:5px;padding-top:8px;border-top:1px solid rgba(255,255,255,.14)}
   .w11-rec-it{font-size:9px;color:#f1f5f9;display:flex;justify-content:space-between;padding:5px 8px;border-radius:7px;background:rgba(255,255,255,.07)}
   .w11-sm-foot{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:rgba(0,0,0,.22);border-top:1px solid rgba(255,255,255,.14)}
@@ -142,6 +156,7 @@
   .w11-uava img{width:100%;height:100%;object-fit:cover;display:block}
   .w11-pwr{width:30px;height:30px;border-radius:8px;border:none;background:transparent;color:#fda4af;font-size:14px;cursor:pointer}
   .w11-pwr:hover{background:rgba(225,29,72,.28)}
+  .w11-rst{border:1px solid rgba(186,230,253,.35);background:rgba(255,255,255,.1);color:#e0f2fe;font-size:8px;font-weight:700;padding:2px 7px;border-radius:99px;cursor:pointer;font-family:inherit}
   .w12-notif{position:fixed;right:8px;bottom:calc(60px + env(safe-area-inset-bottom));width:min(276px,calc(100vw - 16px));padding:10px;border-radius:14px;background:rgba(15,23,48,.68);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);border:1px solid rgba(255,255,255,.22);box-shadow:0 18px 42px rgba(0,0,0,.55);display:none;z-index:95}
   .w12-notif.open{display:block}
   .w12-notif-it{font-size:9.5px;padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.12);color:#e2e8f0}.w12-notif-it:last-child{border-bottom:none}
@@ -151,31 +166,16 @@
 
   const iconSvg = d => `<svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${d}"/></svg>`;
 
-  const openExtApp = (key, extra = '') => {
+  const launchNativeExt = (key) => {
     const a = EXT_APPS[key]; if (!a) return;
-    const isAndroid = /Android/i.test(navigator.userAgent || '');
-    toast(`Membuka ${a.name}...`, 'info');
-    if (key === 'whatsapp') {
-      const t = encodeURIComponent(extra || '');
-      const url = `whatsapp://send?text=${t}`, fb = `https://api.whatsapp.com/send?text=${t}`;
-      const w = window.open(url, '_blank'); if (!w) location.href = fb;
-      return;
-    }
-    if (isAndroid) {
+    if (/Android/i.test(navigator.userAgent || '') && key !== 'whatsapp') {
       location.href = `intent://#Intent;package=${a.pkg};S.browser_fallback_url=${encodeURIComponent(a.web)};end`;
-    } else {
-      const w = window.open(a.web, '_blank');
-      if (!w) location.href = a.scheme;
-    }
+    } else if (key === 'whatsapp') {
+      const w = window.open(a.scheme, '_blank'); if (!w) window.open(a.web, '_blank');
+    } else { window.open(a.web, '_blank'); }
   };
-  window.openQmapsWhatsApp = (phone = '', text = '') => {
-    if (!phone) return openExtApp('whatsapp', text);
-    const p = String(phone).replace(/\D+/g, ''), t = encodeURIComponent(text || '');
-    toast('Membuka WhatsApp...', 'info');
-    const w = window.open(`https://api.whatsapp.com/send?phone=${p}&text=${t}`, '_blank');
-    if (!w) location.href = `https://wa.me/${p}?text=${t}`;
-  };
-  window.openQmapsExtApp = openExtApp;
+  window.openQmapsExtApp = key => window.openMobWin(key);
+  window.openQmapsWhatsApp = () => window.openMobWin('whatsapp');
 
   const HTML = `
   <div id="mobShell">
@@ -185,14 +185,10 @@
       <img class="w12-logo" src="qmapsportal.png" alt="Q-MAPS">
     </div>
     <div class="w12-desk" id="winDesk">
-      <div class="w12-top-row">
-        <div class="w12-icons" id="winDeskIcons"></div>
-        <div class="w12-desk-r">
-          <div id="w12BigClk" class="w12-bigclk">--:--</div>
-          <div id="w12BigDate" class="w12-bigdate">-</div>
-        </div>
-      </div>
+      <div class="w12-desk-r"><div id="w12BigClk" class="w12-bigclk">--:--</div><div id="w12BigDate" class="w12-bigdate">-</div></div>
+      <div class="w12-icons" id="winDeskIcons"></div>
     </div>
+    <div id="w12DropHint" class="w12-drop-hint">Jatuhkan ke tombol Windows untuk menyembunyikan</div>
 
     <div id="winApp" class="w12-win closed">
       <div class="w12-tbar">
@@ -203,7 +199,7 @@
           <button type="button" class="w12-cbtn x" id="winCloseBtn" title="Close">✕</button>
         </div>
       </div>
-      <div class="w12-body">
+      <div class="w12-body" id="winBody">
         <section id="msTab-home">
           <div class="ms-row" style="font-size:9.5px;margin-bottom:8px;color:#93c5fd"><b>PERFORMANCE OVERVIEW</b><span id="msPerfScope">SCOPE: -</span></div>
           <div class="ms-donut-row" id="msDonutBox"></div>
@@ -244,19 +240,23 @@
           <input id="msFilePick" type="file" multiple class="ms-hide" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv">
           <input id="msDirPick" type="file" webkitdirectory directory multiple class="ms-hide">
           <div class="ms-grid"><button type="button" class="ms-btn ms-pri" style="margin:0" onclick="document.getElementById('msFilePick').click()">📂 Pilih File / Galeri</button><button type="button" class="ms-btn ms-out" style="margin:0" onclick="document.getElementById('msDirPick').click()">📁 Buka Folder HP</button></div>
-          <div style="font-size:9.5px;color:#93c5fd;margin:14px 0 4px;border-bottom:1px solid rgba(147,197,253,.22);padding-bottom:3px">APLIKASI HP LANGSUNG</div>
+          <div style="font-size:9.5px;color:#93c5fd;margin:14px 0 4px;border-bottom:1px solid rgba(147,197,253,.22);padding-bottom:3px">APLIKASI HP (IFRAME)</div>
           <div class="ms-app-grid">
-            <button type="button" class="ms-btn ms-db" style="margin:0" onclick="window.openQmapsExtApp('darwinbox')">Darwinbox</button>
-            <button type="button" class="ms-btn ms-wa" style="margin:0" onclick="window.openQmapsExtApp('whatsapp')">WhatsApp</button>
-            <button type="button" class="ms-btn ms-gm" style="margin:0" onclick="window.openQmapsExtApp('gmail')">Gmail</button>
-            <button type="button" class="ms-btn ms-ol" style="margin:0" onclick="window.openQmapsExtApp('outlook')">Outlook</button>
+            <button type="button" class="ms-btn ms-db" style="margin:0" onclick="openMobWin('darwinbox')">Darwinbox</button>
+            <button type="button" class="ms-btn ms-wa" style="margin:0" onclick="openMobWin('whatsapp')">WhatsApp</button>
+            <button type="button" class="ms-btn ms-gm" style="margin:0" onclick="openMobWin('gmail')">Gmail</button>
+            <button type="button" class="ms-btn ms-ol" style="margin:0" onclick="openMobWin('outlook')">Outlook</button>
           </div>
           <div style="font-size:9.5px;color:#93c5fd;margin:14px 0 4px;border-bottom:1px solid rgba(147,197,253,.22);padding-bottom:3px">FILE TERBUKA (<span id="msFileCnt">0</span>)</div>
           <div id="msFileList" style="font-size:10.5px;color:#94a3b8">Tap "Pilih File / Galeri" atau "Buka Folder HP" untuk mengakses file di perangkat Anda.</div>
         </section>
+        <section id="msTab-ext" class="ms-hide" style="flex:1;display:flex;flex-direction:column;height:100%">
+          <div class="ms-iframe-bar"><span id="msExtInfo">Jika diblokir browser, tekan →</span><button type="button" id="msExtOpenBtn">Buka Aplikasi</button></div>
+          <iframe id="msExtFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" src="about:blank"></iframe>
+        </section>
         <section id="msTab-user" class="ms-hide">
           <div id="msUserDetail" style="font-size:11px;line-height:1.8;color:#e2e8f0;margin-bottom:12px">-</div>
-          <button type="button" class="ms-btn ms-wa" onclick="window.openQmapsExtApp('whatsapp')">💬 Buka WhatsApp</button>
+          <button type="button" class="ms-btn ms-wa" onclick="openMobWin('whatsapp')">💬 Buka WhatsApp</button>
           <button type="button" class="ms-btn ms-out" onclick="location.href='index.html?desktop=1'">Buka Versi Desktop</button>
           <button type="button" class="ms-btn ms-err" id="msLogoutBtn">Keluar (Logout)</button>
         </section>
@@ -266,12 +266,9 @@
     <div id="winStartMenu" class="w11-sm">
       <div class="w11-sm-body">
         <input id="w12Search" class="w11-sm-search" type="search" placeholder="Type here to search...">
-        <div style="font-size:9px;font-weight:700;color:#e2e8f0;letter-spacing:.05em">Pinned</div>
+        <div class="ms-row"><span style="font-size:9px;font-weight:700;color:#e2e8f0;letter-spacing:.05em">All Apps &amp; Hidden</span><button type="button" id="w12ResetDeskBtn" class="w11-rst">Reset Desktop</button></div>
         <div class="w11-sm-grid" id="winStartIcons"></div>
-        <div class="w11-sm-rec">
-          <div style="font-size:9px;font-weight:700;color:#e2e8f0;margin-bottom:2px">Recommended</div>
-          <div id="w12RecList" style="display:flex;flex-direction:column;gap:4px"></div>
-        </div>
+        <div class="w11-sm-rec"><div style="font-size:9px;font-weight:700;color:#e2e8f0;margin-bottom:2px">Recommended</div><div id="w12RecList" style="display:flex;flex-direction:column;gap:4px"></div></div>
       </div>
       <div class="w11-sm-foot">
         <button type="button" class="w11-sm-user" onclick="openMobWin('user')">
@@ -288,13 +285,14 @@
     <div id="winNotifPop" class="w12-notif"></div>
 
     <footer class="w11-tb" id="winTaskbar">
-      <div></div>
-      <div class="w11-tb-center">
-        <button type="button" id="winStartBtn" class="w11-tb-btn start" aria-label="Start" title="Start">
+      <div class="w11-tb-left">
+        <button type="button" id="winStartBtn" class="w11-tb-btn start" aria-label="Start" title="Start (Drop ikon ke sini untuk sembunyikan)">
           <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.2"/><rect x="13" y="3" width="8" height="8" rx="1.2"/><rect x="3" y="13" width="8" height="8" rx="1.2"/><rect x="13" y="13" width="8" height="8" rx="1.2"/></svg>
         </button>
-        <button type="button" id="winSearchPill" class="w11-tb-btn" title="Search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M20 20l-4-4"/></svg></button>
-        <div id="winTaskApps" style="display:flex;align-items:center;gap:1px"></div>
+        <button type="button" id="winHomeBtn" class="w11-tb-btn w11-home-bg" aria-label="Home" title="Home Desktop">
+          <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg>
+        </button>
+        <button type="button" id="winActivePill" class="w11-tb-open" title="Menu Aktif"><span id="winActiveIco"></span><span id="winActiveLbl"></span></button>
       </div>
       <div class="w11-tb-right">
         <span id="msNetDot" class="w11-dot" title="Status Online"></span>
@@ -302,11 +300,11 @@
           <svg id="msSyncIcon" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span id="msSyncBadge" class="w11-sbadge"></span>
         </button>
+        <div class="w11-tclk"><b id="winClkTime">--:--</b><span id="winClkDate">--/--</span></div>
         <button type="button" id="msBellBtn" class="w11-tray" title="Notifikasi">
           <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0"/></svg>
           <span id="msBellDot" style="position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:#fb7185"></span>
         </button>
-        <div class="w11-tclk"><b id="winClkTime">--:--</b><span id="winClkDate">--/--</span></div>
       </div>
     </footer>
   </div>`;
@@ -339,31 +337,106 @@
     finally { setTimeout(() => updateSyncTask(-1), 250); }
   }
   function closePopups() { startOpen = false; notifOpen = false; $('winStartMenu')?.classList.remove('open'); $('winStartBtn')?.classList.remove('act'); $('winNotifPop')?.classList.remove('open'); }
+  function updateActivePill(app) {
+    const p = $('winActivePill'); if (!p) return;
+    if (!app) { p.classList.remove('on'); return; }
+    $('winActiveIco').innerHTML = iconSvg(app.d); $('winActiveLbl').textContent = app.short; p.classList.add('on');
+  }
   window.openMobWin = function (id) {
-    closePopups();
-    if (EXT_APPS[id]) return openExtApp(id);
-    const app = APPS.find(a => a.id === id) || APPS[0];
+    closePopups(); activeWinId = id;
+    const app = APPS.find(a => a.id === id) || APPS[0], isExt = Boolean(EXT_APPS[id]);
     $('winApp')?.classList.remove('closed'); $('winTitleTxt').textContent = app.name;
     const ti = $('winTitleIco'); ti.style.background = app.bg; ti.innerHTML = iconSvg(app.d);
+    $('winBody')?.classList.toggle('is-frame', isExt);
     ['home','callsheet','maps','kpp','program','files','user'].forEach(k => $(`msTab-${k}`)?.classList.toggle('ms-hide', k !== id));
-    document.querySelectorAll('#winTaskApps .w11-tb-btn').forEach(b => b.classList.toggle('act', b.dataset.app === id));
+    $('msTab-ext')?.classList.toggle('ms-hide', !isExt);
+    if (isExt) { curExtKey = id; const ea = EXT_APPS[id]; $('msExtInfo').textContent = `${ea.name} (iframe) • Jika diblokir →`; $('msExtFrame').src = ea.web; }
+    else { curExtKey = ''; $('msExtFrame').src = 'about:blank'; }
+    updateActivePill(app);
     if (id === 'home') renderPerf(); if (id === 'callsheet') renderHistory();
     if (id === 'maps') { window.startLiveGpsTracking?.(); updateMap(); }
     if (id === 'program' && !stockCache.length && navigator.onLine) loadStock(false);
   };
   window.switchMobileTab = window.openMobWin;
-  const hideWin = () => { $('winApp')?.classList.add('closed'); document.querySelectorAll('#winTaskApps .w11-tb-btn').forEach(b => b.classList.remove('act')); };
+  const hideWin = () => {
+    $('winApp')?.classList.add('closed'); $('winBody')?.classList.remove('is-frame');
+    $('msExtFrame').src = 'about:blank'; activeWinId = ''; curExtKey = ''; updateActivePill(null);
+  };
 
+  function getDefaultPos(idx) {
+    const col = idx % 2, row = Math.floor(idx / 2);
+    return { x: 10 + col * 72, y: 12 + row * 72 };
+  }
+  function bindDesktopDrag(el, id) {
+    let down = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0, holdT = null;
+    const startBtn = $('winStartBtn'), hint = $('w12DropHint');
+    const isOverStart = (cx, cy) => {
+      if (!startBtn) return false;
+      const r = startBtn.getBoundingClientRect();
+      return cx >= r.left - 20 && cx <= r.right + 20 && cy >= r.top - 22 && cy <= r.bottom + 14;
+    };
+    const cleanup = () => { clearTimeout(holdT); el.classList.remove('dragging'); startBtn?.classList.remove('drop-target'); hint?.classList.remove('on'); };
+    el.addEventListener('pointerdown', e => {
+      if (e.button && e.button !== 0) return;
+      down = true; moved = false; sx = e.clientX; sy = e.clientY;
+      ox = parseFloat(el.style.left) || 10; oy = parseFloat(el.style.top) || 12;
+      el.setPointerCapture?.(e.pointerId);
+      holdT = setTimeout(() => { if (down) { el.classList.add('dragging'); hint?.classList.add('on'); } }, 220);
+    });
+    el.addEventListener('pointermove', e => {
+      if (!down) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!moved && (Math.abs(dx) > 7 || Math.abs(dy) > 7)) { moved = true; el.classList.add('dragging'); hint?.classList.add('on'); }
+      if (!moved) return;
+      const maxX = Math.max(10, innerWidth - 70), maxY = Math.max(10, innerHeight - 130);
+      el.style.left = Math.max(4, Math.min(maxX, ox + dx)) + 'px';
+      el.style.top = Math.max(4, Math.min(maxY, oy + dy)) + 'px';
+      startBtn?.classList.toggle('drop-target', isOverStart(e.clientX, e.clientY));
+    });
+    const end = e => {
+      if (!down) return; down = false; cleanup();
+      if (!moved) return window.openMobWin(id);
+      if (isOverStart(e.clientX, e.clientY)) {
+        if (!deskLayout.hidden.includes(id)) deskLayout.hidden.push(id);
+        delete deskLayout.pos[id]; saveLayout(); buildIcons($('w12Search')?.value || '');
+        const app = APPS.find(a => a.id === id);
+        toast(`${app?.short || id} dipindahkan ke menu Windows`, 'info');
+      } else {
+        deskLayout.pos[id] = { x: Math.round(parseFloat(el.style.left) || 10), y: Math.round(parseFloat(el.style.top) || 12) };
+        saveLayout();
+      }
+    };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  }
   function buildIcons(filter = '') {
     const q = filter.trim().toLowerCase();
-    const ic = a => `<button type="button" class="w12-ico" data-app="${a.id}"><span class="w12-ico-b" style="background:${a.bg}">${iconSvg(a.d)}</span><span>${a.short}</span></button>`;
     if (!q) {
-      $('winDeskIcons').innerHTML = APPS.map(ic).join('');
-      $('winTaskApps').innerHTML = ['home','files','whatsapp'].map(id => { const a = APPS.find(x => x.id === id); return `<button type="button" class="w11-tb-btn ${id==='whatsapp'?'wa':''}" data-app="${a.id}" title="${a.name}">${iconSvg(a.d)}</button>`; }).join('');
+      const deskEl = $('winDeskIcons');
+      const visible = APPS.filter(a => !deskLayout.hidden.includes(a.id));
+      deskEl.innerHTML = visible.map(a => `<button type="button" class="w12-ico" data-desk-id="${a.id}"><span class="w12-ico-b" style="background:${a.bg}">${iconSvg(a.d)}</span><span class="lbl">${a.short}</span></button>`).join('');
+      visible.forEach((a, i) => {
+        const el = deskEl.querySelector(`[data-desk-id="${a.id}"]`); if (!el) return;
+        const p = deskLayout.pos[a.id] || getDefaultPos(i);
+        el.style.left = Math.max(4, Math.min(innerWidth - 70, p.x)) + 'px';
+        el.style.top = Math.max(4, Math.min(innerHeight - 130, p.y)) + 'px';
+        bindDesktopDrag(el, a.id);
+      });
     }
     const list = q ? APPS.filter(a => a.name.toLowerCase().includes(q) || a.short.toLowerCase().includes(q)) : APPS;
-    $('winStartIcons').innerHTML = list.length ? list.map(ic).join('') : `<div style="grid-column:1/-1;font-size:10px;color:#cbd5e1;text-align:center;padding:8px">Tidak ditemukan</div>`;
-    document.querySelectorAll('[data-app]').forEach(el => { el.onclick = () => window.openMobWin(el.dataset.app); });
+    $('winStartIcons').innerHTML = list.length ? list.map(a => {
+      const hid = deskLayout.hidden.includes(a.id);
+      return `<div style="position:relative"><button type="button" class="w12-ico" data-sm-app="${a.id}"><span class="w12-ico-b" style="background:${a.bg}">${iconSvg(a.d)}</span><span class="lbl">${a.short}</span></button>${hid ? `<button type="button" class="w12-pin-add" data-pin-back="${a.id}" title="Tampilkan di Desktop">+</button>` : ''}</div>`;
+    }).join('') : `<div style="grid-column:1/-1;font-size:10px;color:#cbd5e1;text-align:center;padding:8px">Tidak ditemukan</div>`;
+    document.querySelectorAll('[data-sm-app]').forEach(el => { el.onclick = () => window.openMobWin(el.dataset.smApp); });
+    document.querySelectorAll('[data-pin-back]').forEach(el => {
+      el.onclick = e => {
+        e.stopPropagation();
+        const id = el.dataset.pinBack;
+        deskLayout.hidden = deskLayout.hidden.filter(x => x !== id);
+        saveLayout(); buildIcons($('w12Search')?.value || '');
+        toast('Ikon dikembalikan ke desktop', 'success');
+      };
+    });
   }
   function renderPickedFiles(files) {
     pickedFiles = Array.from(files || []); $('msFileCnt').textContent = pickedFiles.length;
@@ -454,18 +527,19 @@
       installFetchHook(); buildIcons(); renderNotifs(); renderRecs(); updateClock();
       if (!clkTimer) clkTimer = setInterval(updateClock, 15000);
       $('w12Search').oninput = e => buildIcons(e.target.value);
+      $('w12ResetDeskBtn').onclick = () => { deskLayout = { hidden:[], pos:{} }; saveLayout(); buildIcons($('w12Search')?.value || ''); toast('Ikon desktop direset', 'success'); };
       $('msFilePick').onchange = e => renderPickedFiles(e.target.files);
       $('msDirPick').onchange = e => renderPickedFiles(e.target.files);
+      $('msExtOpenBtn').onclick = () => curExtKey && launchNativeExt(curExtKey);
       $('winMinBtn').onclick = hideWin; $('winCloseBtn').onclick = hideWin;
+      $('winHomeBtn').onclick = () => { closePopups(); hideWin(); };
+      $('winActivePill').onclick = () => activeWinId && window.openMobWin(activeWinId);
       $('winMaxBtn').onclick = () => { winMax = !winMax; $('winApp').classList.toggle('max', winMax); };
-      const toggleStart = e => { e?.stopPropagation?.(); notifOpen = false; $('winNotifPop').classList.remove('open'); startOpen = !startOpen; $('winStartMenu').classList.toggle('open', startOpen); $('winStartBtn').classList.toggle('act', startOpen); if (startOpen) setTimeout(() => $('w12Search')?.focus(), 50); };
-      $('winStartBtn').onclick = toggleStart;
-      $('winSearchPill').onclick = toggleStart;
+      $('winStartBtn').onclick = e => { e.stopPropagation(); notifOpen = false; $('winNotifPop').classList.remove('open'); startOpen = !startOpen; $('winStartMenu').classList.toggle('open', startOpen); $('winStartBtn').classList.toggle('act', startOpen); if (startOpen) setTimeout(() => $('w12Search')?.focus(), 50); };
       $('msBellBtn').onclick = e => { e.stopPropagation(); startOpen = false; $('winStartMenu').classList.remove('open'); $('winStartBtn').classList.remove('act'); notifOpen = !notifOpen; $('winNotifPop').classList.toggle('open', notifOpen); $('msBellDot').style.display = 'none'; };
       document.addEventListener('pointerdown', e => {
         if (!startOpen && !notifOpen) return;
-        const inMenu = e.target.closest('#winStartMenu,#winStartBtn,#winSearchPill,#winNotifPop,#msBellBtn');
-        if (!inMenu) closePopups();
+        if (!e.target.closest('#winStartMenu,#winStartBtn,#winNotifPop,#msBellBtn')) closePopups();
       }, true);
       $('msSyncBtn').onclick = executeInPlaceSync;
       $('msCallPhoto').onchange = e => compressImg(e.target, 'msCallPrev', d => { photoCall = d; });

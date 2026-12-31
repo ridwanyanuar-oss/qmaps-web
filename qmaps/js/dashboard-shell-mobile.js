@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Win10 Start Menu + Google-Style Weather/AQI Bar + Full 360 Panorama + Blue Glass PTR
+// QMAPS MOBILE SHELL - Half-Screen Glass Win10 Start + SVG Power Icon + Centered Weather/AQI
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -12,6 +12,7 @@
   const fmtB = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(2) + ' MB';
   const authH = () => ({ 'Content-Type':'application/json', Authorization:`Bearer ${localStorage.getItem(K_TOK) || 'QMAPS_SYNC_2027'}` });
   const rawFetch = window.fetch.bind(window);
+  const DAYS_ID = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
 
   const EXT_APPS = {
     whatsapp:  { name:'WhatsApp',  pkg:'com.whatsapp',                 scheme:'whatsapp://send', web:'https://web.whatsapp.com' },
@@ -48,19 +49,17 @@
   const saveLayout = () => { try { localStorage.setItem(K_LAY, JSON.stringify(deskLayout)); } catch {} };
   let deskLayout = loadLayout();
   let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null, clkTimer = null, earthTimer = null, wxTimer = null, spdTimer = null;
-  let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, netOpen = false, calOpen = false, winMax = false, curExtKey = '', activeWinId = '';
-  let lastLog = 'Siap • Menunggu aktivitas', lastEarthKey = '', lastWxKey = '', liveSpeed = '', tempUnit = 'C', lastTempC = null;
+  let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, calOpen = false, winMax = false, curExtKey = '', activeWinId = '';
+  let lastEarthKey = '', lastWxKey = '', liveSpeed = '';
   const notifs = [
     { t:'Tahan lama ikon/cuaca untuk pindah posisi.', time:'Tips' },
-    { t:'Tahan lama / cubit latar untuk panorama 360°.', time:'Tips' }
+    { t:'Tarik dari atas ke bawah untuk Hard Refresh.', time:'Tips' }
   ];
 
   const logMsg = (m) => {
-    lastLog = String(m || '');
     const t = new Date().toTimeString().slice(0, 5);
-    notifs.unshift({ t: lastLog, time: t });
+    notifs.unshift({ t: String(m || ''), time: t });
     if (notifs.length > 8) notifs.pop();
-    if ($('msNetMsg')) $('msNetMsg').textContent = lastLog;
     if ($('msBellDot')) $('msBellDot').style.display = 'block';
     renderNotifs();
   };
@@ -75,7 +74,6 @@
   .w12-bg{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
   .w12-scene{position:absolute;inset:0;transform-origin:50% 50%;transition:transform .55s cubic-bezier(.2,.8,.2,1);will-change:transform}
   .w12-scene.panning{transition:none!important}
-  /* FULL 360 SEAMLESS STARFIELD */
   .w12-stars{position:absolute;inset:-140%;background-size:240px 240px;background-repeat:repeat;animation:msTwinkle 6s ease-in-out infinite;background-image:
     radial-gradient(1.2px 1.2px at 20px 30px,#fff,transparent),radial-gradient(1px 1px at 90px 70px,#bae6fd,transparent),
     radial-gradient(1.5px 1.5px at 160px 40px,#fff,transparent),radial-gradient(1px 1px at 210px 120px,#e0f2fe,transparent),
@@ -95,27 +93,24 @@
   .w12-logo{position:absolute;left:50%;top:48%;width:82%;max-width:320px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none}
   .w12-desk{position:relative;z-index:2;flex:1;overflow:hidden;touch-action:none}
   .w12-icons{position:absolute;inset:0;z-index:2}
-  /* BLUE GLASS PULL-TO-REFRESH SPINNER */
-  .w12-ptr{position:fixed;left:50%;top:-62px;transform:translateX(-50%);width:42px;height:42px;border-radius:50%;background:rgba(14,165,233,.24);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1.5px solid rgba(186,230,253,.65);box-shadow:0 8px 24px rgba(2,132,199,.45),inset 0 1px 0 rgba(255,255,255,.5);display:flex;align-items:center;justify-content:center;z-index:130;pointer-events:none;transition:top .2s ease}
-  .w12-ptr.on{top:16px}
+  .w12-ptr{position:fixed;left:50%;top:-62px;transform:translateX(-50%);width:42px;height:42px;border-radius:50%;background:rgba(14,165,233,.28);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1.5px solid rgba(186,230,253,.7);box-shadow:0 8px 24px rgba(2,132,199,.5),inset 0 1px 0 rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:130;pointer-events:none;transition:top .18s ease}
+  .w12-ptr.on{top:18px}
   .w12-ptr i{width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(186,230,253,.3);border-top-color:#e0f2fe;border-right-color:#38bdf8;display:block;animation:msSpin .7s linear infinite}
-  /* GOOGLE-STYLE WEATHER + AQI INDEX BAR */
-  .w12-wx{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 2px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.9);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,sans-serif}
+  .w12-wx{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.92);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,sans-serif}
   .w12-wx.dragging{z-index:120!important;transition:none!important;transform:scale(1.06);filter:drop-shadow(0 0 12px rgba(56,189,248,.65))}
   .w12-wx-row{display:flex;align-items:center;justify-content:center;gap:6px;width:100%}
-  .w12-wx-ico{font-size:28px;line-height:1}
-  .w12-wx-temp{font-size:28px;font-weight:400;line-height:1;color:#fff}
-  .w12-wx-unit{font-size:8px;color:#cbd5e1;display:flex;gap:2px;align-self:flex-start;margin-top:3px;cursor:pointer}
-  .w12-wx-unit b{color:#fff}
-  .w12-wx-meta{font-size:7px;line-height:1.25;color:#bae6fd;text-align:left;white-space:nowrap}
+  .w12-wx-ico{font-size:30px;line-height:1}
+  .w12-wx-temp{font-size:30px;font-weight:400;line-height:1;color:#fff}
+  .w12-wx-desc{font-size:8.5px;color:#7dd3fc;font-weight:700}
   .w12-wx-loc{font-size:7.6px;font-weight:700;color:#e0f2fe;max-width:100%;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-  .w12-wx-desc{font-size:8px;color:#7dd3fc;font-weight:700}
-  .w12-aqi-wrap{width:92%;margin-top:2px}
-  .w12-aqi-bar{position:relative;height:5px;border-radius:99px;background:linear-gradient(90deg,#22c55e 0%,#eab308 32%,#f97316 58%,#ef4444 80%,#a855f7 100%);box-shadow:0 0 6px rgba(0,0,0,.45)}
-  .w12-aqi-dot{position:absolute;top:50%;left:15%;width:9px;height:9px;border-radius:50%;background:#fff;border:1.5px solid #0f172a;transform:translate(-50%,-50%);box-shadow:0 0 6px #fff;transition:left .4s}
-  .w12-aqi-lbl{font-size:7.2px;font-weight:700;color:#86efac;margin-top:2px}
-  .w12-wx-sub{font-size:7.2px;color:#cbd5e1;font-variant-numeric:tabular-nums}
-  /* DESKTOP ICONS */
+  .w12-aqi-wrap{width:64%;max-width:126px;margin:2px auto 0}
+  .w12-aqi-bar{position:relative;height:4.5px;border-radius:99px;background:linear-gradient(90deg,#22c55e 0%,#eab308 32%,#f97316 58%,#ef4444 80%,#a855f7 100%);box-shadow:0 0 6px rgba(0,0,0,.45)}
+  .w12-aqi-dot{position:absolute;top:50%;left:15%;width:8px;height:8px;border-radius:50%;background:#fff;border:1.5px solid #0f172a;transform:translate(-50%,-50%);box-shadow:0 0 6px #fff;transition:left .4s}
+  .w12-aqi-lbl{font-size:7.2px;font-weight:700;color:#86efac;margin-top:2px;white-space:nowrap}
+  .w12-wx-dt{display:flex;flex-direction:column;align-items:center;line-height:1.08;margin-top:3px;font-variant-numeric:tabular-nums}
+  .w12-wx-date{font-size:13px;font-weight:600;color:#e0f2fe}
+  .w12-wx-time{font-size:15px;font-weight:700;color:#fff;letter-spacing:.02em}
+  .w12-wx-day{font-size:11px;font-weight:600;color:#93c5fd;margin-top:1px}
   .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:left .18s ease,top .18s ease,background .15s,transform .12s;user-select:none;-webkit-user-select:none;width:64px}
   .w12-desk .w12-ico{position:absolute;touch-action:none}
   .w12-ico.dragging{z-index:120!important;transition:none!important;transform:scale(1.12);opacity:.92;background:rgba(56,189,248,.22);border-color:rgba(125,211,252,.6);box-shadow:0 12px 28px rgba(0,0,0,.55)}
@@ -123,7 +118,6 @@
   .w12-ico-b{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35);pointer-events:none}
   .w12-ico-b svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2}
   .w12-ico span.lbl{font-size:7.8px;font-weight:700;text-align:center;text-shadow:0 1px 4px rgba(0,0,0,.95);line-height:1.1;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-  .w12-pin-add{position:absolute;top:-2px;right:4px;width:16px;height:16px;border-radius:50%;border:1px solid #bae6fd;background:#0284c7;color:#fff;font-size:10px;font-weight:900;line-height:14px;text-align:center;cursor:pointer;z-index:4}
   .w12-drop-hint{position:fixed;left:50%;bottom:calc(62px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:5px 12px;border-radius:99px;background:rgba(2,132,199,.92);border:1px solid #bae6fd;color:#fff;font-size:9.5px;font-weight:700;z-index:115;pointer-events:none;display:none;white-space:nowrap}
   .w12-drop-hint.on{display:block}
   /* APP WINDOW */
@@ -171,7 +165,7 @@
   .ms-fcard b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#f8fafc}
   .ms-map{width:100%;height:230px;border-radius:9px;overflow:hidden;background:#050b16;position:relative;border:1px solid rgba(147,197,253,.28)}
   .ms-map img{width:100%;height:100%;object-fit:cover;display:block}.ms-pin{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#38bdf8;border:2px solid #fff;box-shadow:0 0 12px #38bdf8}
-  /* WINDOWS 11 TASKBAR + COMPACT SYSTEM TRAY */
+  /* WINDOWS 11 TASKBAR */
   .w11-tb{position:fixed;left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));height:46px;padding:0 7px;border-radius:99px;background:rgba(255,255,255,.11);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.24);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.28);display:flex;align-items:center;justify-content:space-between;gap:3px;z-index:90}
   .w11-tb-left{display:flex;align-items:center;gap:4px;min-width:0}
   .w11-tb-right{display:flex;align-items:center;gap:3px;flex-shrink:0}
@@ -206,26 +200,30 @@
   .w11-tray svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2}
   .w11-sbadge{display:none;position:absolute;top:-2px;right:-3px;min-width:12px;height:12px;padding:0 2px;border-radius:99px;background:#f59e0b;color:#fff;font-size:7px;font-weight:900;align-items:center;justify-content:center}
   .w11-sbadge.on{display:inline-flex}
-  /* WINDOWS 10 FULL-HEIGHT HALF-SCREEN START MENU */
-  .w10-sm{position:fixed;left:6px;top:max(8px,env(safe-area-inset-top));bottom:calc(58px + env(safe-area-inset-bottom));width:min(336px,78vw);border-radius:14px;background:rgba(12,18,38,.82);backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(186,230,253,.26);box-shadow:0 24px 60px rgba(0,0,0,.68);display:none;overflow:hidden;z-index:95}
+  /* WINDOWS 10 HALF-SCREEN CLEAR GLASS START MENU */
+  .w10-sm{position:fixed;left:6px;top:max(8px,env(safe-area-inset-top));bottom:calc(58px + env(safe-area-inset-bottom));width:50vw;min-width:196px;max-width:240px;border-radius:14px;background:rgba(12,22,48,.28);backdrop-filter:blur(24px) saturate(165%);-webkit-backdrop-filter:blur(24px) saturate(165%);border:1px solid rgba(186,230,253,.28);box-shadow:0 20px 48px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.22);display:none;overflow:hidden;z-index:95}
   .w10-sm.open{display:flex}
-  .w10-rail{width:46px;background:rgba(0,0,0,.32);border-right:1px solid rgba(255,255,255,.12);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:10px 0;flex-shrink:0}
-  .w10-rbtn{width:34px;height:34px;border-radius:8px;border:none;background:transparent;color:#e2e8f0;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center}
-  .w10-rbtn:hover{background:rgba(255,255,255,.14)}
-  .w10-uava{width:28px;height:28px;border-radius:50%;overflow:hidden;border:1.5px solid #60a5fa;background:#0f172a;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;color:#7dd3fc}
+  .w10-rail{width:38px;background:rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.14);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px 0;flex-shrink:0}
+  .w10-rbtn{width:30px;height:30px;border-radius:8px;border:none;background:transparent;color:#e2e8f0;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+  .w10-rbtn:hover{background:rgba(255,255,255,.16)}
+  .w10-rbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.1}
+  .w10-uava{width:26px;height:26px;border-radius:50%;overflow:hidden;border:1.5px solid #60a5fa;background:rgba(15,23,42,.7);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:10px;color:#7dd3fc}
   .w10-uava img{width:100%;height:100%;object-fit:cover;display:block}
-  .w10-main{flex:1;display:flex;flex-direction:column;padding:12px 10px;overflow-y:auto;gap:10px;min-width:0}
-  .w10-user-hd{border-bottom:1px solid rgba(255,255,255,.14);padding-bottom:8px}
-  .w10-user-hd b{display:block;font-size:11px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .w10-user-hd small{font-size:8px;color:#93c5fd}
-  .w10-list{display:flex;flex-direction:column;gap:4px}
-  .w10-row{display:flex;align-items:center;gap:9px;padding:7px 8px;border-radius:8px;border:none;background:transparent;color:#f1f5f9;font-size:10px;font-weight:700;cursor:pointer;font-family:inherit;text-align:left;width:100%}
-  .w10-row:hover{background:rgba(56,189,248,.18)}
-  .w10-ri{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-  .w10-ri svg{width:14px;height:14px;stroke:#fff;fill:none;stroke-width:2}
-  .w10-pin-lbl{margin-left:auto;font-size:8px;padding:2px 6px;border-radius:99px;background:#0284c7;color:#fff;border:none;cursor:pointer}
-  .w10-signout{margin-top:auto;padding:8px 10px;border-radius:8px;border:1px solid rgba(251,113,133,.35);background:rgba(225,29,72,.16);color:#fda4af;font-size:10px;font-weight:700;cursor:pointer;font-family:inherit}
-  /* CALENDAR & POPOVERS */
+  .w10-main{flex:1;display:flex;flex-direction:column;padding:9px 7px;overflow-y:auto;scrollbar-width:none;gap:7px;min-width:0}
+  .w10-main::-webkit-scrollbar{display:none}
+  .w10-user-hd{border-bottom:1px solid rgba(255,255,255,.16);padding-bottom:6px}
+  .w10-user-hd b{display:block;font-size:9.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .w10-user-hd small{display:block;font-size:7px;color:#bae6fd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .w10-list{display:flex;flex-direction:column;gap:2px}
+  .w10-row{display:flex;align-items:center;gap:7px;padding:5px 5px;border-radius:7px;border:none;background:transparent;color:#f1f5f9;font-size:8.8px;font-weight:700;cursor:pointer;font-family:inherit;text-align:left;width:100%;min-width:0}
+  .w10-row:hover{background:rgba(56,189,248,.22)}
+  .w10-row span.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .w10-ri{width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .w10-ri svg{width:12px;height:12px;stroke:#fff;fill:none;stroke-width:2}
+  .w10-pin-lbl{margin-left:auto;font-size:7px;padding:2px 5px;border-radius:99px;background:#0284c7;color:#fff;border:none;cursor:pointer;flex-shrink:0}
+  .w10-signout{margin-top:auto;padding:6px 8px;border-radius:7px;border:1px solid rgba(251,113,133,.38);background:rgba(225,29,72,.2);color:#fecdd3;font-size:9px;font-weight:700;cursor:pointer;font-family:inherit}
+  .w11-rec-it{font-size:8px;color:#f1f5f9;display:flex;justify-content:space-between;padding:4px 6px;border-radius:6px;background:rgba(255,255,255,.08)}
+  /* CALENDAR & NOTIF POPOVER */
   .w12-cal{position:fixed;right:8px;bottom:calc(60px + env(safe-area-inset-bottom));width:min(252px,calc(100vw - 16px));padding:12px;border-radius:16px;background:rgba(15,23,48,.58);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.24);box-shadow:0 20px 48px rgba(0,0,0,.6);display:none;z-index:95;user-select:none}
   .w12-cal.open{display:block}
   .w12-cal-hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.14)}
@@ -277,9 +275,7 @@
       <div class="w12-wx" id="w12Weather">
         <div class="w12-wx-row">
           <span class="w12-wx-ico" id="wxIco">⛅</span>
-          <span class="w12-wx-temp" id="wxTemp">--</span>
-          <span class="w12-wx-unit" id="wxUnitBtn"><b>°C</b>|°F</span>
-          <div class="w12-wx-meta"><div id="wxPrec">Precip: --%</div><div id="wxHum">Hum: --%</div><div id="wxWind">Wind: --</div></div>
+          <span class="w12-wx-temp" id="wxTemp">--°</span>
         </div>
         <div class="w12-wx-desc" id="wxDesc">Memuat cuaca...</div>
         <div class="w12-wx-loc" id="wxLoc">Kalimantan Selatan, Banjarmasin</div>
@@ -287,7 +283,11 @@
           <div class="w12-aqi-bar"><span class="w12-aqi-dot" id="wxAqiDot"></span></div>
           <div class="w12-aqi-lbl" id="wxAqi">Kualitas Udara (--)</div>
         </div>
-        <div class="w12-wx-sub" id="wxTime">--/--/---- --:--:--</div>
+        <div class="w12-wx-dt">
+          <span class="w12-wx-date" id="wxDate">--/--/----</span>
+          <span class="w12-wx-time" id="wxTime">--:--:--</span>
+          <span class="w12-wx-day" id="wxDay">-</span>
+        </div>
       </div>
       <div class="w12-icons" id="winDeskIcons"></div>
     </div>
@@ -366,14 +366,16 @@
       </div>
     </div>
 
-    <!-- WINDOWS 10 FULL-HEIGHT HALF-SCREEN START MENU -->
     <div id="winStartMenu" class="w10-sm">
       <div class="w10-rail">
-        <button type="button" class="w10-rbtn" title="Home" onclick="openMobWin('home')">⌂</button>
-        <div style="display:flex;flex-direction:column;align-items:center;gap:10px">
-          <button type="button" class="w10-rbtn" title="User" onclick="openMobWin('user')"><span class="w10-uava" id="msHomeAva">?</span></button>
-          <button type="button" class="w10-rbtn" title="Folder HP" onclick="openMobWin('files')">📁</button>
-          <button type="button" class="w10-rbtn" id="winSmRailOut" title="Sign Out" style="color:#fda4af">⏻</button>
+        <button type="button" class="w10-rbtn" title="User Info" onclick="openMobWin('user')"><span class="w10-uava" id="msHomeAva">?</span></button>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+          <button type="button" class="w10-rbtn" title="Folder HP" style="color:#fbbf24" onclick="openMobWin('files')">
+            <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>
+          </button>
+          <button type="button" class="w10-rbtn" id="winSmRailOut" title="Sign Out" style="color:#fda4af">
+            <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v9m5.657-4.657a8 8 0 11-11.314 0"/></svg>
+          </button>
         </div>
       </div>
       <div class="w10-main">
@@ -381,19 +383,12 @@
           <b id="msHomeName">-</b>
           <small><span id="msHomeNik">-</span> • <span id="msHomeWh">-</span></small>
         </div>
-        <div style="font-size:8.5px;font-weight:700;color:#93c5fd;letter-spacing:.06em">ALL APPS</div>
+        <div style="font-size:8px;font-weight:700;color:#93c5fd;letter-spacing:.06em">ALL APPS</div>
         <div class="w10-list" id="winStartIcons"></div>
-        <div style="font-size:8.5px;font-weight:700;color:#93c5fd;letter-spacing:.06em;margin-top:4px">RECENT</div>
-        <div id="w12RecList" style="display:flex;flex-direction:column;gap:4px"></div>
+        <div style="font-size:8px;font-weight:700;color:#93c5fd;letter-spacing:.06em;margin-top:2px">RECENT</div>
+        <div id="w12RecList" style="display:flex;flex-direction:column;gap:3px"></div>
         <button type="button" id="winSmPower" class="w10-signout">Sign Out</button>
       </div>
-    </div>
-
-    <div id="winNetPop" class="w12-pop">
-      <div class="ms-row" style="font-size:10px;margin-bottom:6px"><b id="msNetLbl" style="color:#6ee7b7">ONLINE</b><span id="msNetSpdPop" style="font-size:8.5px;color:#93c5fd">-- Mbps</span></div>
-      <div id="msNetMsg" style="font-size:9px;color:#cbd5e1;padding:6px 8px;border-radius:7px;background:rgba(255,255,255,.06);margin-bottom:8px">${esc(lastLog)}</div>
-      <button type="button" class="ms-btn ms-pri" style="margin:0 0 6px;padding:7px;font-size:10px" id="w12HardRefBtn">Hard Refresh</button>
-      <button type="button" class="ms-btn ms-out" style="margin:0;padding:7px;font-size:10px" id="w12OpenWifiBtn">Coba Buka Wi-Fi HP</button>
     </div>
 
     <div id="winCalPop" class="w12-cal"></div>
@@ -410,7 +405,7 @@
         <button type="button" id="winActivePill" class="w11-tb-open" title="Menu Aktif"><span id="winActiveIco"></span><span id="winActiveLbl"></span></button>
       </div>
       <div class="w11-tb-right">
-        <button type="button" id="msNetBtn" class="w11-tray-ico" title="Status Jaringan / Wi-Fi"></button>
+        <button type="button" id="msNetBtn" class="w11-tray-ico" title="Wi-Fi / Jaringan"></button>
         <button type="button" id="msSyncBtn" class="w11-tray-ico" title="Sync In-Place">
           <svg id="msSyncIcon" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span id="msSyncBadge" class="w11-sbadge"></span>
@@ -453,7 +448,7 @@
 
   function updateEarthBg() {
     const box = $('msEarthBox'), grid = $('msEarthGrid'); if (!box || !grid) return;
-    const { lat, lng, has } = getCoords(), z = has ? 6 : 5, n = Math.pow(2, z);
+    const { lat, lng, has } = getCoords(), z = has ? 7 : 5, n = Math.pow(2, z);
     const xf = ((lng + 180) / 360) * n;
     const yf = ((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2) * n;
     const tx = Math.floor(xf), ty = Math.floor(yf), fx = xf - tx, fy = yf - ty, key = `${z}/${tx}/${ty}`;
@@ -469,12 +464,6 @@
     grid.style.transform = `translate(${(bw * 0.5 - (256 + fx * 256)).toFixed(1)}px, ${(bh * 0.32 - (256 + fy * 256)).toFixed(1)}px)`;
   }
 
-  const paintTemp = () => {
-    if (lastTempC == null || !$('wxTemp')) return;
-    const v = tempUnit === 'C' ? Math.round(lastTempC) : Math.round(lastTempC * 9 / 5 + 32);
-    $('wxTemp').textContent = `${v}°`;
-    if ($('wxUnitBtn')) $('wxUnitBtn').innerHTML = tempUnit === 'C' ? `<b>°C</b>|°F` : `°C|<b>°F</b>`;
-  };
   const wxMeta = (c, prec) => {
     if (prec <= 0 && c >= 51 && c <= 99) return ['⛅', 'Berawan'];
     return c === 0 ? ['☀️','Cerah'] : c <= 2 ? ['⛅','Cerah Berawan'] : c === 3 ? ['☁️','Berawan'] : c <= 48 ? ['🌫️','Berkabut'] : c <= 57 ? ['🌦️','Gerimis'] : c <= 67 ? ['🌧️','Hujan'] : c <= 82 ? ['🌧️','Hujan Lebat'] : ['⛈️','Badai Petir'];
@@ -483,28 +472,23 @@
 
   async function updateWeather(force = false) {
     if (!navigator.onLine) return;
-    const { lat, lng } = getCoords(), key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
+    const { lat, lng } = getCoords(), key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
     if (!force && lastWxKey === key) return;
     lastWxKey = key;
     try {
       const ts = Date.now();
       const [wr, ar] = await Promise.all([
-        rawFetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,precipitation,rain&hourly=precipitation_probability&forecast_days=1&timezone=auto&_t=${ts}`, { cache:'no-store' }),
+        rawFetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,precipitation,rain&timezone=auto&_t=${ts}`, { cache:'no-store' }),
         rawFetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=us_aqi&_t=${ts}`, { cache:'no-store' })
       ]);
       const wj = await wr.json().catch(() => ({})), aj = await ar.json().catch(() => ({}));
       const cw = wj.current;
       if (cw) {
-        lastTempC = Number(cw.temperature_2m); paintTemp();
         const prec = Number(cw.precipitation ?? cw.rain ?? 0);
         const [ico, desc] = wxMeta(Number(cw.weather_code ?? 0), prec);
-        const hrIdx = new Date().getHours();
-        const pp = wj.hourly?.precipitation_probability?.[hrIdx] ?? (prec > 0 ? 80 : 10);
+        if ($('wxTemp')) $('wxTemp').textContent = `${Math.round(cw.temperature_2m)}°`;
         if ($('wxIco')) $('wxIco').textContent = ico;
         if ($('wxDesc')) $('wxDesc').textContent = desc;
-        if ($('wxPrec')) $('wxPrec').textContent = `Precip: ${Math.round(pp)}%`;
-        if ($('wxHum')) $('wxHum').textContent = `Hum: ${Math.round(cw.relative_humidity_2m ?? 0)}%`;
-        if ($('wxWind')) $('wxWind').textContent = `Wind: ${Math.round(cw.wind_speed_10m ?? 0)} km/h`;
       }
       const aqi = Math.round(aj.current?.us_aqi ?? 0);
       if (aqi > 0) {
@@ -513,9 +497,8 @@
         if ($('wxAqiDot')) $('wxAqiDot').style.left = Math.max(4, Math.min(96, (aqi / 200) * 100)) + '%';
       }
     } catch {}
-    // Full address: Prov, City, Kec, Kel
     try {
-      const g = await rawFetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=16&addressdetails=1`);
+      const g = await rawFetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=id`);
       const ad = (await g.json()).address || {};
       const prov = ad.state || '';
       const city = (ad.city || ad.town || ad.county || ad.municipality || '').replace(/^Kota\s+/i, '');
@@ -542,8 +525,6 @@
   function updateNetIcon() {
     const btn = $('msNetBtn'); if (!btn) return;
     const on = navigator.onLine; btn.classList.toggle('off', !on);
-    if ($('msNetLbl')) { $('msNetLbl').textContent = on ? 'ONLINE' : 'OFFLINE'; $('msNetLbl').style.color = on ? '#6ee7b7' : '#fda4af'; }
-    if ($('msNetSpdPop')) $('msNetSpdPop').textContent = on ? (liveSpeed || 'Connected') : 'Offline';
     const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
     if (!on) { btn.innerHTML = `<span class="w11-cell"><b style="color:#fda4af">OFF</b><small>0 Kbps</small></span>`; return; }
     if (c && c.type === 'wifi') {
@@ -595,7 +576,7 @@
     } catch {}
     setTimeout(() => {
       const u = new URL(location.href); u.searchParams.set('_hr', String(Date.now())); location.replace(u.toString());
-    }, 350);
+    }, 320);
   }
   window.hardRefreshQmapsMobile = hardRefreshApp;
 
@@ -613,10 +594,9 @@
     finally { setTimeout(() => updateSyncTask(-1), 250); }
   }
 
-  // Panorama 360°: 1 jari wajib long-press (400ms), 2 jari cubit langsung zoom; tarik atas untuk Blue Glass PTR
   function bindSkyPanoramaAndPull() {
     const desk = $('winDesk'), scene = $('w12BgScene'), ptr = $('w12Ptr'); if (!desk || !scene) return;
-    let panX = 0, panY = 0, scale = 1, resetT = null, holdT = null, panArmed = false;
+    let panX = 0, panY = 0, scale = 1, resetT = null, holdT = null, panArmed = false, pulling = false;
     let pts = new Map(), sx = 0, sy = 0, bx = 0, by = 0, startDist = 0, baseScale = 1, pullY = 0, canPull = false;
     const apply = (instant = false) => {
       scene.classList.toggle('panning', instant);
@@ -632,11 +612,11 @@
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       clearTimeout(resetT);
       if (pts.size === 1) {
-        sx = e.clientX; sy = e.clientY; bx = panX; by = panY; pullY = 0; panArmed = false;
-        canPull = e.clientY < 160 && scale <= 1.02;
-        holdT = setTimeout(() => { if (pts.size === 1 && pullY < 24) { panArmed = true; navigator.vibrate?.(12); } }, 400);
+        sx = e.clientX; sy = e.clientY; bx = panX; by = panY; pullY = 0; panArmed = false; pulling = false;
+        canPull = e.clientY < innerHeight * 0.55 && scale <= 1.02;
+        holdT = setTimeout(() => { if (pts.size === 1 && !pulling && pullY < 20) { panArmed = true; navigator.vibrate?.(12); } }, 400);
       } else if (pts.size === 2) {
-        clearTimeout(holdT); panArmed = true; canPull = false;
+        clearTimeout(holdT); panArmed = true; canPull = false; pulling = false; ptr?.classList.remove('on');
         const [a, b] = [...pts.values()]; startDist = dist(a, b) || 1; baseScale = scale;
       }
     });
@@ -647,8 +627,8 @@
         const dx = e.clientX - sx, dy = e.clientY - sy;
         pullY = dy;
         if (!panArmed) {
-          if (canPull && dy > 22) ptr?.classList.add('on');
-          else if (Math.abs(dx) > 10 || Math.abs(dy) > 10) clearTimeout(holdT);
+          if (canPull && dy > 16 && Math.abs(dy) >= Math.abs(dx)) { pulling = true; clearTimeout(holdT); ptr?.classList.add('on'); }
+          else if (!pulling && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) clearTimeout(holdT);
           return;
         }
         panX = Math.max(-220, Math.min(220, bx + dx));
@@ -665,8 +645,8 @@
       if (!pts.has(e.pointerId)) return;
       pts.delete(e.pointerId);
       if (pts.size === 0) {
-        if (canPull && !panArmed && pullY > 95) { canPull = false; hardRefreshApp(); return; }
-        ptr?.classList.remove('on'); panArmed = false; canPull = false;
+        if (pulling && pullY > 75) { pulling = false; canPull = false; hardRefreshApp(); return; }
+        ptr?.classList.remove('on'); panArmed = false; pulling = false; canPull = false;
         scheduleReset();
       }
     };
@@ -674,9 +654,9 @@
   }
 
   function closePopups() {
-    startOpen = notifOpen = netOpen = calOpen = false;
+    startOpen = notifOpen = calOpen = false;
     $('winStartMenu')?.classList.remove('open'); $('winStartBtn')?.classList.remove('act');
-    $('winNotifPop')?.classList.remove('open'); $('winNetPop')?.classList.remove('open');
+    $('winNotifPop')?.classList.remove('open');
     $('winCalPop')?.classList.remove('open'); $('winClkBtn')?.classList.remove('act');
   }
   function updateActivePill(app) {
@@ -714,14 +694,13 @@
   function placeWeather() {
     const wx = $('w12Weather'); if (!wx) return;
     const cw = cellW(), [wc, wr] = deskLayout.weather || DEF_W;
-    wx.style.width = (cw * W_COLS - 4) + 'px'; wx.style.height = (ROW_H * W_ROWS - 10) + 'px';
-    wx.style.left = (PAD_X + wc * cw + 2) + 'px'; wx.style.top = (PAD_Y + wr * ROW_H + 4) + 'px';
+    wx.style.width = (cw * W_COLS - 4) + 'px'; wx.style.height = (ROW_H * W_ROWS + 8) + 'px';
+    wx.style.left = (PAD_X + wc * cw + 2) + 'px'; wx.style.top = (PAD_Y + wr * ROW_H + 2) + 'px';
   }
   function bindWeatherDrag() {
     const wx = $('w12Weather'); if (!wx) return;
     let down = false, armed = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0, holdT = null;
     wx.addEventListener('pointerdown', e => {
-      if (e.target.closest('#wxUnitBtn')) return;
       if (e.button && e.button !== 0) return;
       down = true; armed = false; moved = false; sx = e.clientX; sy = e.clientY;
       ox = parseFloat(wx.style.left) || 0; oy = parseFloat(wx.style.top) || 0;
@@ -808,10 +787,9 @@
       el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
       bindDesktopDrag(el, a.id);
     });
-    // Windows 10 vertical All Apps list
     $('winStartIcons').innerHTML = APPS.map(a => {
       const hid = deskLayout.hidden.includes(a.id);
-      return `<button type="button" class="w10-row" data-sm-app="${a.id}"><span class="w10-ri" style="background:${a.bg}">${iconSvg(a.d)}</span><span>${a.name}</span>${hid ? `<span class="w10-pin-lbl" data-pin-back="${a.id}">+ Pin</span>` : ''}</button>`;
+      return `<button type="button" class="w10-row" data-sm-app="${a.id}"><span class="w10-ri" style="background:${a.bg}">${iconSvg(a.d)}</span><span class="nm">${a.name}</span>${hid ? `<span class="w10-pin-lbl" data-pin-back="${a.id}">+ Pin</span>` : ''}</button>`;
     }).join('');
     document.querySelectorAll('[data-sm-app]').forEach(el => {
       el.onclick = e => { if (e.target.closest('[data-pin-back]')) return; window.openMobWin(el.dataset.smApp); };
@@ -908,11 +886,12 @@
       if (!wxTimer) wxTimer = setInterval(() => updateWeather(true), 180000);
       if (!spdTimer) spdTimer = setInterval(sampleSpeed, 3000);
       window.addEventListener('resize', () => { buildIcons(); updateEarthBg(); });
-      $('wxUnitBtn').onclick = e => { e.stopPropagation(); tempUnit = tempUnit === 'C' ? 'F' : 'C'; paintTemp(); };
 
       const updClks = () => {
         const n = new Date(), d = p2(n.getDate()), mo = p2(n.getMonth() + 1), y = n.getFullYear(), hm = `${p2(n.getHours())}:${p2(n.getMinutes())}:${p2(n.getSeconds())}`;
-        if ($('wxTime')) $('wxTime').textContent = `${d}/${mo}/${y} ${hm}`;
+        if ($('wxDate')) $('wxDate').textContent = `${d}/${mo}/${y}`;
+        if ($('wxTime')) $('wxTime').textContent = hm;
+        if ($('wxDay')) $('wxDay').textContent = DAYS_ID[n.getDay()];
         if ($('winClkTime')) $('winClkTime').textContent = hm;
         if ($('winClkDate')) $('winClkDate').textContent = `${d}/${mo}/${y}`;
       };
@@ -926,11 +905,6 @@
       if (navigator.getBattery) navigator.getBattery().then(b => { const u = () => paintBat(b.level, b.charging); u(); b.addEventListener('levelchange', u); b.addEventListener('chargingchange', u); }).catch(() => paintBat(0.85, false));
       else paintBat(0.85, false);
 
-      $('w12HardRefBtn').onclick = hardRefreshApp;
-      $('w12OpenWifiBtn').onclick = () => {
-        if (/Android/i.test(navigator.userAgent || '')) location.href = 'intent:#Intent;action=android.settings.WIFI_SETTINGS;end';
-        else logMsg('Buka pengaturan Wi-Fi melalui bar status HP Anda.');
-      };
       $('msFilePick').onchange = e => renderPickedFiles(e.target.files);
       $('msDirPick').onchange = e => renderPickedFiles(e.target.files);
       $('msExtOpenBtn').onclick = () => curExtKey && launchNativeExt(curExtKey);
@@ -939,16 +913,12 @@
       $('winActivePill').onclick = () => activeWinId && window.openMobWin(activeWinId);
       $('winMaxBtn').onclick = () => { winMax = !winMax; $('winApp').classList.toggle('max', winMax); };
       $('winStartBtn').onclick = e => { e.stopPropagation(); const o = !startOpen; closePopups(); startOpen = o; $('winStartMenu').classList.toggle('open', o); $('winStartBtn').classList.toggle('act', o); };
-      $('msNetBtn').onclick = e => { e.stopPropagation(); const o = !netOpen; closePopups(); netOpen = o; $('winNetPop').classList.toggle('open', o); };
-      $('winClkBtn').onclick = e => {
-        e.stopPropagation(); const o = !calOpen; closePopups(); calOpen = o;
-        if (o) renderCalendar();
-        $('winCalPop').classList.toggle('open', o); $('winClkBtn').classList.toggle('act', o);
-      };
+      $('msNetBtn').onclick = e => { e.stopPropagation(); location.href = 'intent:#Intent;action=android.settings.WIFI_SETTINGS;end'; };
+      $('winClkBtn').onclick = e => { e.stopPropagation(); const o = !calOpen; closePopups(); calOpen = o; if (o) renderCalendar(); $('winCalPop').classList.toggle('open', o); $('winClkBtn').classList.toggle('act', o); };
       $('msBellBtn').onclick = e => { e.stopPropagation(); const o = !notifOpen; closePopups(); notifOpen = o; $('winNotifPop').classList.toggle('open', o); $('msBellDot').style.display = 'none'; };
       document.addEventListener('pointerdown', e => {
-        if (!startOpen && !notifOpen && !netOpen && !calOpen) return;
-        if (!e.target.closest('#winStartMenu,#winStartBtn,#winNetPop,#msNetBtn,#winNotifPop,#msBellBtn,#winCalPop,#winClkBtn')) closePopups();
+        if (!startOpen && !notifOpen && !calOpen) return;
+        if (!e.target.closest('#winStartMenu,#winStartBtn,#winNotifPop,#msBellBtn,#winCalPop,#winClkBtn')) closePopups();
       }, true);
       $('msSyncBtn').onclick = executeInPlaceSync;
       $('msCallPhoto').onchange = e => compressImg(e.target, 'msCallPrev', d => { photoCall = d; });

@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Windows 12 Laptop Edition (qmapsportal.png BG, Left Icons, Floating Taskbar)
+// QMAPS MOBILE SHELL - Windows 12 Laptop Edition (Centered Logo + Blue Rose 3D + Bottom-Right Profile)
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -35,9 +35,15 @@
   #mobShell{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 55% 45%,#0f1d3e 0%,#060a18 62%,#02040a 100%);color:#eef2ff;font-family:'Courier New',Courier,monospace;z-index:50;overflow:hidden}
   #mobShell *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   .w12-bg{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-  .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 60% 52%,rgba(56,189,248,.16),transparent 46%),radial-gradient(circle at 20% 85%,rgba(99,102,241,.14),transparent 44%)}
-  .w12-logo{position:absolute;left:58%;top:50%;width:72%;max-width:340px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.92;filter:drop-shadow(0 0 28px rgba(56,189,248,.48));pointer-events:none;user-select:none}
-  .w12-desk{position:relative;z-index:2;flex:1;overflow-y:auto;padding:max(10px,env(safe-area-inset-top)) 10px 66px;display:flex;flex-direction:column;justify-content:space-between}
+  .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 28% 82%,rgba(29,78,216,.55),transparent 52%),radial-gradient(circle at 50% 48%,rgba(14,165,233,.18),transparent 48%),radial-gradient(circle at 82% 20%,rgba(15,23,42,.9),transparent 60%)}
+  .w12-rose{position:absolute;left:-22%;bottom:-14%;width:320px;height:320px;pointer-events:none;filter:drop-shadow(0 0 28px rgba(37,99,235,.55));opacity:.92}
+  .w12-rose span{position:absolute;border-radius:42% 58% 62% 38% / 44% 38% 62% 56%;background:linear-gradient(145deg,#60a5fa 0%,#2563eb 38%,#1e3a8a 72%,#061229 100%);box-shadow:inset 4px 6px 14px rgba(191,219,254,.55),inset -10px -12px 22px rgba(2,6,23,.85),0 10px 24px rgba(0,0,0,.55)}
+  .w12-rose .p1{inset:8px 28px 26px 0;transform:rotate(-24deg)}
+  .w12-rose .p2{inset:34px 12px 10px 22px;transform:rotate(18deg);background:linear-gradient(155deg,#3b82f6 0%,#1d4ed8 46%,#0c1f4d 100%)}
+  .w12-rose .p3{inset:68px 42px 0 42px;transform:rotate(-12deg);background:linear-gradient(135deg,#93c5fd 0%,#2563eb 42%,#0b1a3f 90%)}
+  .w12-rose .p4{inset:108px 72px 12px 66px;transform:rotate(28deg);background:linear-gradient(135deg,#bfdbfe 0%,#3b82f6 36%,#172554 92%)}
+  .w12-logo{position:absolute;left:50%;top:50%;width:82%;max-width:320px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none}
+  .w12-desk{position:relative;z-index:2;flex:1;overflow-y:auto;padding:max(10px,env(safe-area-inset-top)) 10px 62px;display:flex;flex-direction:column;justify-content:space-between}
   .w12-top-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
   .w12-icons{display:grid;grid-template-columns:repeat(2,62px);gap:10px 4px;align-content:start}
   .w12-ico{background:transparent;border:1px solid transparent;border-radius:8px;padding:5px 2px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:background .15s}
@@ -45,10 +51,10 @@
   .w12-ico-b{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35)}
   .w12-ico-b svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2}
   .w12-ico span{font-size:8.2px;font-weight:700;text-align:center;text-shadow:0 1px 4px rgba(0,0,0,.95);line-height:1.1}
-  .w12-desk-r{display:flex;flex-direction:column;align-items:flex-end;gap:6px;text-align:right;max-width:52%}
+  .w12-desk-r{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;max-width:52%}
   .w12-bigclk{font-size:32px;font-weight:700;line-height:1;color:#fff;text-shadow:0 4px 18px rgba(56,189,248,.45);font-variant-numeric:tabular-nums}
   .w12-bigdate{font-size:9px;color:#c7d2fe;letter-spacing:.04em}
-  .w12-uchip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:99px;background:rgba(12,18,40,.62);backdrop-filter:blur(12px);border:1px solid rgba(147,197,253,.32);cursor:pointer;max-width:100%}
+  .w12-uchip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:99px;background:rgba(12,18,40,.68);backdrop-filter:blur(12px);border:1px solid rgba(147,197,253,.34);cursor:pointer;max-width:100%}
   .w12-uava{width:24px;height:24px;border-radius:50%;overflow:hidden;border:1.5px solid #38bdf8;background:#0f172a;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:10px;color:#7dd3fc;flex-shrink:0}
   .w12-uava img{width:100%;height:100%;object-fit:cover;display:block}
   .w12-win{position:fixed;left:8px;right:8px;top:max(10px,env(safe-area-inset-top));bottom:62px;max-width:560px;margin:0 auto;display:flex;flex-direction:column;border-radius:12px;background:rgba(9,13,28,.92);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1px solid rgba(147,197,253,.32);box-shadow:0 20px 50px rgba(0,0,0,.72);z-index:60;overflow:hidden}
@@ -89,7 +95,6 @@
   .ms-fcard b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#f8fafc}
   .ms-map{width:100%;height:230px;border-radius:9px;overflow:hidden;background:#050b16;position:relative;border:1px solid rgba(147,197,253,.28)}
   .ms-map img{width:100%;height:100%;object-fit:cover;display:block}.ms-pin{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#38bdf8;border:2px solid #fff;box-shadow:0 0 12px #38bdf8}
-  /* LAPTOP TASKBAR FLOATING ISLANDS */
   .w12-dock{position:fixed;left:6px;right:6px;bottom:max(6px,env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:5px;z-index:90;pointer-events:none}
   .w12-island{pointer-events:auto;height:42px;padding:0 6px;border-radius:12px;background:rgba(10,16,36,.86);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(147,197,253,.3);box-shadow:0 10px 26px rgba(0,0,0,.6);display:flex;align-items:center;gap:3px}
   .w12-start{width:32px;height:32px;border-radius:8px;border:none;background:transparent;color:#38bdf8;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
@@ -108,7 +113,6 @@
   .w12-sbadge.on{display:inline-flex}
   .w12-tclk{text-align:right;line-height:1.1;font-size:7.8px;padding-left:2px;color:#c7d2fe;white-space:nowrap;font-variant-numeric:tabular-nums}
   .w12-tclk b{display:block;font-size:9px;color:#fff}
-  /* DUAL-PANE START MENU */
   .w12-sm{position:fixed;left:6px;right:6px;bottom:calc(54px + env(safe-area-inset-bottom));max-width:420px;margin:0 auto;display:none;grid-template-columns:44px 1fr;border-radius:14px;background:rgba(10,14,34,.94);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);border:1px solid rgba(147,197,253,.32);box-shadow:0 22px 52px rgba(0,0,0,.74);overflow:hidden;z-index:95}
   .w12-sm.open{display:grid}
   .w12-sm-rail{background:rgba(0,0,0,.3);border-right:1px solid rgba(147,197,253,.18);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:10px 0}
@@ -138,19 +142,25 @@
 
   const HTML = `
   <div id="mobShell">
-    <div class="w12-bg"><div class="w12-glow"></div><img class="w12-logo" src="qmapsportal.png" alt="Q-MAPS"></div>
+    <div class="w12-bg">
+      <div class="w12-glow"></div>
+      <div class="w12-rose" aria-hidden="true"><span class="p1"></span><span class="p2"></span><span class="p3"></span><span class="p4"></span></div>
+      <img class="w12-logo" src="qmapsportal.png" alt="Q-MAPS">
+    </div>
     <div class="w12-desk" id="winDesk">
       <div class="w12-top-row">
         <div class="w12-icons" id="winDeskIcons"></div>
         <div class="w12-desk-r">
           <div id="w12BigClk" class="w12-bigclk">--:--</div>
           <div id="w12BigDate" class="w12-bigdate">-</div>
-          <div class="w12-uchip" onclick="openMobWin('user')">
-            <div class="w12-uava" id="msHomeAva">?</div>
-            <div style="text-align:left;min-width:0">
-              <div id="msHomeName" style="font-size:9.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px">-</div>
-              <div style="font-size:7.5px;color:#93c5fd"><span id="msHomeNik">-</span> • <span id="msHomeWh">-</span></div>
-            </div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:auto">
+        <div class="w12-uchip" onclick="openMobWin('user')">
+          <div class="w12-uava" id="msHomeAva">?</div>
+          <div style="text-align:left;min-width:0">
+            <div id="msHomeName" style="font-size:9.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px">-</div>
+            <div style="font-size:7.5px;color:#93c5fd"><span id="msHomeNik">-</span> • <span id="msHomeWh">-</span></div>
           </div>
         </div>
       </div>

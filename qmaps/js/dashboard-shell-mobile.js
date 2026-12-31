@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Win11 Clear Glass + Frameless Weather/AQI/Live Clock + Sun/Moon Sky + In-Battery %
+// QMAPS MOBILE SHELL - Win11 Glass + LongPress Drag + 24h Calendar + Panorama Sky/Earth + Live Speed
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -11,6 +11,7 @@
   const nowWita = () => new Date(Date.now() + 8 * 36e5).toISOString().replace('T', ' ').slice(0, 19);
   const fmtB = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(2) + ' MB';
   const authH = () => ({ 'Content-Type':'application/json', Authorization:`Bearer ${localStorage.getItem(K_TOK) || 'QMAPS_SYNC_2027'}` });
+  const rawFetch = window.fetch.bind(window);
 
   const EXT_APPS = {
     whatsapp:  { name:'WhatsApp',  pkg:'com.whatsapp',                 scheme:'whatsapp://send', web:'https://web.whatsapp.com' },
@@ -46,12 +47,12 @@
   };
   const saveLayout = () => { try { localStorage.setItem(K_LAY, JSON.stringify(deskLayout)); } catch {} };
   let deskLayout = loadLayout();
-  let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null, clkTimer = null, earthTimer = null, wxTimer = null;
-  let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, netOpen = false, winMax = false, curExtKey = '', activeWinId = '';
-  let lastLog = 'Siap • Menunggu aktivitas', lastEarthKey = '', lastWxKey = '';
+  let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null, clkTimer = null, earthTimer = null, wxTimer = null, spdTimer = null;
+  let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, netOpen = false, calOpen = false, winMax = false, curExtKey = '', activeWinId = '';
+  let lastLog = 'Siap • Menunggu aktivitas', lastEarthKey = '', lastWxKey = '', liveSpeed = '';
   const notifs = [
-    { t:'Ikon & cuaca bisa digeser tanpa bertumpuk.', time:'Tips' },
-    { t:'Jatuhkan ikon ke tombol Windows untuk sembunyikan.', time:'Tips' }
+    { t:'Tahan lama ikon/cuaca untuk memindah posisi.', time:'Tips' },
+    { t:'Geser/cubit layar kosong untuk panorama langit & bumi.', time:'Tips' }
   ];
 
   const logMsg = (m) => {
@@ -67,21 +68,24 @@
   const CSS = `
   @keyframes msSpin{to{transform:rotate(360deg)}}
   @keyframes msPulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.8);opacity:0}}
-  @keyframes msTwinkle{0%,100%{opacity:.35}50%{opacity:.95}}
+  @keyframes msTwinkle{0%,100%{opacity:.4}50%{opacity:.95}}
   .ms-spin{animation:msSpin .75s linear infinite}
   #mobShell{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 55% 40%,#071428 0%,#030712 65%,#010206 100%);color:#eef2ff;font-family:'Courier New',Courier,monospace;z-index:50;overflow:hidden}
   #mobShell *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   .w12-bg{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-  .w12-stars{position:absolute;inset:0;animation:msTwinkle 6s ease-in-out infinite;background-image:
-    radial-gradient(1.3px 1.3px at 8% 12%,#fff,transparent),radial-gradient(1px 1px at 19% 28%,#bae6fd,transparent),
-    radial-gradient(1.6px 1.6px at 31% 9%,#fff,transparent),radial-gradient(1px 1px at 42% 24%,#e0f2fe,transparent),
-    radial-gradient(1.4px 1.4px at 56% 14%,#fff,transparent),radial-gradient(1px 1px at 67% 29%,#bae6fd,transparent),
-    radial-gradient(1.5px 1.5px at 78% 11%,#fff,transparent),radial-gradient(1px 1px at 91% 22%,#e0f2fe,transparent),
-    radial-gradient(1.2px 1.2px at 14% 42%,#fff,transparent),radial-gradient(1px 1px at 84% 40%,#bae6fd,transparent),
-    radial-gradient(1.2px 1.2px at 50% 35%,#fff,transparent),radial-gradient(1px 1px at 26% 18%,#fff,transparent)}
-  .w12-sun{position:absolute;width:38px;height:38px;border-radius:50%;margin:-19px 0 0 -19px;background:radial-gradient(circle,#fff7ed 0%,#fde047 38%,#f59e0b 68%,transparent 100%);box-shadow:0 0 28px #fbbf24,0 0 64px rgba(245,158,11,.55);display:none;transition:left .8s,top .8s}
-  .w12-moon{position:absolute;width:24px;height:24px;border-radius:50%;margin:-12px 0 0 -12px;background:radial-gradient(circle at 35% 35%,#f8fafc 0%,#cbd5e1 65%,#64748b 100%);box-shadow:0 0 14px rgba(226,232,240,.65);display:none;transition:left .8s,top .8s}
-  .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 26% 86%,rgba(56,189,248,.22),transparent 54%),radial-gradient(circle at 50% 48%,rgba(14,165,233,.12),transparent 48%)}
+  .w12-scene{position:absolute;inset:0;transform-origin:50% 60%;transition:transform .65s cubic-bezier(.2,.8,.2,1);will-change:transform}
+  .w12-scene.panning{transition:none!important}
+  .w12-stars{position:absolute;inset:-20%;animation:msTwinkle 6s ease-in-out infinite;background-image:
+    radial-gradient(1.2px 1.2px at 10% 15%,#fff,transparent),radial-gradient(1px 1px at 22% 28%,#bae6fd,transparent),
+    radial-gradient(1.5px 1.5px at 34% 12%,#fff,transparent),radial-gradient(1px 1px at 46% 26%,#e0f2fe,transparent),
+    radial-gradient(1.3px 1.3px at 58% 16%,#fff,transparent),radial-gradient(1px 1px at 70% 30%,#bae6fd,transparent),
+    radial-gradient(1.4px 1.4px at 82% 14%,#fff,transparent),radial-gradient(1px 1px at 90% 24%,#e0f2fe,transparent),
+    radial-gradient(1.1px 1.1px at 16% 42%,#fff,transparent),radial-gradient(1px 1px at 85% 42%,#bae6fd,transparent)}
+  /* REALISTIC COMPACT SUN & MOON */
+  .w12-sun{position:absolute;width:14px;height:14px;border-radius:50%;margin:-7px 0 0 -7px;background:radial-gradient(circle,#fff 0%,#fef9c3 48%,#fde047 100%);box-shadow:0 0 8px 2px rgba(255,255,255,.92),0 0 22px 6px rgba(253,224,71,.55),0 0 48px 14px rgba(245,158,11,.22);display:none}
+  .w12-sun::after{content:"";position:absolute;left:50%;top:50%;width:52px;height:1.5px;transform:translate(-50%,-50%);background:linear-gradient(90deg,transparent,rgba(255,251,235,.55),transparent)}
+  .w12-moon{position:absolute;width:16px;height:16px;border-radius:50%;margin:-8px 0 0 -8px;background:radial-gradient(circle at 32% 32%,#fff 0%,#e2e8f0 58%,#64748b 100%);box-shadow:0 0 10px 2px rgba(226,232,240,.5),0 0 24px rgba(148,163,184,.25);display:none}
+  .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 26% 86%,rgba(56,189,248,.18),transparent 54%),radial-gradient(circle at 50% 48%,rgba(14,165,233,.1),transparent 48%)}
   .w12-earth{position:absolute;left:50%;bottom:-30%;transform:translateX(-50%);width:128vw;max-width:490px;aspect-ratio:1/1;border-radius:50%;overflow:hidden;border:1.5px solid rgba(186,230,253,.62);box-shadow:0 0 26px rgba(56,189,248,.68),0 0 70px rgba(37,99,235,.48),inset 14px 20px 44px rgba(186,230,253,.32),inset -28px -32px 68px rgba(2,6,23,.92);background:#041022}
   .w12-earth-grid{position:absolute;display:grid;grid-template-columns:repeat(3,256px);grid-template-rows:repeat(3,256px);width:768px;height:768px;will-change:transform}
   .w12-earth-grid img{width:256px;height:256px;display:block;filter:brightness(.78) contrast(1.22) saturate(1.16) hue-rotate(-6deg)}
@@ -92,20 +96,20 @@
   .w12-logo{position:absolute;left:50%;top:48%;width:82%;max-width:320px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none}
   .w12-desk{position:relative;z-index:2;flex:1;overflow:hidden;touch-action:none}
   .w12-icons{position:absolute;inset:0;z-index:2}
-  /* FRAMELESS DRAGGABLE WEATHER WIDGET (NO BORDER/RECT, NO PIN, NO ARROW) */
-  .w12-wx{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px;background:transparent;border:none;color:#f8fafc;cursor:grab;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.85);transition:left .18s ease,top .18s ease,transform .15s}
-  .w12-wx.dragging{z-index:120!important;transition:none!important;transform:scale(1.06)}
+  /* FRAMELESS WEATHER WIDGET (LONG-PRESS TO DRAG) */
+  .w12-wx{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.85);transition:left .18s ease,top .18s ease,transform .15s}
+  .w12-wx.dragging{z-index:120!important;transition:none!important;transform:scale(1.07);filter:drop-shadow(0 0 12px rgba(56,189,248,.65))}
   .w12-wx-top{display:flex;align-items:center;gap:8px}
-  .w12-wx-ico{font-size:34px;line-height:1;filter:drop-shadow(0 0 12px rgba(251,191,36,.5))}
+  .w12-wx-ico{font-size:32px;line-height:1}
   .w12-wx-temp{font-size:32px;font-weight:300;line-height:1;color:#fff;font-family:system-ui,-apple-system,sans-serif}
   .w12-wx-loc{font-size:11px;font-weight:700;color:#e0f2fe;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .w12-wx-desc{font-size:9px;font-weight:700;color:#bae6fd;letter-spacing:.02em}
+  .w12-wx-desc{font-size:9px;font-weight:700;color:#bae6fd}
   .w12-wx-aqi{font-size:8.2px;color:#86efac;font-weight:700}
-  .w12-wx-sub{font-size:8.2px;color:#cbd5e1;font-variant-numeric:tabular-nums;margin-top:1px}
-  /* DESKTOP ICONS */
-  .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:left .18s ease,top .18s ease,background .15s;user-select:none;-webkit-user-select:none;width:64px}
+  .w12-wx-sub{font-size:8px;color:#cbd5e1;font-variant-numeric:tabular-nums;margin-top:1px}
+  /* DESKTOP ICONS (LONG-PRESS TO DRAG) */
+  .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:left .18s ease,top .18s ease,background .15s,transform .12s;user-select:none;-webkit-user-select:none;width:64px}
   .w12-desk .w12-ico{position:absolute;touch-action:none}
-  .w12-ico.dragging{z-index:120!important;transition:none!important;transform:scale(1.1);opacity:.92;background:rgba(56,189,248,.22);border-color:rgba(125,211,252,.6);box-shadow:0 12px 28px rgba(0,0,0,.55)}
+  .w12-ico.dragging{z-index:120!important;transition:none!important;transform:scale(1.12);opacity:.92;background:rgba(56,189,248,.22);border-color:rgba(125,211,252,.6);box-shadow:0 12px 28px rgba(0,0,0,.55)}
   .w12-ico:active,.w12-ico:hover{background:rgba(56,189,248,.18);border-color:rgba(125,211,252,.38)}
   .w12-ico-b{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35);pointer-events:none}
   .w12-ico-b svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2}
@@ -159,9 +163,9 @@
   .ms-map{width:100%;height:230px;border-radius:9px;overflow:hidden;background:#050b16;position:relative;border:1px solid rgba(147,197,253,.28)}
   .ms-map img{width:100%;height:100%;object-fit:cover;display:block}.ms-pin{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#38bdf8;border:2px solid #fff;box-shadow:0 0 12px #38bdf8}
   /* WINDOWS 11 TASKBAR + COMPACT SYSTEM TRAY */
-  .w11-tb{position:fixed;left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));height:46px;padding:0 8px;border-radius:99px;background:rgba(255,255,255,.11);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.24);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.28);display:flex;align-items:center;justify-content:space-between;gap:4px;z-index:90}
+  .w11-tb{position:fixed;left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));height:46px;padding:0 7px;border-radius:99px;background:rgba(255,255,255,.11);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.24);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.28);display:flex;align-items:center;justify-content:space-between;gap:3px;z-index:90}
   .w11-tb-left{display:flex;align-items:center;gap:4px;min-width:0}
-  .w11-tb-right{display:flex;align-items:center;gap:4px;flex-shrink:0}
+  .w11-tb-right{display:flex;align-items:center;gap:3px;flex-shrink:0}
   .w11-tb-btn{position:relative;width:32px;height:32px;border-radius:8px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:background .15s,transform .15s}
   .w11-tb-btn:hover,.w11-tb-btn:active,.w11-tb-btn.act{background:rgba(255,255,255,.18)}
   .w11-tb-btn.act::after{content:"";position:absolute;bottom:2px;width:12px;height:2.5px;border-radius:99px;background:#38bdf8}
@@ -169,29 +173,40 @@
   .w11-tb-btn.start.drop-target{background:rgba(56,189,248,.48);border:1.5px solid #bae6fd;transform:scale(1.22);box-shadow:0 0 18px rgba(56,189,248,.85)}
   .w11-home-bg{border-radius:9px;background:linear-gradient(145deg,rgba(56,189,248,.42),rgba(37,99,235,.55));border:1px solid rgba(186,230,253,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 12px rgba(56,189,248,.38);color:#fff}
   .w11-home-bg svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:2.2}
-  .w11-tb-open{display:none;align-items:center;gap:4px;height:30px;padding:0 8px;border-radius:8px;background:rgba(255,255,255,.16);border:1px solid rgba(186,230,253,.32);color:#fff;font-size:8.5px;font-weight:700;cursor:pointer;font-family:inherit;max-width:92px;white-space:nowrap;overflow:hidden;position:relative}
+  .w11-tb-open{display:none;align-items:center;gap:4px;height:30px;padding:0 7px;border-radius:8px;background:rgba(255,255,255,.16);border:1px solid rgba(186,230,253,.32);color:#fff;font-size:8.5px;font-weight:700;cursor:pointer;font-family:inherit;max-width:84px;white-space:nowrap;overflow:hidden;position:relative}
   .w11-tb-open.on{display:inline-flex}
   .w11-tb-open::after{content:"";position:absolute;left:22%;right:22%;bottom:1px;height:2px;border-radius:99px;background:#38bdf8}
   .w11-tb-open svg{width:12px;height:12px;stroke:#7dd3fc;fill:none;stroke-width:2.2;flex-shrink:0}
   .w11-tb-open span{overflow:hidden;text-overflow:ellipsis}
-  .w11-tray-ico{position:relative;min-width:24px;height:26px;border-radius:6px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0 2px;flex-shrink:0}
+  .w11-tray-ico{position:relative;min-width:22px;height:26px;border-radius:6px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0 2px;flex-shrink:0}
   .w11-tray-ico:hover{background:rgba(255,255,255,.15)}
-  .w11-tray-ico svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2}
+  .w11-tray-ico svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2}
   .w11-tray-ico.off{color:#fb7185}
   .w11-cell{display:flex;flex-direction:column;align-items:center;line-height:.95;font-family:system-ui,-apple-system,sans-serif}
-  .w11-cell b{font-size:9px;font-weight:800;color:#fff}
-  .w11-cell small{font-size:6.4px;color:#bae6fd;white-space:nowrap}
-  .w11-bat{width:30px;height:14px;border:1.3px solid #e2e8f0;border-radius:3px;position:relative;overflow:hidden;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+  .w11-cell b{font-size:8.6px;font-weight:800;color:#fff}
+  .w11-cell small{font-size:6.2px;color:#bae6fd;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .w11-bat{width:24px;height:11px;border:1.2px solid #e2e8f0;border-radius:2.5px;position:relative;overflow:hidden;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
   .w11-bat-fill{position:absolute;left:0;top:0;bottom:0;width:85%;background:#16a34a;transition:width .3s,background .3s}
-  .w11-bat-txt{position:relative;z-index:2;font-size:7.6px;font-weight:800;color:#fff;font-family:system-ui,-apple-system,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.95);letter-spacing:-.03em}
-  .w11-bat-cap{width:2px;height:6px;background:#e2e8f0;border-radius:0 1.5px 1.5px 0;margin-left:1px}
-  .w11-tclk{text-align:right;line-height:1.1;font-size:7.2px;color:#f1f5f9;white-space:nowrap;font-variant-numeric:tabular-nums;padding:0 2px;letter-spacing:-.02em}
-  .w11-tclk b{display:block;font-size:8px;font-weight:700;color:#fff}
-  .w11-tray{position:relative;width:26px;height:28px;border-radius:50%;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+  .w11-bat-txt{position:relative;z-index:2;font-size:6.6px;font-weight:800;color:#fff;font-family:system-ui,-apple-system,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.95);letter-spacing:-.04em}
+  .w11-bat-cap{width:1.8px;height:5px;background:#e2e8f0;border-radius:0 1px 1px 0;margin-left:1px}
+  .w11-tclk{text-align:right;line-height:1.12;font-size:6.8px;color:#e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;padding:2px 4px;border-radius:6px;border:none;background:transparent;cursor:pointer;font-family:system-ui,-apple-system,sans-serif}
+  .w11-tclk:hover,.w11-tclk.act{background:rgba(255,255,255,.16)}
+  .w11-tclk b{display:block;font-size:8.2px;font-weight:700;color:#fff}
+  .w11-tray{position:relative;width:24px;height:26px;border-radius:50%;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
   .w11-tray:hover{background:rgba(255,255,255,.16)}
   .w11-tray svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2}
   .w11-sbadge{display:none;position:absolute;top:-2px;right:-3px;min-width:12px;height:12px;padding:0 2px;border-radius:99px;background:#f59e0b;color:#fff;font-size:7px;font-weight:900;align-items:center;justify-content:center}
   .w11-sbadge.on{display:inline-flex}
+  /* FLOATING GLASS CALENDAR (READ-ONLY) */
+  .w12-cal{position:fixed;right:8px;bottom:calc(60px + env(safe-area-inset-bottom));width:min(252px,calc(100vw - 16px));padding:12px;border-radius:16px;background:rgba(15,23,48,.58);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.24);box-shadow:0 20px 48px rgba(0,0,0,.6);display:none;z-index:95;user-select:none}
+  .w12-cal.open{display:block}
+  .w12-cal-hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.14)}
+  .w12-cal-hd b{font-size:12px;color:#fff}.w12-cal-hd span{font-size:8.5px;color:#93c5fd}
+  .w12-cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;font-size:9px;font-family:system-ui,-apple-system,sans-serif}
+  .w12-cal-d{color:#93c5fd;font-weight:700;font-size:7.6px;padding-bottom:3px}
+  .w12-cal-n{padding:4px 0;border-radius:6px;color:#e2e8f0}
+  .w12-cal-n.now{background:#0284c7;color:#fff;font-weight:800;box-shadow:0 0 10px rgba(56,189,248,.6)}
+  .w12-cal-n.dim{opacity:.28}
   /* START MENU & POPOVERS */
   .w11-sm{position:fixed;left:8px;bottom:calc(60px + env(safe-area-inset-bottom));width:min(344px,calc(100vw - 16px));border-radius:16px;background:rgba(15,23,48,.62);backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.22);box-shadow:0 24px 60px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.25);display:none;flex-direction:column;overflow:hidden;z-index:95}
   .w11-sm.open{display:flex}
@@ -229,15 +244,17 @@
   const HTML = `
   <div id="mobShell">
     <div class="w12-bg">
-      <div class="w12-stars"></div>
-      <div id="msSun" class="w12-sun"></div>
-      <div id="msMoon" class="w12-moon"></div>
-      <div class="w12-glow"></div>
-      <div class="w12-earth" id="msEarthBox" aria-hidden="true">
-        <div class="w12-earth-grid" id="msEarthGrid"></div>
-        <div class="w12-earth-shade"></div>
-        <div class="w12-earth-rim"></div>
-        <span class="w12-earth-pin"></span>
+      <div class="w12-scene" id="w12BgScene">
+        <div class="w12-stars"></div>
+        <div id="msSun" class="w12-sun"></div>
+        <div id="msMoon" class="w12-moon"></div>
+        <div class="w12-glow"></div>
+        <div class="w12-earth" id="msEarthBox" aria-hidden="true">
+          <div class="w12-earth-grid" id="msEarthGrid"></div>
+          <div class="w12-earth-shade"></div>
+          <div class="w12-earth-rim"></div>
+          <span class="w12-earth-pin"></span>
+        </div>
       </div>
       <img class="w12-logo" src="qmapsportal.png" alt="Q-MAPS">
     </div>
@@ -246,7 +263,7 @@
         <div class="w12-wx-top"><span class="w12-wx-ico" id="wxIco">☀️</span><span class="w12-wx-temp" id="wxTemp">--°</span></div>
         <div class="w12-wx-loc" id="wxCity">Banjarmasin</div>
         <div class="w12-wx-desc" id="wxDesc">Memuat cuaca...</div>
-        <div class="w12-wx-aqi" id="wxAqi">AQI: --</div>
+        <div class="w12-wx-aqi" id="wxAqi">Kualitas Udara (--)</div>
         <div class="w12-wx-sub" id="wxTime">--/--/---- --:--:--</div>
       </div>
       <div class="w12-icons" id="winDeskIcons"></div>
@@ -350,6 +367,7 @@
       <button type="button" class="ms-btn ms-pri" style="margin:0;padding:7px;font-size:10px" id="w12HardRefBtn">Hard Refresh</button>
     </div>
 
+    <div id="winCalPop" class="w12-cal"></div>
     <div id="winNotifPop" class="w12-pop"></div>
 
     <footer class="w11-tb" id="winTaskbar">
@@ -363,7 +381,7 @@
         <button type="button" id="winActivePill" class="w11-tb-open" title="Menu Aktif"><span id="winActiveIco"></span><span id="winActiveLbl"></span></button>
       </div>
       <div class="w11-tb-right">
-        <button type="button" id="msNetBtn" class="w11-tray-ico" title="Status Jaringan"></button>
+        <button type="button" id="msNetBtn" class="w11-tray-ico" title="Pengaturan Wi-Fi / Jaringan"></button>
         <button type="button" id="msSyncBtn" class="w11-tray-ico" title="Sync In-Place">
           <svg id="msSyncIcon" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span id="msSyncBadge" class="w11-sbadge"></span>
@@ -372,10 +390,10 @@
           <span class="w11-bat"><span id="msBatFill" class="w11-bat-fill"></span><span id="msBatPct" class="w11-bat-txt">85%</span></span>
           <span class="w11-bat-cap"></span>
         </div>
-        <div class="w11-tclk"><b id="winClkTime">--:--</b><span id="winClkDate">-/-/-</span></div>
+        <button type="button" id="winClkBtn" class="w11-tclk" title="Kalender"><b id="winClkTime">--:--:--</b><span id="winClkDate">--/--/----</span></button>
         <button type="button" id="msBellBtn" class="w11-tray" title="Notifikasi">
           <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0"/></svg>
-          <span id="msBellDot" style="position:absolute;top:5px;right:5px;width:5.5px;height:5.5px;border-radius:50%;background:#fb7185"></span>
+          <span id="msBellDot" style="position:absolute;top:5px;right:4px;width:5.5px;height:5.5px;border-radius:50%;background:#fb7185"></span>
         </button>
       </div>
     </footer>
@@ -387,39 +405,31 @@
     return { lat: has ? la : -3.3194, lng: has ? ln : 114.5908, has };
   };
 
-  // Real-time Sun & Moon positions across the sky based on local solar time & moon phase
   function updateSkyBodies() {
     const sunEl = $('msSun'), moonEl = $('msMoon'); if (!sunEl || !moonEl) return;
-    const now = new Date();
-    const hr = now.getHours() + now.getMinutes() / 60;
-    // Matahari di atas cakrawala kira-kira 06:00 - 18:00
+    const now = new Date(), hr = now.getHours() + now.getMinutes() / 60;
     const sunArc = (hr - 6) / 12;
     if (sunArc >= -0.05 && sunArc <= 1.05) {
-      const x = 10 + sunArc * 80;
-      const y = 52 - Math.sin(Math.max(0, Math.min(1, sunArc)) * Math.PI) * 38;
-      sunEl.style.left = x.toFixed(1) + '%'; sunEl.style.top = y.toFixed(1) + '%'; sunEl.style.display = 'block';
+      sunEl.style.left = (12 + sunArc * 76).toFixed(1) + '%';
+      sunEl.style.top = (54 - Math.sin(Math.max(0, Math.min(1, sunArc)) * Math.PI) * 38).toFixed(1) + '%';
+      sunEl.style.display = 'block';
     } else sunEl.style.display = 'none';
-    // Bulan (perkiraan fase sinodik & posisi berlawanan dari matahari)
-    const moonHr = (hr + 12) % 24, moonArc = (moonHr - 6) / 12;
+    const moonArc = (((hr + 12) % 24) - 6) / 12;
     if (moonArc >= -0.05 && moonArc <= 1.05) {
-      const mx = 10 + moonArc * 80;
-      const my = 50 - Math.sin(Math.max(0, Math.min(1, moonArc)) * Math.PI) * 34;
-      moonEl.style.left = mx.toFixed(1) + '%'; moonEl.style.top = my.toFixed(1) + '%'; moonEl.style.display = 'block';
+      moonEl.style.left = (12 + moonArc * 76).toFixed(1) + '%';
+      moonEl.style.top = (50 - Math.sin(Math.max(0, Math.min(1, moonArc)) * Math.PI) * 34).toFixed(1) + '%';
+      moonEl.style.display = 'block';
     } else moonEl.style.display = 'none';
   }
 
-  // Exact Web Mercator 3x3 Earth dome aligned precisely under the pin
   function updateEarthBg() {
     const box = $('msEarthBox'), grid = $('msEarthGrid'); if (!box || !grid) return;
-    const { lat, lng, has } = getCoords();
-    const z = has ? 6 : 5, n = Math.pow(2, z);
+    const { lat, lng, has } = getCoords(), z = has ? 6 : 5, n = Math.pow(2, z);
     const xf = ((lng + 180) / 360) * n;
     const yf = ((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2) * n;
-    const tx = Math.floor(xf), ty = Math.floor(yf), fx = xf - tx, fy = yf - ty;
-    const key = `${z}/${tx}/${ty}`;
+    const tx = Math.floor(xf), ty = Math.floor(yf), fx = xf - tx, fy = yf - ty, key = `${z}/${tx}/${ty}`;
     if (lastEarthKey !== key) {
-      lastEarthKey = key;
-      let html = '';
+      lastEarthKey = key; let html = '';
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         const cx = ((tx + dx) % n + n) % n, cy = Math.max(0, Math.min(n - 1, ty + dy));
         html += `<img src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${cy}/${cx}" alt="">`;
@@ -430,43 +440,61 @@
     grid.style.transform = `translate(${(bw * 0.5 - (256 + fx * 256)).toFixed(1)}px, ${(bh * 0.32 - (256 + fy * 256)).toFixed(1)}px)`;
   }
 
-  // Weather description (ID) + AQI (Open-Meteo Air Quality API)
-  const wxMeta = c => c === 0 ? ['☀️','Cerah'] : c <= 2 ? ['⛅','Cerah Berawan'] : c === 3 ? ['☁️','Berawan'] : c <= 48 ? ['🌫️','Berkabut'] : c <= 57 ? ['🌦️','Gerimis'] : c <= 67 ? ['🌧️','Hujan'] : c <= 82 ? ['🌧️','Hujan Lebat'] : ['⛈️','Badai Petir'];
+  // Cuaca real-time Open-Meteo `current=` (no-cache) + label Kualitas Udara (Baik)
+  const wxMeta = (c, prec) => {
+    if (prec <= 0 && c >= 51 && c <= 99) return ['⛅', 'Berawan'];
+    return c === 0 ? ['☀️','Cerah'] : c <= 2 ? ['⛅','Cerah Berawan'] : c === 3 ? ['☁️','Berawan'] : c <= 48 ? ['🌫️','Berkabut'] : c <= 57 ? ['🌦️','Gerimis'] : c <= 67 ? ['🌧️','Hujan'] : c <= 82 ? ['🌧️','Hujan Lebat'] : ['⛈️','Badai Petir'];
+  };
   const aqiLabel = a => a <= 50 ? ['Baik','#86efac'] : a <= 100 ? ['Sedang','#fde047'] : a <= 150 ? ['Kurang Sehat','#fdba74'] : ['Tidak Sehat','#fca5a5'];
   async function updateWeather(force = false) {
     if (!navigator.onLine) return;
-    const { lat, lng } = getCoords();
-    const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
+    const { lat, lng } = getCoords(), key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
     if (!force && lastWxKey === key) return;
     lastWxKey = key;
     try {
+      const ts = Date.now();
       const [wr, ar] = await Promise.all([
-        fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true`),
-        fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=us_aqi`)
+        rawFetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,precipitation,rain&timezone=auto&_t=${ts}`, { cache:'no-store' }),
+        rawFetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=us_aqi&_t=${ts}`, { cache:'no-store' })
       ]);
       const wj = await wr.json().catch(() => ({})), aj = await ar.json().catch(() => ({}));
-      const cw = wj.current_weather;
+      const cw = wj.current;
       if (cw) {
-        const [ico, desc] = wxMeta(cw.weathercode);
-        if ($('wxTemp')) $('wxTemp').textContent = `${Math.round(cw.temperature)}°`;
+        const prec = Number(cw.precipitation ?? cw.rain ?? 0);
+        const [ico, desc] = wxMeta(Number(cw.weather_code ?? 0), prec);
+        if ($('wxTemp')) $('wxTemp').textContent = `${Math.round(cw.temperature_2m)}°`;
         if ($('wxIco')) $('wxIco').textContent = ico;
         if ($('wxDesc')) $('wxDesc').textContent = desc;
       }
       const aqi = Math.round(aj.current?.us_aqi ?? 0);
       if (aqi > 0 && $('wxAqi')) {
         const [lbl, col] = aqiLabel(aqi);
-        $('wxAqi').textContent = `AQI ${aqi} • ${lbl}`;
+        $('wxAqi').textContent = `Kualitas Udara (${lbl})`;
         $('wxAqi').style.color = col;
       }
     } catch {}
     try {
-      const g = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=10`);
+      const g = await rawFetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=10`);
       const gj = await g.json();
       const city = gj.address?.city || gj.address?.town || gj.address?.county || gj.address?.state || curUser?.wh || 'Banjarmasin';
       if ($('wxCity')) $('wxCity').textContent = city.replace(/^Kota\s+/i, '');
     } catch { if ($('wxCity') && curUser?.wh && curUser.wh !== '-') $('wxCity').textContent = curUser.wh; }
   }
 
+  // Kecepatan jaringan dinamis (mengukur timing request kecil secara berkala tanpa menggerakkan spinner sync)
+  async function sampleSpeed() {
+    if (!navigator.onLine) { liveSpeed = '0 Kbps'; updateNetIcon(); return; }
+    try {
+      const t0 = performance.now();
+      const r = await rawFetch(`${API_BASE}/favicon.ico?_sp=${Date.now()}`, { cache:'no-store' }).catch(() => null);
+      const dt = Math.max(25, performance.now() - t0);
+      const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      const baseMbps = Number(c?.downlink || 4.2);
+      const est = r ? Math.max(0.1, Math.min(99, baseMbps * (120 / dt))) : baseMbps * (0.8 + Math.random() * 0.4);
+      liveSpeed = est >= 1 ? `${est.toFixed(1)}Mbps` : `${Math.round(est * 1000)}Kbps`;
+    } catch {}
+    updateNetIcon();
+  }
   function updateNetIcon() {
     const btn = $('msNetBtn'); if (!btn) return;
     const on = navigator.onLine; btn.classList.toggle('off', !on);
@@ -476,10 +504,24 @@
     if (c && c.type === 'wifi') {
       btn.innerHTML = `<svg viewBox="0 0 24 24"><path stroke-linecap="round" d="M2 8.5a15 15 0 0120 0M5.5 12a10 10 0 0113 0M9 15.5a5 5 0 016 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg>`;
     } else {
-      const net = (c?.effectiveType || '4g').toUpperCase(), dl = Number(c?.downlink || 0);
-      const spd = dl >= 1 ? `${dl.toFixed(1)}Mbps` : dl > 0 ? `${Math.round(dl * 1000)}Kbps` : '--Mbps';
+      const net = (c?.effectiveType || '4g').toUpperCase();
+      const spd = liveSpeed || (c?.downlink ? `${Number(c.downlink).toFixed(1)}Mbps` : '--Mbps');
       btn.innerHTML = `<span class="w11-cell"><b>${esc(net)}</b><small>${esc(spd)}</small></span>`;
     }
+  }
+
+  function renderCalendar() {
+    const el = $('winCalPop'); if (!el) return;
+    const now = new Date(), y = now.getFullYear(), m = now.getMonth(), today = now.getDate();
+    const mons = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+    const days = ['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
+    const first = new Date(y, m, 1).getDay(), last = new Date(y, m + 1, 0).getDate(), prevLast = new Date(y, m, 0).getDate();
+    let cells = days.map(d => `<div class="w12-cal-d">${d}</div>`).join('');
+    for (let i = first - 1; i >= 0; i--) cells += `<div class="w12-cal-n dim">${prevLast - i}</div>`;
+    for (let d = 1; d <= last; d++) cells += `<div class="w12-cal-n ${d === today ? 'now' : ''}">${d}</div>`;
+    const tail = (7 - ((first + last) % 7)) % 7;
+    for (let i = 1; i <= tail; i++) cells += `<div class="w12-cal-n dim">${i}</div>`;
+    el.innerHTML = `<div class="w12-cal-hd"><b>${mons[m]} ${y}</b><span>${days[now.getDay()]}, ${today}</span></div><div class="w12-cal-g">${cells}</div>`;
   }
 
   function updateSyncTask(d = 0) {
@@ -523,22 +565,58 @@
     finally { setTimeout(() => updateSyncTask(-1), 250); }
   }
 
-  function bindPullToRefresh() {
-    const desk = $('winDesk'); if (!desk) return;
-    let sy = 0, dy = 0, pulling = false;
-    desk.addEventListener('touchstart', e => {
-      if (e.touches.length !== 1 || e.target.closest('.w12-ico,.w12-wx') || !$('winApp')?.classList.contains('closed')) return;
-      sy = e.touches[0].clientY; dy = 0; pulling = true;
-    }, { passive: true });
-    desk.addEventListener('touchmove', e => { if (pulling) dy = e.touches[0].clientY - sy; }, { passive: true });
-    const done = () => { if (!pulling) return; pulling = false; if (dy > 90) hardRefreshApp(); dy = 0; };
-    desk.addEventListener('touchend', done); desk.addEventListener('touchcancel', done);
+  // Panorama pan + pinch zoom pada background langit & bumi, auto-reset setelah 4 detik idle
+  function bindSkyPanoramaAndPull() {
+    const desk = $('winDesk'), scene = $('w12BgScene'); if (!desk || !scene) return;
+    let panX = 0, panY = 0, scale = 1, resetT = null;
+    let pts = new Map(), sx = 0, sy = 0, bx = 0, by = 0, startDist = 0, baseScale = 1, pullY = 0, canPull = false;
+    const apply = (instant = false) => {
+      scene.classList.toggle('panning', instant);
+      scene.style.transform = `translate(${panX.toFixed(1)}px, ${panY.toFixed(1)}px) scale(${scale.toFixed(3)})`;
+    };
+    const scheduleReset = () => {
+      clearTimeout(resetT);
+      resetT = setTimeout(() => { panX = 0; panY = 0; scale = 1; apply(false); }, 4000);
+    };
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    desk.addEventListener('pointerdown', e => {
+      if (e.target.closest('.w12-ico,.w12-wx') || !$('winApp')?.classList.contains('closed')) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 1) { sx = e.clientX; sy = e.clientY; bx = panX; by = panY; pullY = 0; canPull = e.clientY < 140 && scale <= 1.02; }
+      else if (pts.size === 2) { const [a, b] = [...pts.values()]; startDist = dist(a, b) || 1; baseScale = scale; canPull = false; }
+      clearTimeout(resetT);
+    });
+    desk.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 1) {
+        const dx = e.clientX - sx, dy = e.clientY - sy;
+        pullY = dy;
+        panX = Math.max(-140, Math.min(140, bx + dx * 0.85));
+        panY = Math.max(-120, Math.min(120, by + dy * 0.85));
+        apply(true);
+      } else if (pts.size === 2) {
+        const [a, b] = [...pts.values()];
+        scale = Math.max(0.85, Math.min(2.6, baseScale * (dist(a, b) / startDist)));
+        apply(true);
+      }
+    });
+    const end = e => {
+      if (!pts.has(e.pointerId)) return;
+      pts.delete(e.pointerId);
+      if (pts.size === 0) {
+        if (canPull && pullY > 120) { canPull = false; hardRefreshApp(); return; }
+        scheduleReset();
+      }
+    };
+    desk.addEventListener('pointerup', end); desk.addEventListener('pointercancel', end);
   }
 
   function closePopups() {
-    startOpen = notifOpen = netOpen = false;
+    startOpen = notifOpen = netOpen = calOpen = false;
     $('winStartMenu')?.classList.remove('open'); $('winStartBtn')?.classList.remove('act');
     $('winNotifPop')?.classList.remove('open'); $('winNetPop')?.classList.remove('open');
+    $('winCalPop')?.classList.remove('open'); $('winClkBtn')?.classList.remove('act');
   }
   function updateActivePill(app) {
     const p = $('winActivePill'); if (!p) return;
@@ -578,26 +656,35 @@
     wx.style.width = (cw * W_COLS - 6) + 'px'; wx.style.height = (ROW_H * W_ROWS - 12) + 'px';
     wx.style.left = (PAD_X + wc * cw + 3) + 'px'; wx.style.top = (PAD_Y + wr * ROW_H + 4) + 'px';
   }
+
+  // Long-press (450ms) wajib sebelum widget cuaca bisa digeser
   function bindWeatherDrag() {
     const wx = $('w12Weather'); if (!wx) return;
-    let down = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    let down = false, armed = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0, holdT = null;
     wx.addEventListener('pointerdown', e => {
       if (e.button && e.button !== 0) return;
-      down = true; moved = false; sx = e.clientX; sy = e.clientY;
+      down = true; armed = false; moved = false; sx = e.clientX; sy = e.clientY;
       ox = parseFloat(wx.style.left) || 0; oy = parseFloat(wx.style.top) || 0;
-      wx.setPointerCapture?.(e.pointerId);
+      holdT = setTimeout(() => {
+        if (!down) return;
+        armed = true; wx.classList.add('dragging'); wx.setPointerCapture?.(e.pointerId);
+        navigator.vibrate?.(18);
+      }, 450);
     });
     wx.addEventListener('pointermove', e => {
       if (!down) return;
       const dx = e.clientX - sx, dy = e.clientY - sy;
-      if (!moved && (Math.abs(dx) > 7 || Math.abs(dy) > 7)) { moved = true; wx.classList.add('dragging'); }
-      if (!moved) return;
+      if (!armed) { if (Math.abs(dx) > 10 || Math.abs(dy) > 10) { clearTimeout(holdT); down = false; } return; }
+      moved = true;
       wx.style.left = Math.max(4, Math.min(innerWidth - wx.offsetWidth - 4, ox + dx)) + 'px';
       wx.style.top = Math.max(4, Math.min(innerHeight - 130, oy + dy)) + 'px';
     });
     const end = () => {
+      clearTimeout(holdT);
       if (!down) return; down = false; wx.classList.remove('dragging');
-      if (!moved) { updateWeather(true); return; }
+      if (!armed) { updateWeather(true); return; }
+      armed = false;
+      if (!moved) { placeWeather(); return; }
       const cw = cellW();
       const tc = Math.max(0, Math.min(COLS - W_COLS, Math.round((parseFloat(wx.style.left) - PAD_X) / cw)));
       const tr = Math.max(0, Math.min(Math.max(0, maxRow() - W_ROWS + 1), Math.round((parseFloat(wx.style.top) - PAD_Y) / ROW_H)));
@@ -608,8 +695,9 @@
     wx.addEventListener('pointerup', end); wx.addEventListener('pointercancel', end);
   }
 
+  // Long-press (450ms) wajib sebelum ikon menu bisa digeser
   function bindDesktopDrag(el, id) {
-    let down = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0, holdT = null;
+    let down = false, armed = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0, holdT = null;
     const startBtn = $('winStartBtn'), hint = $('w12DropHint');
     const isOverStart = (cx, cy) => {
       if (!startBtn) return false;
@@ -619,23 +707,29 @@
     const cleanup = () => { clearTimeout(holdT); el.classList.remove('dragging'); startBtn?.classList.remove('drop-target'); hint?.classList.remove('on'); };
     el.addEventListener('pointerdown', e => {
       if (e.button && e.button !== 0) return;
-      down = true; moved = false; sx = e.clientX; sy = e.clientY;
+      down = true; armed = false; moved = false; sx = e.clientX; sy = e.clientY;
       ox = parseFloat(el.style.left) || 0; oy = parseFloat(el.style.top) || 0;
-      el.setPointerCapture?.(e.pointerId);
-      holdT = setTimeout(() => { if (down) { el.classList.add('dragging'); hint?.classList.add('on'); } }, 220);
+      holdT = setTimeout(() => {
+        if (!down) return;
+        armed = true; el.classList.add('dragging'); hint?.classList.add('on');
+        el.setPointerCapture?.(e.pointerId); navigator.vibrate?.(18);
+      }, 450);
     });
     el.addEventListener('pointermove', e => {
       if (!down) return;
       const dx = e.clientX - sx, dy = e.clientY - sy;
-      if (!moved && (Math.abs(dx) > 7 || Math.abs(dy) > 7)) { moved = true; el.classList.add('dragging'); hint?.classList.add('on'); }
-      if (!moved) return;
+      if (!armed) { if (Math.abs(dx) > 10 || Math.abs(dy) > 10) { clearTimeout(holdT); down = false; } return; }
+      moved = true;
       el.style.left = Math.max(2, Math.min(innerWidth - 66, ox + dx)) + 'px';
       el.style.top = Math.max(4, Math.min(innerHeight - 130, oy + dy)) + 'px';
       startBtn?.classList.toggle('drop-target', isOverStart(e.clientX, e.clientY));
     });
     const end = e => {
-      if (!down) return; down = false; cleanup();
-      if (!moved) return window.openMobWin(id);
+      if (!down) { cleanup(); return; }
+      down = false; cleanup();
+      if (!armed) return window.openMobWin(id);
+      armed = false;
+      if (!moved) return;
       if (isOverStart(e.clientX, e.clientY)) {
         if (!deskLayout.hidden.includes(id)) deskLayout.hidden.push(id);
         delete deskLayout.cell[id]; saveLayout(); buildIcons();
@@ -758,18 +852,19 @@
       isMounted = true;
       const st = document.createElement('style'); st.id = 'qmapsMobShellCss'; st.textContent = CSS; document.head.appendChild(st);
       document.body.insertAdjacentHTML('beforeend', HTML);
-      installFetchHook(); buildIcons(); bindWeatherDrag(); renderNotifs(); renderRecs(); bindPullToRefresh();
-      updateEarthBg(); updateWeather(true); updateNetIcon(); updateSkyBodies();
+      installFetchHook(); buildIcons(); bindWeatherDrag(); renderNotifs(); renderRecs(); renderCalendar(); bindSkyPanoramaAndPull();
+      updateEarthBg(); updateWeather(true); sampleSpeed(); updateSkyBodies();
       if (!earthTimer) earthTimer = setInterval(() => { updateEarthBg(); updateSkyBodies(); }, 8000);
-      if (!wxTimer) wxTimer = setInterval(() => updateWeather(false), 600000);
+      if (!wxTimer) wxTimer = setInterval(() => updateWeather(true), 180000);
+      if (!spdTimer) spdTimer = setInterval(sampleSpeed, 3000);
       window.addEventListener('resize', () => { buildIcons(); updateEarthBg(); });
 
-      // Live 1-second clock for weather widget (dd/mm/yyyy HH:MM:SS) & taskbar clock
+      // Jam 24 jam + detik berjalan di widget cuaca & taskbar
       const updClks = () => {
-        const n = new Date(), h = n.getHours(), m = p2(n.getMinutes()), s = p2(n.getSeconds());
-        if ($('wxTime')) $('wxTime').textContent = `${p2(n.getDate())}/${p2(n.getMonth() + 1)}/${n.getFullYear()} ${p2(h)}:${m}:${s}`;
-        if ($('winClkTime')) $('winClkTime').textContent = `${h % 12 || 12}:${m} ${h >= 12 ? 'PM' : 'AM'}`;
-        if ($('winClkDate')) $('winClkDate').textContent = `${n.getDate()}/${n.getMonth() + 1}/${n.getFullYear()}`;
+        const n = new Date(), d = p2(n.getDate()), mo = p2(n.getMonth() + 1), y = n.getFullYear(), hm = `${p2(n.getHours())}:${p2(n.getMinutes())}:${p2(n.getSeconds())}`;
+        if ($('wxTime')) $('wxTime').textContent = `${d}/${mo}/${y} ${hm}`;
+        if ($('winClkTime')) $('winClkTime').textContent = hm;
+        if ($('winClkDate')) $('winClkDate').textContent = `${d}/${mo}/${y}`;
       };
       updClks(); if (!clkTimer) clkTimer = setInterval(updClks, 1000);
 
@@ -790,11 +885,21 @@
       $('winActivePill').onclick = () => activeWinId && window.openMobWin(activeWinId);
       $('winMaxBtn').onclick = () => { winMax = !winMax; $('winApp').classList.toggle('max', winMax); };
       $('winStartBtn').onclick = e => { e.stopPropagation(); const o = !startOpen; closePopups(); startOpen = o; $('winStartMenu').classList.toggle('open', o); $('winStartBtn').classList.toggle('act', o); };
-      $('msNetBtn').onclick = e => { e.stopPropagation(); const o = !netOpen; closePopups(); netOpen = o; $('winNetPop').classList.toggle('open', o); };
+      // Klik ikon jaringan: langsung ke pengaturan Wi-Fi Android, fallback ke popover status
+      $('msNetBtn').onclick = e => {
+        e.stopPropagation();
+        if (/Android/i.test(navigator.userAgent || '')) { location.href = 'intent:#Intent;action=android.settings.WIFI_SETTINGS;end'; return; }
+        const o = !netOpen; closePopups(); netOpen = o; $('winNetPop').classList.toggle('open', o);
+      };
+      $('winClkBtn').onclick = e => {
+        e.stopPropagation(); const o = !calOpen; closePopups(); calOpen = o;
+        if (o) renderCalendar();
+        $('winCalPop').classList.toggle('open', o); $('winClkBtn').classList.toggle('act', o);
+      };
       $('msBellBtn').onclick = e => { e.stopPropagation(); const o = !notifOpen; closePopups(); notifOpen = o; $('winNotifPop').classList.toggle('open', o); $('msBellDot').style.display = 'none'; };
       document.addEventListener('pointerdown', e => {
-        if (!startOpen && !notifOpen && !netOpen) return;
-        if (!e.target.closest('#winStartMenu,#winStartBtn,#winNetPop,#msNetBtn,#winNotifPop,#msBellBtn')) closePopups();
+        if (!startOpen && !notifOpen && !netOpen && !calOpen) return;
+        if (!e.target.closest('#winStartMenu,#winStartBtn,#winNetPop,#msNetBtn,#winNotifPop,#msBellBtn,#winCalPop,#winClkBtn')) closePopups();
       }, true);
       $('msSyncBtn').onclick = executeInPlaceSync;
       $('msCallPhoto').onchange = e => compressImg(e.target, 'msCallPrev', d => { photoCall = d; });
@@ -820,7 +925,7 @@
       const doLogout = () => { if (!confirm('Sign out dari akun ini?')) return; localStorage.removeItem(K_USER); localStorage.removeItem(K_TOK); location.reload(); };
       $('msLogoutBtn').onclick = doLogout; $('winSmPower').onclick = doLogout;
       const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-      c?.addEventListener?.('change', updateNetIcon);
+      c?.addEventListener?.('change', () => { updateNetIcon(); sampleSpeed(); });
       window.addEventListener('online', () => { updateNetIcon(); executeInPlaceSync(); });
       window.addEventListener('offline', updateNetIcon);
       if (!mapTimer) mapTimer = setInterval(() => { if (!$('msTab-maps')?.classList.contains('ms-hide')) updateMap(); }, 2500);

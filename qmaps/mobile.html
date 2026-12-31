@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0B2545"><link rel="manifest" href="manifest.json"><title>QMAPS Mobile</title>
+<style>
+:root{--bg:#F1F5F9;--card:#FFF;--pri:#0B2545;--acc:#2563EB;--ok:#059669;--err:#DC2626;--txt:#0F172A;--mut:#64748B;--bdr:#E2E8F0}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--txt);font-size:14px;padding-bottom:66px}
+header{position:sticky;top:0;z-index:20;background:var(--pri);color:#fff;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+header h1{font-size:15px;font-weight:800}.sub{font-size:11px;color:#CBD5E1}
+.badge{font-size:10px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--ok);color:#fff;white-space:nowrap}.badge.off{background:var(--err)}
+main{padding:10px;max-width:520px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--bdr);border-radius:10px;padding:12px;margin-bottom:10px}
+.card h2{font-size:13px;font-weight:800;color:var(--pri);margin-bottom:6px}
+label{display:block;font-size:11px;font-weight:700;color:#475569;margin:7px 0 2px}
+input,select,textarea{width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:14px;background:#fff;color:var(--txt);font-family:inherit}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--acc)}textarea{min-height:56px;resize:vertical}
+.row,.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid2{margin-bottom:10px}
+.btn{width:100%;padding:10px;border:none;border-radius:8px;font-size:13.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;margin-top:8px}
+.btn-pri{background:var(--acc);color:#fff}.btn-ok{background:var(--ok);color:#fff}.btn-out{background:#fff;color:var(--txt);border:1px solid #CBD5E1}.btn-sm{padding:5px 10px;font-size:11.5px;width:auto;margin-top:0}
+.stat{background:#fff;border:1px solid var(--bdr);border-radius:10px;padding:10px}.stat .k{font-size:11px;color:var(--mut);font-weight:600}.stat .v{font-size:20px;font-weight:800;color:var(--pri)}
+.item{border:1px solid var(--bdr);border-radius:8px;padding:8px 10px;margin-bottom:6px;background:#F8FAFC}.item .t{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:13px}.item .m{font-size:11px;color:var(--mut);margin-top:2px}
+.pill{font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px}.pill-wait{background:#FEF3C7;color:#92400E}.pill-done{background:#DCFCE7;color:#166534}
+.thumb{width:100%;max-height:140px;object-fit:cover;border-radius:8px;margin-top:6px;border:1px solid var(--bdr);display:none}
+.nav{position:fixed;bottom:0;left:0;right:0;z-index:20;background:#fff;border-top:1px solid var(--bdr);display:grid;grid-template-columns:repeat(4,1fr);padding:5px 4px calc(5px + env(safe-area-inset-bottom))}
+.nav button{background:none;border:none;font-size:10px;font-weight:700;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;padding:2px}
+.nav button.act{color:var(--acc)}.nav svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2}
+.hide{display:none!important}.toast{position:fixed;bottom:72px;left:50%;transform:translateX(-50%);background:#0F172A;color:#fff;padding:7px 14px;border-radius:99px;font-size:12px;font-weight:600;z-index:99;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}.toast.show{opacity:1}
+#loginView{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--pri)}#loginView .card{width:100%;max-width:340px;padding:18px}
+</style>
+</head>
+<body>
+<section id="loginView" class="hide">
+  <div class="card">
+    <h1 style="font-size:18px;color:var(--pri);margin-bottom:2px">QMAPS Mobile</h1>
+    <p style="font-size:12px;color:var(--mut);margin-bottom:10px">Input Lapangan Salesman</p>
+    <label>NIK / Employee ID</label><input id="lgNik" type="text" inputmode="numeric" placeholder="Masukkan NIK Anda" onkeydown="if(event.key==='Enter')doLogin()">
+    <button id="lgBtn" class="btn btn-pri" onclick="doLogin()">Masuk</button>
+    <p id="lgErr" style="font-size:11px;color:var(--err);margin-top:8px;text-align:center"></p>
+  </div>
+</section>
+
+<div id="appView" class="hide">
+  <header>
+    <div><h1>QMAPS Mobile</h1><div class="sub" id="hdrUser">-</div></div>
+    <span class="badge" id="netBadge">Online</span>
+  </header>
+  <main>
+    <section id="tabHome">
+      <div class="grid2"><div class="stat"><div class="k">Draft Pending</div><div class="v" id="stPend">0</div></div><div class="stat"><div class="k">Terkirim</div><div class="v" id="stSent">0</div></div></div>
+      <div class="card">
+        <h2>Aksi Cepat</h2>
+        <button class="btn btn-pri" onclick="switchTab('Input')">+ Input Kunjungan / Stok</button>
+        <button class="btn btn-ok" onclick="syncAll()">↻ Sync Draft (<span id="btnSyncCnt">0</span>)</button>
+        <button class="btn btn-out" onclick="switchTab('Stock')">Cek Stok Gudang</button>
+      </div>
+      <div class="card">
+        <h2>Akun Salesman</h2>
+        <p style="font-size:12px;color:var(--mut);margin-bottom:8px" id="accInfo">-</p>
+        <div style="display:flex;gap:8px"><button class="btn btn-out btn-sm" onclick="location.href='index.html?desktop=1'">Buka Desktop</button><button class="btn btn-out btn-sm" onclick="doLogout()">Keluar</button></div>
+      </div>
+    </section>
+
+    <section id="tabInput" class="hide">
+      <div class="card">
+        <h2>Form Input Lapangan</h2>
+        <label>Tipe Laporan</label>
+        <select id="inType"><option value="VISIT">Kunjungan Outlet</option><option value="STOCK">Cek Stok Toko</option><option value="ORDER">Input Order</option><option value="NOO">Outlet Baru (NOO)</option></select>
+        <label>Nama / Kode Outlet</label><input id="inOutlet" type="text" placeholder="Contoh: TK Berkah Jaya">
+        <div class="row">
+          <div><label>Brand</label><input id="inBrand" list="brandList" placeholder="Pilih brand"><datalist id="brandList"></datalist></div>
+          <div><label>Qty (Pack)</label><input id="inQty" type="number" min="0" inputmode="numeric" placeholder="0"></div>
+        </div>
+        <label>Catatan</label><textarea id="inNote" placeholder="Keterangan (opsional)"></textarea>
+        <label>Foto Display / Outlet (Auto-Kompres)</label><input id="inPhoto" type="file" accept="image/*" capture="environment" onchange="handlePhoto(this)"><img id="photoPrev" class="thumb" alt="Preview">
+        <button class="btn btn-pri" onclick="saveDraft()">Simpan & Kirim</button>
+      </div>
+    </section>
+
+    <section id="tabStock" class="hide">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">Stok (<span id="stkWhLbl">-</span>)</h2><button class="btn btn-out btn-sm" onclick="loadStock(true)">↻ Refresh</button></div>
+        <input id="stkSearch" type="search" placeholder="Cari brand..." oninput="renderStock()" style="margin-bottom:8px">
+        <div id="stkList" style="font-size:12px;color:var(--mut)">Belum dimuat.</div>
+      </div>
+    </section>
+
+    <section id="tabHistory" class="hide">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">Riwayat Input</h2><button class="btn btn-out btn-sm" onclick="syncAll()">↻ Sync</button></div>
+        <div id="histList" style="font-size:12px;color:var(--mut)">Belum ada data.</div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="nav">
+    <button class="act" data-t="Home" onclick="switchTab('Home')"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg><span>Beranda</span></button>
+    <button data-t="Input" onclick="switchTab('Input')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>Input</span></button>
+    <button data-t="Stock" onclick="switchTab('Stock')"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg><span>Stok</span></button>
+    <button data-t="History" onclick="switchTab('History')"><svg viewBox="0 0 24 24"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg><span>Riwayat</span></button>
+  </nav>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
+const API_LOGIN = `${API_BASE}/api/login`, API_INPUT = `${API_BASE}/api/mobile/input`, API_STOCK = `${API_BASE}/api/dep_stock_status`, API_PROD = `${API_BASE}/api/product_detail`;
+const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DEV = 'qmaps_device_id', K_DRAFTS = 'qm_mob_drafts', K_STOCK = 'qm_mob_stock_cache';
+const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const todayWita = () => new Date(Date.now()+8*36e5).toISOString().slice(0,10), nowWita = () => new Date(Date.now()+8*36e5).toISOString().replace('T',' ').slice(0,19);
+let user = null, photoData = '', stockCache = [], tt = null;
+
+const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2200); };
+const getDrafts = () => { try { return JSON.parse(localStorage.getItem(K_DRAFTS) || '[]'); } catch { return []; } };
+const setDrafts = a => { localStorage.setItem(K_DRAFTS, JSON.stringify(a)); updateStats(); };
+const authHeaders = () => { const tok = localStorage.getItem(K_TOK) || 'QMAPS_SYNC_2027'; return { 'Content-Type':'application/json', Authorization:`Bearer ${tok}` }; };
+const updateNet = () => { const b = $('netBadge'), on = navigator.onLine; b.textContent = on ? 'Online' : 'Offline'; b.className = 'badge' + (on ? '' : ' off'); };
+window.addEventListener('online', () => { updateNet(); syncAll(); }); window.addEventListener('offline', updateNet);
+
+function init(){
+  updateNet();
+  try { user = JSON.parse(localStorage.getItem(K_USER) || 'null'); } catch { user = null; }
+  if (!user?.nik) { $('loginView').classList.remove('hide'); $('appView').classList.add('hide'); return; }
+  $('loginView').classList.add('hide'); $('appView').classList.remove('hide');
+  const wh = user.wh || '-', reg = user.region || '-';
+  $('hdrUser').textContent = `${user.name || user.nik} • ${wh}`;
+  $('accInfo').textContent = `NIK: ${user.nik} | ${user.position || '-'} | ${reg} | WH: ${wh}`;
+  $('stkWhLbl').textContent = wh;
+  try { stockCache = JSON.parse(localStorage.getItem(K_STOCK) || '[]'); } catch { stockCache = []; }
+  fillBrandList(); updateStats(); renderStock(); renderHistory();
+  if (!stockCache.length && navigator.onLine) loadStock(false);
+}
+
+async function doLogin(){
+  const nik = $('lgNik').value.replace(/\D+/g, '').trim(), btn = $('lgBtn'), err = $('lgErr');
+  err.textContent = ''; if (!nik) return err.textContent = 'Masukkan NIK terlebih dahulu.';
+  btn.disabled = true; btn.textContent = 'Memverifikasi...';
+  try {
+    let dev = localStorage.getItem(K_DEV); if (!dev) { dev = Math.random().toString(16).slice(2,9); localStorage.setItem(K_DEV, dev); }
+    const res = await fetch(API_LOGIN, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ userId:'', password:nik, lat:'', lng:'', deviceId:dev }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d?.success || !d.user) throw new Error(d?.message || 'NIK tidak ditemukan');
+    localStorage.setItem(K_USER, JSON.stringify(d.user));
+    if (d.sessionToken) localStorage.setItem(K_TOK, d.sessionToken);
+    init(); toast(`Selamat datang, ${d.user.name}!`);
+  } catch (e) { err.textContent = e.message || 'Gagal login'; }
+  finally { btn.disabled = false; btn.textContent = 'Masuk'; }
+}
+
+function doLogout(){ if (!confirm('Keluar dari akun ini?')) return; localStorage.removeItem(K_USER); localStorage.removeItem(K_TOK); user = null; init(); }
+function switchTab(n){ ['Home','Input','Stock','History'].forEach(t => $('tab'+t).classList.toggle('hide', t !== n)); document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('act', b.dataset.t === n)); if (n === 'History') renderHistory(); if (n === 'Stock' && !stockCache.length && navigator.onLine) loadStock(false); }
+function updateStats(){ const d = getDrafts(), p = d.filter(x => !x.synced).length; $('stPend').textContent = p; $('stSent').textContent = d.length - p; $('btnSyncCnt').textContent = p; }
+
+function handlePhoto(inp){
+  const f = inp.files?.[0]; if (!f) return;
+  const r = new FileReader(); r.onload = e => {
+    const img = new Image(); img.onload = () => {
+      const m = 1024; let w = img.width, h = img.height;
+      if (w > m || h > m) { const s = m / Math.max(w, h); w = Math.round(w*s); h = Math.round(h*s); }
+      const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+      photoData = c.toDataURL('image/jpeg', 0.65); $('photoPrev').src = photoData; $('photoPrev').style.display = 'block';
+      toast(`Foto siap (~${Math.round(photoData.length*0.75/1024)} KB)`);
+    }; img.src = e.target.result;
+  }; r.readAsDataURL(f);
+}
+
+async function saveDraft(){
+  const outlet = $('inOutlet').value.trim(); if (!outlet) return toast('Nama Outlet wajib diisi');
+  const rec = { local_id:'D'+Date.now(), sales_date:todayWita(), created_at:nowWita(), employee_id:user.nik, employee_name:user.name || '', region:user.region || '', wh:user.wh || '', report_type:$('inType').value, outlet_name:outlet, brand:$('inBrand').value.trim(), qty_pack:Number($('inQty').value||0), note:$('inNote').value.trim(), photo_base64:photoData||'', synced:false };
+  const arr = getDrafts(); arr.unshift(rec); setDrafts(arr);
+  ['inOutlet','inBrand','inQty','inNote','inPhoto'].forEach(i => $(i).value = ''); photoData = ''; $('photoPrev').style.display = 'none';
+  toast('Tersimpan di draft HP'); if (navigator.onLine) await syncOne(rec.local_id); switchTab('History');
+}
+
+async function syncOne(id){
+  const arr = getDrafts(), r = arr.find(x => x.local_id === id); if (!r || r.synced) return false;
+  try {
+    const res = await fetch(API_INPUT, { method:'POST', headers:authHeaders(), body:JSON.stringify(r) });
+    if (!res.ok) return false;
+    r.synced = true; r.photo_base64 = ''; setDrafts(arr); renderHistory(); return true;
+  } catch { return false; }
+}
+
+async function syncAll(){
+  if (!navigator.onLine) return toast('Offline: draft aman tersimpan');
+  const pend = getDrafts().filter(x => !x.synced); if (!pend.length) return toast('Semua draft sudah terkirim');
+  let ok = 0; for (const r of pend) if (await syncOne(r.local_id)) ok++;
+  toast(ok ? `${ok} data terkirim` : 'Gagal sync / endpoint belum siap');
+}
+
+function renderHistory(){
+  const arr = getDrafts(), el = $('histList'); if (!arr.length) return (el.textContent = 'Belum ada riwayat input.');
+  el.innerHTML = arr.slice(0, 50).map(r => `<div class="item"><div class="t"><span>${esc(r.outlet_name)}</span><span class="pill ${r.synced?'pill-done':'pill-wait'}">${r.synced?'Terkirim':'Pending'}</span></div><div class="m">${esc(r.report_type)} • ${esc(r.brand||'-')} • ${r.qty_pack} Pack • ${esc(r.created_at)}</div>${r.note?`<div class="m">${esc(r.note)}</div>`:''}</div>`).join('');
+}
+
+async function loadStock(msg){
+  if (!navigator.onLine) return toast('Offline: memakai cache lokal');
+  $('stkList').textContent = 'Memuat stok...';
+  try {
+    const whQ = user.wh && user.wh !== '-' ? `&wh=${encodeURIComponent(user.wh)}` : '';
+    const [pR, sR] = await Promise.all([fetch(`${API_PROD}?_t=${Date.now()}`, {cache:'no-store'}), fetch(`${API_STOCK}?limit=5000${whQ}&_t=${Date.now()}`, {cache:'no-store'})]);
+    const pJ = await pR.json().catch(() => ({})), sJ = await sR.json().catch(() => ({})), pM = {};
+    (Array.isArray(pJ) ? pJ : (pJ.rows || [])).forEach(p => { const c = String(p.prod_code || p['Prod. Code'] || '').trim().toUpperCase(); if (c) pM[c] = p.prod_name || p['Prod. Name'] || p.brand || c; });
+    const agg = {};
+    (sJ.rows || []).forEach(r => { const c = String(r['Prod. Code'] || r.prod_code || '').trim().toUpperCase(), b = pM[c] || r['Prod. Name'] || r.prod_name || c, av = Number(r['Avail Qty.'] || r.avail_qty || 0), ppb = Number(r['Packs per Box'] || r.packs_per_box || 0); if (!agg[b]) agg[b] = { brand:b, pack:0, box:0 }; agg[b].pack += av; if (ppb > 0) agg[b].box += av / ppb; });
+    stockCache = Object.values(agg).sort((a,b) => b.pack - a.pack); localStorage.setItem(K_STOCK, JSON.stringify(stockCache)); fillBrandList(); renderStock();
+    if (msg) toast(`Stok diperbarui (${stockCache.length} brand)`);
+  } catch (e) { $('stkList').textContent = 'Gagal memuat stok: ' + e.message; }
+}
+
+const fillBrandList = () => { $('brandList').innerHTML = stockCache.map(x => `<option value="${esc(x.brand)}">`).join(''); };
+const renderStock = () => {
+  const q = ($('stkSearch').value || '').trim().toLowerCase(), list = stockCache.filter(x => !q || x.brand.toLowerCase().includes(q)), el = $('stkList');
+  if (!list.length) return (el.textContent = 'Tidak ada data stok.');
+  el.innerHTML = list.map(x => `<div class="item"><div class="t"><span>${esc(x.brand)}</span><span>${x.box.toFixed(2)} Box</span></div><div class="m">Tersedia: ${Math.round(x.pack).toLocaleString('id-ID')} Pack</div></div>`).join('');
+};
+
+init();
+</script>
+</body>
+</html>

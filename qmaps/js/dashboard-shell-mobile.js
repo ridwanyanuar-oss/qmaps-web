@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Windows 11 Clear Glass + Draggable Icons + Clean Start Menu (No Clocks/Search)
+// QMAPS MOBILE SHELL - Windows 11 Clear Glass + Online Popover (Reset Desktop) + Pull Hard Refresh + KTNG Darwinbox
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -10,11 +10,10 @@
   const nowWita = () => new Date(Date.now() + 8 * 36e5).toISOString().replace('T', ' ').slice(0, 19);
   const fmtB = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(2) + ' MB';
   const authH = () => ({ 'Content-Type':'application/json', Authorization:`Bearer ${localStorage.getItem(K_TOK) || 'QMAPS_SYNC_2027'}` });
-  const toast = (m, t = 'success') => window.showToast?.(m, t);
 
   const EXT_APPS = {
     whatsapp:  { name:'WhatsApp',  pkg:'com.whatsapp',                 scheme:'whatsapp://send', web:'https://web.whatsapp.com' },
-    darwinbox: { name:'Darwinbox', pkg:'com.darwinbox.darwinbox',      scheme:'darwinbox://',    web:'https://darwinbox.com' },
+    darwinbox: { name:'Darwinbox', pkg:'com.darwinbox.darwinbox',      scheme:'darwinbox://',    web:'https://ktng.darwinbox.com' },
     gmail:     { name:'Gmail',     pkg:'com.google.android.gm',        scheme:'googlegmail://',  web:'https://mail.google.com' },
     outlook:   { name:'Outlook',   pkg:'com.microsoft.office.outlook', scheme:'ms-outlook://',   web:'https://outlook.office.com/mail/' }
   };
@@ -37,11 +36,23 @@
   const saveLayout = () => { try { localStorage.setItem(K_LAY, JSON.stringify(deskLayout)); } catch {} };
   let deskLayout = loadLayout();
   let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null;
-  let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, winMax = false, curExtKey = '', activeWinId = '';
+  let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, netOpen = false, winMax = false, curExtKey = '', activeWinId = '';
+  let lastLog = 'Siap • Menunggu aktivitas';
   const notifs = [
-    { t:'Tahan & geser ikon desktop; jatuhkan ke tombol Windows untuk sembunyikan.', time:'Baru saja' },
-    { t:'Sinkronisasi otomatis berjalan saat online.', time:'Hari ini' }
+    { t:'Tarik layar ke bawah untuk Hard Refresh.', time:'Tips' },
+    { t:'Ketuk titik Online untuk Reset Desktop.', time:'Tips' }
   ];
+
+  // Tanpa popup toast mengambang — log langsung masuk ke popover Online & lonceng
+  const logMsg = (m) => {
+    lastLog = String(m || '');
+    const t = new Date().toTimeString().slice(0, 5);
+    notifs.unshift({ t: lastLog, time: t });
+    if (notifs.length > 8) notifs.pop();
+    if ($('msNetMsg')) $('msNetMsg').textContent = lastLog;
+    if ($('msBellDot')) $('msBellDot').style.display = 'block';
+    renderNotifs();
+  };
 
   const CSS = `
   @keyframes msSpin{to{transform:rotate(360deg)}}
@@ -59,6 +70,7 @@
   .w12-logo{position:absolute;left:50%;top:50%;width:82%;max-width:320px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none}
   .w12-desk{position:relative;z-index:2;flex:1;overflow:hidden;touch-action:none}
   .w12-icons{position:absolute;inset:0;z-index:2}
+  .w12-ptr{position:fixed;left:50%;top:-44px;transform:translateX(-50%);padding:6px 14px;border-radius:99px;background:rgba(15,23,48,.92);border:1px solid #60a5fa;color:#e0f2fe;font-size:10px;font-weight:700;z-index:130;pointer-events:none;box-shadow:0 8px 22px rgba(0,0,0,.5);transition:top .15s ease;white-space:nowrap}
   .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 2px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:background .15s,opacity .15s;user-select:none;-webkit-user-select:none;width:64px}
   .w12-desk .w12-ico{position:absolute;touch-action:none}
   .w12-ico.dragging{z-index:120!important;transform:scale(1.12);opacity:.9;background:rgba(56,189,248,.22);border-color:rgba(125,211,252,.6);box-shadow:0 12px 28px rgba(0,0,0,.55)}
@@ -129,13 +141,13 @@
   .w11-tb-open::after{content:"";position:absolute;left:22%;right:22%;bottom:1px;height:2px;border-radius:99px;background:#38bdf8}
   .w11-tb-open svg{width:13px;height:13px;stroke:#7dd3fc;fill:none;stroke-width:2.2;flex-shrink:0}
   .w11-tb-open span{overflow:hidden;text-overflow:ellipsis}
-  .w11-dot{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 6px #34d399;flex-shrink:0}.w11-dot.off{background:#fb7185;box-shadow:0 0 6px #fb7185}
-  .w11-tray{position:relative;width:26px;height:28px;border-radius:7px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+  .w11-dot{width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 7px #34d399;display:block}.w11-dot.off{background:#fb7185;box-shadow:0 0 7px #fb7185}
+  .w11-tray{position:relative;width:28px;height:28px;border-radius:7px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
   .w11-tray:hover{background:rgba(255,255,255,.16)}
   .w11-tray svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2}
   .w11-sbadge{display:none;position:absolute;top:0;right:-1px;min-width:12px;height:12px;padding:0 2px;border-radius:99px;background:#f59e0b;color:#fff;font-size:7px;font-weight:900;align-items:center;justify-content:center}
   .w11-sbadge.on{display:inline-flex}
-  /* START MENU */
+  /* START MENU & POPOVERS */
   .w11-sm{position:fixed;left:8px;bottom:calc(60px + env(safe-area-inset-bottom));width:min(344px,calc(100vw - 16px));border-radius:16px;background:rgba(15,23,48,.62);backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.22);box-shadow:0 24px 60px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.25);display:none;flex-direction:column;overflow:hidden;z-index:95}
   .w11-sm.open{display:flex}
   .w11-sm-body{padding:14px 14px 10px;display:flex;flex-direction:column;gap:10px;max-height:66vh;overflow-y:auto}
@@ -149,9 +161,8 @@
   .w11-uava img{width:100%;height:100%;object-fit:cover;display:block}
   .w11-signout{padding:5px 10px;border-radius:7px;border:none;background:transparent;color:#fda4af;font-size:10px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap}
   .w11-signout:hover{background:rgba(225,29,72,.28)}
-  .w11-rst{border:1px solid rgba(186,230,253,.35);background:rgba(255,255,255,.1);color:#e0f2fe;font-size:8px;font-weight:700;padding:2px 7px;border-radius:99px;cursor:pointer;font-family:inherit}
-  .w12-notif{position:fixed;right:8px;bottom:calc(60px + env(safe-area-inset-bottom));width:min(276px,calc(100vw - 16px));padding:10px;border-radius:14px;background:rgba(15,23,48,.68);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);border:1px solid rgba(255,255,255,.22);box-shadow:0 18px 42px rgba(0,0,0,.55);display:none;z-index:95}
-  .w12-notif.open{display:block}
+  .w12-pop{position:fixed;right:8px;bottom:calc(60px + env(safe-area-inset-bottom));width:min(260px,calc(100vw - 16px));padding:10px;border-radius:14px;background:rgba(15,23,48,.76);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);border:1px solid rgba(255,255,255,.22);box-shadow:0 18px 42px rgba(0,0,0,.55);display:none;z-index:95}
+  .w12-pop.open{display:block}
   .w12-notif-it{font-size:9.5px;padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.12);color:#e2e8f0}.w12-notif-it:last-child{border-bottom:none}
   .w12-notif-it small{display:block;color:#93c5fd;font-size:8px;margin-top:2px}
   .ms-hide{display:none!important}
@@ -172,14 +183,13 @@
 
   const HTML = `
   <div id="mobShell">
+    <div id="w12Ptr" class="w12-ptr">↓ Tarik untuk Hard Refresh</div>
     <div class="w12-bg">
       <div class="w12-glow"></div>
       <div class="w12-rose" aria-hidden="true"><span class="p1"></span><span class="p2"></span><span class="p3"></span><span class="p4"></span></div>
       <img class="w12-logo" src="qmapsportal.png" alt="Q-MAPS">
     </div>
-    <div class="w12-desk" id="winDesk">
-      <div class="w12-icons" id="winDeskIcons"></div>
-    </div>
+    <div class="w12-desk" id="winDesk"><div class="w12-icons" id="winDeskIcons"></div></div>
     <div id="w12DropHint" class="w12-drop-hint">Jatuhkan ke tombol Windows untuk menyembunyikan</div>
 
     <div id="winApp" class="w12-win closed">
@@ -240,11 +250,11 @@
             <button type="button" class="ms-btn ms-ol" style="margin:0" onclick="openMobWin('outlook')">Outlook</button>
           </div>
           <div style="font-size:9.5px;color:#93c5fd;margin:14px 0 4px;border-bottom:1px solid rgba(147,197,253,.22);padding-bottom:3px">FILE TERBUKA (<span id="msFileCnt">0</span>)</div>
-          <div id="msFileList" style="font-size:10.5px;color:#94a3b8">Tap "Pilih File / Galeri" atau "Buka Folder HP" untuk mengakses file di perangkat Anda.</div>
+          <div id="msFileList" style="font-size:10.5px;color:#94a3b8">Tap "Pilih File / Galeri" atau "Buka Folder HP".</div>
         </section>
         <section id="msTab-ext" class="ms-hide" style="flex:1;display:flex;flex-direction:column;height:100%">
           <div class="ms-iframe-bar"><span id="msExtInfo">Jika diblokir browser, tekan →</span><button type="button" id="msExtOpenBtn">Buka Aplikasi</button></div>
-          <iframe id="msExtFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" src="about:blank"></iframe>
+          <iframe id="msExtFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-top-navigation-by-user-activation allow-downloads" referrerpolicy="no-referrer-when-downgrade" src="about:blank"></iframe>
         </section>
         <section id="msTab-user" class="ms-hide">
           <div id="msUserDetail" style="font-size:11px;line-height:1.8;color:#e2e8f0;margin-bottom:12px">-</div>
@@ -257,7 +267,7 @@
 
     <div id="winStartMenu" class="w11-sm">
       <div class="w11-sm-body">
-        <div class="ms-row"><span style="font-size:9px;font-weight:700;color:#e2e8f0;letter-spacing:.05em">All Apps &amp; Hidden</span><button type="button" id="w12ResetDeskBtn" class="w11-rst">Reset Desktop</button></div>
+        <div style="font-size:9px;font-weight:700;color:#e2e8f0;letter-spacing:.05em">Pinned</div>
         <div class="w11-sm-grid" id="winStartIcons"></div>
         <div class="w11-sm-rec"><div style="font-size:9px;font-weight:700;color:#e2e8f0;margin-bottom:2px">Recommended</div><div id="w12RecList" style="display:flex;flex-direction:column;gap:4px"></div></div>
       </div>
@@ -273,7 +283,14 @@
       </div>
     </div>
 
-    <div id="winNotifPop" class="w12-notif"></div>
+    <div id="winNetPop" class="w12-pop">
+      <div class="ms-row" style="font-size:10px;margin-bottom:6px"><b id="msNetLbl" style="color:#6ee7b7">ONLINE</b><span style="font-size:8px;color:#93c5fd">STATUS &amp; AKSI</span></div>
+      <div id="msNetMsg" style="font-size:9.5px;color:#cbd5e1;padding:6px 8px;border-radius:7px;background:rgba(255,255,255,.06);margin-bottom:8px">${esc(lastLog)}</div>
+      <button type="button" class="ms-btn ms-out" style="margin:0 0 6px;padding:7px;font-size:10px" id="w12ResetDeskBtn">Reset Desktop</button>
+      <button type="button" class="ms-btn ms-pri" style="margin:0;padding:7px;font-size:10px" id="w12HardRefBtn">Hard Refresh</button>
+    </div>
+
+    <div id="winNotifPop" class="w12-pop"></div>
 
     <footer class="w11-tb" id="winTaskbar">
       <div class="w11-tb-left">
@@ -286,7 +303,7 @@
         <button type="button" id="winActivePill" class="w11-tb-open" title="Menu Aktif"><span id="winActiveIco"></span><span id="winActiveLbl"></span></button>
       </div>
       <div class="w11-tb-right">
-        <span id="msNetDot" class="w11-dot" title="Status Online"></span>
+        <button type="button" id="msNetBtn" class="w11-tray" title="Status Online & Reset Desktop"><span id="msNetDot" class="w11-dot"></span></button>
         <button type="button" id="msSyncBtn" class="w11-tray" title="Sync In-Place">
           <svg id="msSyncIcon" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span id="msSyncBadge" class="w11-sbadge"></span>
@@ -313,6 +330,19 @@
     wrap.__qmapsMobHooked = true; window.fetch = wrap;
   }
   async function clearBrowserCaches() { if ('caches' in window) try { await Promise.all((await caches.keys()).map(k => caches.delete(k))); } catch {} }
+  async function hardRefreshApp() {
+    logMsg('Membersihkan cache & memuat ulang...');
+    try {
+      await clearBrowserCaches(); localStorage.removeItem(K_STOCK);
+      if (navigator.serviceWorker?.getRegistrations) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.allSettled(regs.map(r => r.update()));
+      }
+    } catch {}
+    const u = new URL(location.href); u.searchParams.set('_hr', String(Date.now())); location.replace(u.toString());
+  }
+  window.hardRefreshQmapsMobile = hardRefreshApp;
+
   async function executeInPlaceSync() {
     updateSyncTask(1);
     try {
@@ -322,11 +352,40 @@
       if (!$('msTab-maps')?.classList.contains('ms-hide')) updateMap();
       if (typeof window.manualSyncAll === 'function') tasks.push(Promise.resolve(window.manualSyncAll()));
       await Promise.allSettled(tasks); renderPerf(); renderRecs();
-      toast('Data berhasil disinkronisasi langsung!', 'success');
-    } catch (e) { toast('Sinkronisasi gagal: ' + (e?.message || e), 'warning'); }
+      logMsg('Data berhasil disinkronisasi langsung!');
+    } catch (e) { logMsg('Sinkronisasi gagal: ' + (e?.message || e)); }
     finally { setTimeout(() => updateSyncTask(-1), 250); }
   }
-  function closePopups() { startOpen = false; notifOpen = false; $('winStartMenu')?.classList.remove('open'); $('winStartBtn')?.classList.remove('act'); $('winNotifPop')?.classList.remove('open'); }
+
+  function bindPullToRefresh() {
+    const desk = $('winDesk'), ptr = $('w12Ptr'); if (!desk || !ptr) return;
+    let sy = 0, dy = 0, pulling = false;
+    desk.addEventListener('touchstart', e => {
+      if (e.touches.length !== 1 || e.target.closest('.w12-ico') || !$('winApp')?.classList.contains('closed')) return;
+      sy = e.touches[0].clientY; dy = 0; pulling = true;
+    }, { passive: true });
+    desk.addEventListener('touchmove', e => {
+      if (!pulling) return;
+      dy = e.touches[0].clientY - sy;
+      if (dy > 18) {
+        ptr.style.top = Math.min(18, -44 + dy * 0.65) + 'px';
+        ptr.textContent = dy > 90 ? '↻ Lepas untuk Hard Refresh' : '↓ Tarik untuk Hard Refresh';
+      }
+    }, { passive: true });
+    const done = () => {
+      if (!pulling) return; pulling = false;
+      if (dy > 90) { ptr.textContent = '⟳ Hard Refresh...'; ptr.style.top = '14px'; hardRefreshApp(); }
+      else ptr.style.top = '-44px';
+      dy = 0;
+    };
+    desk.addEventListener('touchend', done); desk.addEventListener('touchcancel', done);
+  }
+
+  function closePopups() {
+    startOpen = notifOpen = netOpen = false;
+    $('winStartMenu')?.classList.remove('open'); $('winStartBtn')?.classList.remove('act');
+    $('winNotifPop')?.classList.remove('open'); $('winNetPop')?.classList.remove('open');
+  }
   function updateActivePill(app) {
     const p = $('winActivePill'); if (!p) return;
     if (!app) { p.classList.remove('on'); return; }
@@ -387,7 +446,7 @@
         if (!deskLayout.hidden.includes(id)) deskLayout.hidden.push(id);
         delete deskLayout.pos[id]; saveLayout(); buildIcons();
         const app = APPS.find(a => a.id === id);
-        toast(`${app?.short || id} dipindahkan ke menu Windows`, 'info');
+        logMsg(`${app?.short || id} dipindahkan ke menu Windows`);
       } else {
         deskLayout.pos[id] = { x: Math.round(parseFloat(el.style.left) || 10), y: Math.round(parseFloat(el.style.top) || 12) };
         saveLayout();
@@ -413,11 +472,9 @@
     document.querySelectorAll('[data-sm-app]').forEach(el => { el.onclick = () => window.openMobWin(el.dataset.smApp); });
     document.querySelectorAll('[data-pin-back]').forEach(el => {
       el.onclick = e => {
-        e.stopPropagation();
-        const id = el.dataset.pinBack;
+        e.stopPropagation(); const id = el.dataset.pinBack;
         deskLayout.hidden = deskLayout.hidden.filter(x => x !== id);
-        saveLayout(); buildIcons();
-        toast('Ikon dikembalikan ke desktop', 'success');
+        saveLayout(); buildIcons(); logMsg('Ikon dikembalikan ke desktop');
       };
     });
   }
@@ -429,7 +486,7 @@
       return `<div class="ms-fcard">${isImg ? `<img src="${url}" alt="">` : `<div style="height:78px;border-radius:5px;background:rgba(56,189,248,.16);display:flex;align-items:center;justify-content:center;font-size:24px;margin-bottom:5px">📄</div>`}<b>${esc(f.name)}</b><span style="color:#94a3b8;font-size:8.5px">${fmtB(f.size)}</span></div>`;
     }).join('') + `</div>`;
   }
-  const renderNotifs = () => { $('winNotifPop').innerHTML = `<div style="font-size:9px;font-weight:700;color:#93c5fd;margin-bottom:4px">NOTIFIKASI MASUK</div>` + notifs.map(n => `<div class="w12-notif-it">${esc(n.t)}<small>${esc(n.time)}</small></div>`).join(''); };
+  const renderNotifs = () => { if ($('winNotifPop')) $('winNotifPop').innerHTML = `<div style="font-size:9px;font-weight:700;color:#93c5fd;margin-bottom:4px">NOTIFIKASI &amp; LOG</div>` + notifs.map(n => `<div class="w12-notif-it">${esc(n.t)}<small>${esc(n.time)}</small></div>`).join(''); };
   const getDrafts = () => { try { return JSON.parse(localStorage.getItem(K_DRAFTS) || '[]'); } catch { return []; } };
   const setDrafts = a => { localStorage.setItem(K_DRAFTS, JSON.stringify(a)); renderRecs(); };
   function renderRecs() {
@@ -454,7 +511,7 @@
   }
   function compressImg(inp, prevId, cb) {
     const f = inp.files?.[0]; if (!f) return; const r = new FileReader();
-    r.onload = e => { const img = new Image(); img.onload = () => { const m = 1024; let w = img.width, h = img.height; if (w > m || h > m) { const s = m / Math.max(w, h); w = Math.round(w * s); h = Math.round(h * s); } const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img,0,0,w,h); const d = c.toDataURL('image/jpeg',0.65); cb(d); const pv = $(prevId); if (pv) { pv.src = d; pv.style.display = 'block'; } toast(`Foto siap (~${Math.round(d.length*0.75/1024)} KB)`, 'info'); }; img.src = e.target.result; };
+    r.onload = e => { const img = new Image(); img.onload = () => { const m = 1024; let w = img.width, h = img.height; if (w > m || h > m) { const s = m / Math.max(w, h); w = Math.round(w * s); h = Math.round(h * s); } const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img,0,0,w,h); const d = c.toDataURL('image/jpeg',0.65); cb(d); const pv = $(prevId); if (pv) { pv.src = d; pv.style.display = 'block'; } logMsg(`Foto siap (~${Math.round(d.length*0.75/1024)} KB)`); }; img.src = e.target.result; };
     r.readAsDataURL(f);
   }
   async function syncOne(id) {
@@ -462,10 +519,10 @@
     try { const res = await fetch(API_INPUT, { method:'POST', headers:authH(), body:JSON.stringify(r) }); if (!res.ok) return false; r.synced = true; r.photo_base64 = ''; setDrafts(arr); renderHistory(); renderPerf(); return true; } catch { return false; }
   }
   async function syncAll(quiet = false) {
-    if (!navigator.onLine) { if (!quiet) toast('Offline: draft aman tersimpan', 'warning'); return; }
-    const p = getDrafts().filter(x => !x.synced); if (!p.length) { if (!quiet) toast('Semua draft sudah terkirim', 'info'); return; }
+    if (!navigator.onLine) { if (!quiet) logMsg('Offline: draft aman tersimpan'); return; }
+    const p = getDrafts().filter(x => !x.synced); if (!p.length) { if (!quiet) logMsg('Semua draft sudah terkirim'); return; }
     let ok = 0; for (const r of p) if (await syncOne(r.local_id)) ok++;
-    if (!quiet || ok > 0) toast(ok ? `${ok} data terkirim` : 'Gagal sync / endpoint belum siap', ok ? 'success' : 'error');
+    if (!quiet || ok > 0) logMsg(ok ? `${ok} data terkirim` : 'Gagal sync / endpoint belum siap');
   }
   const renderHistory = () => { const el = $('msHistList'); if (!el) return; const a = getDrafts(); el.innerHTML = a.length ? a.slice(0,40).map(r => `<div class="ms-item"><div class="ms-row"><b>${esc(r.outlet_name)}</b><span class="ms-pill ${r.synced?'p-ok':'p-wait'}">${r.synced?'Terkirim':'Pending'}</span></div><div style="color:#94a3b8;margin-top:2px">${esc(r.report_type)} • ${esc(r.brand||'-')} • ${r.qty_pack||0} • ${esc(r.created_at)}</div>${r.note?`<div style="margin-top:2px">${esc(r.note)}</div>`:''}</div>`).join('') : 'Belum ada riwayat input.'; };
   function updateMap() {
@@ -478,7 +535,7 @@
     if (img.dataset.src !== url) { img.dataset.src = url; img.onload = () => { img.classList.remove('ms-hide'); emp?.classList.add('ms-hide'); }; img.onerror = () => { img.classList.add('ms-hide'); emp?.classList.remove('ms-hide'); }; img.src = url; }
   }
   async function loadStock(msg) {
-    if (!navigator.onLine) { if (msg) toast('Offline: memakai cache lokal', 'info'); return; }
+    if (!navigator.onLine) { if (msg) logMsg('Offline: memakai cache lokal'); return; }
     if ($('msStkList')) $('msStkList').textContent = 'Memuat data...';
     try {
       const wh = curUser?.wh, whQ = wh && wh !== '-' ? `&wh=${encodeURIComponent(wh)}` : '';
@@ -487,7 +544,7 @@
       (Array.isArray(pJ) ? pJ : (pJ.rows || [])).forEach(p => { const c = String(p.prod_code || p['Prod. Code'] || '').trim().toUpperCase(); if (c) pM[c] = p.prod_name || p['Prod. Name'] || p.brand || c; });
       const agg = {}; (sJ.rows || []).forEach(r => { const c = String(r['Prod. Code'] || r.prod_code || '').trim().toUpperCase(), b = pM[c] || r['Prod. Name'] || r.prod_name || c, av = Number(r['Avail Qty.'] || r.avail_qty || 0), ppb = Number(r['Packs per Box'] || r.packs_per_box || 0); if (!agg[b]) agg[b] = { brand:b, pack:0, box:0 }; agg[b].pack += av; if (ppb > 0) agg[b].box += av / ppb; });
       stockCache = Object.values(agg).sort((a,b) => b.pack - a.pack); localStorage.setItem(K_STOCK, JSON.stringify(stockCache)); fillBrands(); renderStock(); renderPerf();
-      if (msg) toast(`Data diperbarui (${stockCache.length} brand)`);
+      if (msg) logMsg(`Stok diperbarui (${stockCache.length} brand)`);
     } catch (e) { if ($('msStkList')) $('msStkList').textContent = 'Gagal memuat: ' + e.message; }
   }
   const fillBrands = () => { if ($('msBrandList')) $('msBrandList').innerHTML = stockCache.map(x => `<option value="${esc(x.brand)}">`).join(''); };
@@ -499,8 +556,9 @@
       isMounted = true;
       const st = document.createElement('style'); st.id = 'qmapsMobShellCss'; st.textContent = CSS; document.head.appendChild(st);
       document.body.insertAdjacentHTML('beforeend', HTML);
-      installFetchHook(); buildIcons(); renderNotifs(); renderRecs();
-      $('w12ResetDeskBtn').onclick = () => { deskLayout = { hidden:[], pos:{} }; saveLayout(); buildIcons(); toast('Ikon desktop direset', 'success'); };
+      installFetchHook(); buildIcons(); renderNotifs(); renderRecs(); bindPullToRefresh();
+      $('w12ResetDeskBtn').onclick = () => { deskLayout = { hidden:[], pos:{} }; saveLayout(); buildIcons(); closePopups(); logMsg('Ikon desktop direset'); };
+      $('w12HardRefBtn').onclick = hardRefreshApp;
       $('msFilePick').onchange = e => renderPickedFiles(e.target.files);
       $('msDirPick').onchange = e => renderPickedFiles(e.target.files);
       $('msExtOpenBtn').onclick = () => curExtKey && launchNativeExt(curExtKey);
@@ -508,36 +566,41 @@
       $('winHomeBtn').onclick = () => { closePopups(); hideWin(); };
       $('winActivePill').onclick = () => activeWinId && window.openMobWin(activeWinId);
       $('winMaxBtn').onclick = () => { winMax = !winMax; $('winApp').classList.toggle('max', winMax); };
-      $('winStartBtn').onclick = e => { e.stopPropagation(); notifOpen = false; $('winNotifPop').classList.remove('open'); startOpen = !startOpen; $('winStartMenu').classList.toggle('open', startOpen); $('winStartBtn').classList.toggle('act', startOpen); };
-      $('msBellBtn').onclick = e => { e.stopPropagation(); startOpen = false; $('winStartMenu').classList.remove('open'); $('winStartBtn').classList.remove('act'); notifOpen = !notifOpen; $('winNotifPop').classList.toggle('open', notifOpen); $('msBellDot').style.display = 'none'; };
+      $('winStartBtn').onclick = e => { e.stopPropagation(); const o = !startOpen; closePopups(); startOpen = o; $('winStartMenu').classList.toggle('open', o); $('winStartBtn').classList.toggle('act', o); };
+      $('msNetBtn').onclick = e => { e.stopPropagation(); const o = !netOpen; closePopups(); netOpen = o; $('winNetPop').classList.toggle('open', o); };
+      $('msBellBtn').onclick = e => { e.stopPropagation(); const o = !notifOpen; closePopups(); notifOpen = o; $('winNotifPop').classList.toggle('open', o); $('msBellDot').style.display = 'none'; };
       document.addEventListener('pointerdown', e => {
-        if (!startOpen && !notifOpen) return;
-        if (!e.target.closest('#winStartMenu,#winStartBtn,#winNotifPop,#msBellBtn')) closePopups();
+        if (!startOpen && !notifOpen && !netOpen) return;
+        if (!e.target.closest('#winStartMenu,#winStartBtn,#winNetPop,#msNetBtn,#winNotifPop,#msBellBtn')) closePopups();
       }, true);
       $('msSyncBtn').onclick = executeInPlaceSync;
       $('msCallPhoto').onchange = e => compressImg(e.target, 'msCallPrev', d => { photoCall = d; });
       $('msKppPhoto').onchange = e => compressImg(e.target, 'msKppPrev', d => { photoKpp = d; });
       $('msCallSave').onclick = async () => {
-        const out = $('msCallOut').value.trim(); if (!out) return toast('Nama Outlet wajib diisi', 'warning');
+        const out = $('msCallOut').value.trim(); if (!out) return logMsg('Nama Outlet wajib diisi');
         const rec = { local_id:'C'+Date.now(), sales_date:todayWita(), created_at:nowWita(), employee_id:curUser.nik||'', employee_name:curUser.name||'', region:curUser.region||'', wh:curUser.wh||'', report_type:$('msCallType').value, outlet_name:out, brand:$('msCallBrand').value.trim(), qty_pack:Number($('msCallQty').value||0), note:$('msCallNote').value.trim(), lat:window.state?.lat??'', lng:window.state?.lng??'', photo_base64:photoCall, synced:false };
         const a = getDrafts(); a.unshift(rec); setDrafts(a);
         ['msCallOut','msCallBrand','msCallQty','msCallNote','msCallPhoto'].forEach(i => $(i).value = ''); photoCall = ''; $('msCallPrev').style.display = 'none';
-        toast('Callsheet tersimpan'); if (navigator.onLine) await syncOne(rec.local_id); renderHistory(); renderPerf();
+        logMsg('Callsheet tersimpan'); if (navigator.onLine) await syncOne(rec.local_id); renderHistory(); renderPerf();
       };
       $('msKppSave').onclick = async () => {
-        const out = $('msKppOut').value.trim(); if (!out) return toast('ID/Nama Outlet KPP wajib diisi', 'warning');
+        const out = $('msKppOut').value.trim(); if (!out) return logMsg('ID/Nama Outlet KPP wajib diisi');
         const chk = [$('msKppSign').checked?'Signage:OK':'Signage:NO', $('msKppDisp').checked?'Display:OK':'Display:NO', $('msKppStk').checked?'Stok:OK':'Stok:NO'].join(', ');
         const rec = { local_id:'K'+Date.now(), sales_date:todayWita(), created_at:nowWita(), employee_id:curUser.nik||'', employee_name:curUser.name||'', region:curUser.region||'', wh:curUser.wh||'', report_type:'KPP', outlet_name:out, brand:$('msKppStat').value, qty_pack:0, note:`[${chk}] ${$('msKppNote').value.trim()}`.trim(), lat:window.state?.lat??'', lng:window.state?.lng??'', photo_base64:photoKpp, synced:false };
         const a = getDrafts(); a.unshift(rec); setDrafts(a);
         ['msKppOut','msKppNote','msKppPhoto'].forEach(i => $(i).value = ''); $('msKppSign').checked = $('msKppDisp').checked = $('msKppStk').checked = false; photoKpp = ''; $('msKppPrev').style.display = 'none';
-        toast('KPP Inspection tersimpan'); if (navigator.onLine) await syncOne(rec.local_id); renderHistory(); renderPerf();
+        logMsg('KPP Inspection tersimpan'); if (navigator.onLine) await syncOne(rec.local_id); renderHistory(); renderPerf();
       };
       $('msStkRefBtn').onclick = () => loadStock(true); $('msStkSearch').oninput = renderStock;
-      $('msGpsRefBtn').onclick = () => { window.startLiveGpsTracking?.(true); updateMap(); toast('Memperbarui GPS...', 'info'); };
-      $('msGpsExtBtn').onclick = () => { const la = window.state?.lat, ln = window.state?.lng; if (la == null || ln == null) return toast('GPS belum aktif', 'warning'); window.open(`https://maps.google.com/?q=${la},${ln}`, '_blank'); };
-      const doLogout = () => { if (!confirm('Keluar dari akun ini?')) return; localStorage.removeItem(K_USER); localStorage.removeItem(K_TOK); location.reload(); };
+      $('msGpsRefBtn').onclick = () => { window.startLiveGpsTracking?.(true); updateMap(); logMsg('Memperbarui GPS...'); };
+      $('msGpsExtBtn').onclick = () => { const la = window.state?.lat, ln = window.state?.lng; if (la == null || ln == null) return logMsg('GPS belum aktif'); window.open(`https://maps.google.com/?q=${la},${ln}`, '_blank'); };
+      const doLogout = () => { if (!confirm('Sign out dari akun ini?')) return; localStorage.removeItem(K_USER); localStorage.removeItem(K_TOK); location.reload(); };
       $('msLogoutBtn').onclick = doLogout; $('winSmPower').onclick = doLogout;
-      const updNet = () => $('msNetDot')?.classList.toggle('off', !navigator.onLine);
+      const updNet = () => {
+        const on = navigator.onLine;
+        $('msNetDot')?.classList.toggle('off', !on);
+        if ($('msNetLbl')) { $('msNetLbl').textContent = on ? 'ONLINE' : 'OFFLINE'; $('msNetLbl').style.color = on ? '#6ee7b7' : '#fda4af'; }
+      };
       window.addEventListener('online', () => { updNet(); executeInPlaceSync(); }); window.addEventListener('offline', updNet); updNet();
       if (!mapTimer) mapTimer = setInterval(() => { if (!$('msTab-maps')?.classList.contains('ms-hide')) updateMap(); }, 2500);
     }

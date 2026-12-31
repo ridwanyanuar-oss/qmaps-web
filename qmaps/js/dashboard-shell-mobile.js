@@ -1,7 +1,6 @@
-// QMAPS MOBILE SHELL - Lightweight (Home, Callsheet, Maps, KPP, Program, User Info)
+// QMAPS MOBILE SHELL - Lightweight + Centered Home + 3D Marble Slider
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
-  const MOD_VER = '202701010401';
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
   const API_INPUT = `${API_BASE}/api/mobile/input`, API_STOCK = `${API_BASE}/api/dep_stock_status`, API_PROD = `${API_BASE}/api/product_detail`;
   const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DRAFTS = 'qm_mob_drafts', K_STOCK = 'qm_mob_stock_cache';
@@ -19,12 +18,35 @@
   #mobShell *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   .ms-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:max(8px,env(safe-area-inset-top)) 12px 8px;background:linear-gradient(120deg,#0c2244,#173d74 55%,#2563eb);color:#fff;border-bottom:1px solid #4a7db8;flex-shrink:0}
   .ms-top b{color:#fcd34d}.ms-dot{width:8px;height:8px;border-radius:50%;background:#34d399;display:inline-block;flex-shrink:0}.ms-dot.off{background:#fb7185}
-  .ms-sync{background:rgba(255,255,255,.16);border:1px solid rgba(191,219,254,.5);color:#fff;font-size:10px;font-weight:700;padding:4px 9px;border-radius:4px;cursor:pointer}
-  .ms-main{flex:1;overflow-y:auto;padding:10px;max-width:560px;width:100%;margin:0 auto}
-  .ms-card{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:11px;margin-bottom:9px;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+  .ms-sync{background:rgba(255,255,255,.16);border:1px solid rgba(191,219,254,.5);color:#fff;font-size:10px;font-weight:700;padding:4px 9px;border-radius:6px;cursor:pointer;font-family:inherit}
+  .ms-main{flex:1;overflow-y:auto;padding:12px 12px 82px;max-width:560px;width:100%;margin:0 auto;display:flex;flex-direction:column}
+  #msTab-home{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:6px 0}
+  /* HOME HERO CARD (Q-MAPS THEME) */
+  .ms-hero{width:100%;background:linear-gradient(145deg,#0c2244 0%,#173d74 52%,#2563eb 100%);color:#fff;border-radius:24px;padding:18px 16px 22px;position:relative;box-shadow:0 16px 32px rgba(12,34,68,.28),inset 0 1px 0 rgba(255,255,255,.28);border:1px solid rgba(147,197,253,.35)}
+  .ms-hrow{display:flex;align-items:center;gap:11px}
+  .ms-ava{width:52px;height:52px;border-radius:50%;overflow:hidden;border:2px solid rgba(252,211,77,.85);background:#0f2952;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#fcd34d;flex-shrink:0;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+  .ms-ava img{width:100%;height:100%;object-fit:cover;display:block}
+  .ms-hic{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.16);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:14px;flex-shrink:0}
+  .ms-hpill{display:block;width:fit-content;margin:14px auto 12px;padding:4px 14px;border-radius:99px;background:rgba(255,255,255,.18);border:1px solid rgba(191,219,254,.35);font-size:9.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#e0f2fe}
+  .ms-pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
+  .ms-pitem small{display:block;font-size:8.5px;color:#bfdbfe;margin-bottom:3px;letter-spacing:.03em}
+  .ms-pitem strong{font-size:19px;font-weight:700;color:#fff;line-height:1;font-variant-numeric:tabular-nums}
+  .ms-hmeta{margin-top:14px;padding-top:10px;border-top:1px dashed rgba(191,219,254,.28);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:9.5px;color:#dbeafe}
+  .ms-hmeta b{color:#fcd34d}
+  .ms-notch{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);width:30px;height:30px;border-radius:50%;background:#173d74;border:3px solid #eef3f8;color:#fcd34d;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 4px 10px rgba(12,34,68,.3)}
+  /* 3D ANALOG MARBLE SLIDER */
+  .ms-mwrap{width:100%;max-width:300px;margin-top:10px;text-align:center}
+  .ms-mtrack{position:relative;height:54px;border-radius:99px;background:linear-gradient(180deg,#0c2244 0%,#173d74 52%,#1d4b8a 100%);border:1.5px solid #60a5fa;box-shadow:inset 0 5px 12px rgba(2,8,23,.68),inset 0 -2px 5px rgba(147,197,253,.28),0 8px 18px rgba(12,34,68,.24);padding:5px;display:flex;align-items:center;justify-content:center;user-select:none;touch-action:none;cursor:pointer;overflow:hidden}
+  .ms-mtrack.is-on{background:linear-gradient(180deg,#064e3b 0%,#059669 55%,#10b981 100%);border-color:#6ee7b7}
+  .ms-mlbl{font-size:10px;font-weight:700;letter-spacing:.14em;color:#dbeafe;text-transform:uppercase;pointer-events:none;transition:opacity .2s}
+  .ms-marble{position:absolute;left:5px;top:5px;width:42px;height:42px;border-radius:50%;cursor:grab;background:radial-gradient(circle at 32% 28%,#fff 0%,#e0f2fe 16%,#38bdf8 44%,#1d4b8a 78%,#071429 100%);box-shadow:0 6px 14px rgba(0,0,0,.48),inset -4px -5px 9px rgba(2,8,23,.55),inset 3px 3px 7px rgba(255,255,255,.85);transition:transform .26s cubic-bezier(.22,1,.36,1)}
+  .ms-marble::after{content:"";position:absolute;top:7px;left:10px;width:13px;height:7px;border-radius:50%;background:rgba(255,255,255,.82);transform:rotate(-28deg);filter:blur(.6px)}
+  .ms-marble.drag{transition:none;cursor:grabbing}
+  .ms-mhint{font-size:9px;color:#64748b;margin-top:6px;letter-spacing:.06em}
+  /* CARDS & FORMS */
+  .ms-card{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:11px;margin-bottom:9px;box-shadow:0 1px 2px rgba(15,23,42,.05)}
   .ms-card h3{font-size:11.5px;font-weight:700;color:#123568;margin:0 0 7px;text-transform:uppercase;border-bottom:1px dashed #cbd5e1;padding-bottom:4px}
   .ms-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:9px}
-  .ms-stat{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:9px;text-align:center}.ms-stat small{font-size:9.5px;color:#64748b;display:block}.ms-stat strong{font-size:19px;color:#0b2545}
   .ms-lbl{display:block;font-size:10px;font-weight:700;color:#334155;margin:7px 0 2px}
   .ms-in{width:100%;padding:8px 9px;border:1px solid #94a3b8;border-radius:6px;font-size:12.5px;background:#fff;color:#0f172a;font-family:inherit}
   .ms-btn{width:100%;padding:9px;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;margin-top:8px;font-family:inherit}
@@ -35,8 +57,10 @@
   .ms-thumb{width:100%;max-height:130px;object-fit:cover;border-radius:6px;margin-top:6px;border:1px solid #cbd5e1;display:none}
   .ms-map{width:100%;height:230px;border-radius:8px;overflow:hidden;border:1px solid #64748b;background:#070d18;position:relative}
   .ms-map img{width:100%;height:100%;object-fit:cover;display:block}.ms-pin{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#38bdf8;border:2px solid #fff;box-shadow:0 0 12px #38bdf8}
-  .ms-nav{display:grid;grid-template-columns:repeat(6,1fr);background:linear-gradient(90deg,#0f2952,#173d74 50%,#2a5c9e);border-top:1px solid #4a7db8;padding:5px 2px calc(5px + env(safe-area-inset-bottom));flex-shrink:0}
-  .ms-nav button{background:none;border:none;color:rgba(255,255,255,.72);font-size:8.5px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;padding:2px 0;font-family:inherit}
+  /* FLOATING PILL NAV */
+  .ms-nav-wrap{position:fixed;left:0;right:0;bottom:max(8px,env(safe-area-inset-bottom));z-index:60;padding:0 10px;pointer-events:none}
+  .ms-nav{pointer-events:auto;max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr);background:linear-gradient(90deg,#0c2244,#173d74 50%,#2563eb);border:1px solid rgba(147,197,253,.4);border-radius:99px;padding:7px 6px;box-shadow:0 10px 26px rgba(12,34,68,.38)}
+  .ms-nav button{background:none;border:none;color:rgba(255,255,255,.72);font-size:8px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;padding:2px 0;font-family:inherit;border-radius:12px}
   .ms-nav button.act{color:#fcd34d}.ms-nav svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2}
   .ms-hide{display:none!important}
   `;
@@ -52,19 +76,37 @@
     </header>
     <main class="ms-main">
       <section id="msTab-home">
-        <div class="ms-grid">
-          <div class="ms-stat"><small>Draft Pending</small><strong id="msPend">0</strong></div>
-          <div class="ms-stat"><small>Terkirim</small><strong id="msSent">0</strong></div>
-        </div>
-        <div class="ms-card"><h3>Menu Cepat</h3>
-          <div class="ms-grid" style="margin:0">
-            <button class="ms-btn ms-pri" style="margin:0" onclick="switchMobileTab('callsheet')">📋 Callsheet</button>
-            <button class="ms-btn ms-ok" style="margin:0" onclick="switchMobileTab('kpp')">🔍 KPP Check</button>
-            <button class="ms-btn ms-out" style="margin:0" onclick="switchMobileTab('maps')">📍 Live Maps</button>
-            <button class="ms-btn ms-out" style="margin:0" onclick="switchMobileTab('program')">📦 Program</button>
+        <div class="ms-hero">
+          <div class="ms-hrow">
+            <div class="ms-ava" id="msHomeAva">?</div>
+            <div style="flex:1;min-width:0">
+              <div id="msHomeName" style="font-size:14px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">-</div>
+              <div id="msHomePos" style="font-size:10px;color:#bfdbfe;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">-</div>
+            </div>
+            <button type="button" class="ms-hic" title="Sync Data" onclick="document.getElementById('msSyncBtn').click()">↻</button>
+            <button type="button" class="ms-hic" title="User Info" onclick="switchMobileTab('user')">👤</button>
           </div>
+          <span class="ms-hpill">Performance Overview</span>
+          <div class="ms-pgrid">
+            <div class="ms-pitem"><small>Pending</small><strong id="msPend">0</strong></div>
+            <div class="ms-pitem"><small>Terkirim</small><strong id="msSent">0</strong></div>
+            <div class="ms-pitem"><small>Callsheet</small><strong id="msCallCnt">0</strong></div>
+            <div class="ms-pitem"><small>KPP</small><strong id="msKppCnt">0</strong></div>
+          </div>
+          <div class="ms-hmeta">
+            <span>NIK: <b id="msHomeNik">-</b></span>
+            <span>WH: <b id="msHomeWh">-</b></span>
+            <span>REG: <b id="msHomeReg">-</b></span>
+          </div>
+          <button type="button" class="ms-notch" title="Buka Callsheet" onclick="switchMobileTab('callsheet')">^</button>
         </div>
-        <div class="ms-card"><h3>Ringkasan Akun</h3><div id="msHomeInfo" style="font-size:11px;line-height:1.5;color:#334155">-</div></div>
+        <div class="ms-mwrap">
+          <div id="msMarbleTrack" class="ms-mtrack">
+            <span id="msMarbleLabel" class="ms-mlbl">SLIDE TO SYNC ›</span>
+            <div id="msMarbleKnob" class="ms-marble"></div>
+          </div>
+          <div id="msMarbleHint" class="ms-mhint">Geser kelereng 3D ke kanan untuk sinkronisasi</div>
+        </div>
       </section>
 
       <section id="msTab-callsheet" class="ms-hide">
@@ -121,24 +163,60 @@
         </div>
       </section>
     </main>
-    <nav class="ms-nav">
-      <button data-mt="home" class="act"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg><span>Home</span></button>
-      <button data-mt="callsheet"><svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg><span>Callsheet</span></button>
-      <button data-mt="maps"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.3-6-10a6 6 0 1112 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg><span>Maps</span></button>
-      <button data-mt="kpp"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg><span>KPP</span></button>
-      <button data-mt="program"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg><span>Program</span></button>
-      <button data-mt="user"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0116 0"/></svg><span>User</span></button>
-    </nav>
+    <div class="ms-nav-wrap">
+      <nav class="ms-nav">
+        <button data-mt="home" class="act"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg><span>Home</span></button>
+        <button data-mt="callsheet"><svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg><span>Callsheet</span></button>
+        <button data-mt="maps"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.3-6-10a6 6 0 1112 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/></svg><span>Maps</span></button>
+        <button data-mt="kpp"><svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg><span>KPP</span></button>
+        <button data-mt="program"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4zM3 12l9 4 9-4M3 17l9 4 9-4"/></svg><span>Program</span></button>
+        <button data-mt="user"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0116 0"/></svg><span>User</span></button>
+      </nav>
+    </div>
   </div>`;
 
   const getDrafts = () => { try { return JSON.parse(localStorage.getItem(K_DRAFTS) || '[]'); } catch { return []; } };
   const setDrafts = a => {
     localStorage.setItem(K_DRAFTS, JSON.stringify(a));
     const p = a.filter(x => !x.synced).length;
+    const kpp = a.filter(x => x.report_type === 'KPP').length;
     if ($('msPend')) $('msPend').textContent = p;
     if ($('msSent')) $('msSent').textContent = a.length - p;
     if ($('msSyncCnt')) $('msSyncCnt').textContent = p;
+    if ($('msKppCnt')) $('msKppCnt').textContent = kpp;
+    if ($('msCallCnt')) $('msCallCnt').textContent = a.length - kpp;
   };
+
+  function bindMarbleSlider() {
+    const trk = $('msMarbleTrack'), knob = $('msMarbleKnob'), lbl = $('msMarbleLabel'), hint = $('msMarbleHint');
+    if (!trk || !knob) return;
+    let dragging = false, startX = 0, curX = 0, maxX = 0;
+    const reset = () => { knob.classList.remove('drag'); knob.style.transform = 'translateX(0px)'; lbl.style.opacity = '1'; trk.classList.remove('is-on'); lbl.textContent = 'SLIDE TO SYNC ›'; hint.textContent = 'Geser kelereng 3D ke kanan untuk sinkronisasi'; };
+    const trigger = async () => {
+      trk.classList.add('is-on'); lbl.textContent = 'SYNCING...'; lbl.style.opacity = '1';
+      knob.style.transform = `translateX(${Math.max(120, trk.clientWidth - 54)}px)`;
+      hint.textContent = 'Menyinkronkan data...';
+      await syncAll();
+      setTimeout(reset, 750);
+    };
+    knob.addEventListener('pointerdown', e => {
+      dragging = true; startX = e.clientX; maxX = Math.max(1, trk.clientWidth - 54);
+      knob.classList.add('drag'); knob.setPointerCapture?.(e.pointerId);
+    });
+    knob.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      curX = Math.max(0, Math.min(maxX, e.clientX - startX));
+      knob.style.transform = `translateX(${curX}px)`;
+      lbl.style.opacity = String(Math.max(0.15, 1 - curX / maxX));
+    });
+    const end = () => {
+      if (!dragging) return; dragging = false; knob.classList.remove('drag');
+      if (curX >= maxX * 0.72) trigger(); else reset();
+      curX = 0;
+    };
+    knob.addEventListener('pointerup', end); knob.addEventListener('pointercancel', end);
+    trk.addEventListener('click', e => { if (e.target !== knob) trigger(); });
+  }
 
   function compressImg(inp, prevId, cb) {
     const f = inp.files?.[0]; if (!f) return;
@@ -239,6 +317,7 @@
       const st = document.createElement('style'); st.id = 'qmapsMobShellCss'; st.textContent = CSS; document.head.appendChild(st);
       document.body.insertAdjacentHTML('beforeend', HTML);
       document.querySelectorAll('#mobShell .ms-nav button').forEach(b => b.addEventListener('click', () => window.switchMobileTab(b.dataset.mt)));
+      bindMarbleSlider();
       $('msSyncBtn').onclick = syncAll;
       $('msCallPhoto').onchange = e => compressImg(e.target, 'msCallPrev', d => { photoCall = d; });
       $('msKppPhoto').onchange = e => compressImg(e.target, 'msKppPrev', d => { photoKpp = d; });
@@ -266,11 +345,13 @@
       window.addEventListener('online', () => { updNet(); syncAll(); }); window.addEventListener('offline', updNet); updNet();
       if (!mapTimer) mapTimer = setInterval(() => { if (!$('msTab-maps')?.classList.contains('ms-hide')) updateMap(); }, 2500);
     }
-    const wh = curUser.wh || '-', reg = curUser.region || '-';
-    $('msHdrName').textContent = curUser.name || curUser.nik || '-';
-    $('msWhLbl').textContent = wh;
-    const info = `<b>NIK:</b> ${esc(curUser.nik || '-')}<br><b>Nama:</b> ${esc(curUser.name || '-')}<br><b>Jabatan:</b> ${esc(curUser.position || '-')}<br><b>Region:</b> ${esc(reg)}<br><b>Warehouse:</b> ${esc(wh)}<br><b>Device:</b> ${esc(window.state?.deviceId || '-')}`;
-    $('msHomeInfo').innerHTML = info; $('msUserDetail').innerHTML = info;
+    const nm = curUser.name || curUser.nik || '-', wh = curUser.wh || '-', reg = curUser.region || '-';
+    $('msHdrName').textContent = nm; $('msWhLbl').textContent = wh;
+    $('msHomeName').textContent = nm; $('msHomePos').textContent = curUser.position || 'FIELD USER';
+    $('msHomeNik').textContent = curUser.nik || '-'; $('msHomeWh').textContent = wh; $('msHomeReg').textContent = reg;
+    const ava = $('msHomeAva');
+    ava.innerHTML = curUser.profileUrl ? `<img src="${esc(curUser.profileUrl)}" alt="">` : esc(String(nm).trim().charAt(0).toUpperCase() || '?');
+    $('msUserDetail').innerHTML = `<b>NIK:</b> ${esc(curUser.nik || '-')}<br><b>Nama:</b> ${esc(nm)}<br><b>Jabatan:</b> ${esc(curUser.position || '-')}<br><b>Region:</b> ${esc(reg)}<br><b>Warehouse:</b> ${esc(wh)}<br><b>Device:</b> ${esc(window.state?.deviceId || '-')}`;
     try { stockCache = JSON.parse(localStorage.getItem(K_STOCK) || '[]'); } catch { stockCache = []; }
     setDrafts(getDrafts()); fillBrands(); renderStock(); renderHistory();
     window.switchMobileTab('home');

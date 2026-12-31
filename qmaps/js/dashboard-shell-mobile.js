@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Windows 11 Clear Glass + Draggable Weather + No-Overlap Grid + Exact Earth Pin
+// QMAPS MOBILE SHELL - Win11 Clear Glass + Frameless Weather/AQI/Live Clock + Sun/Moon Sky + In-Battery %
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -6,6 +6,7 @@
   const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DRAFTS = 'qm_mob_drafts', K_STOCK = 'qm_mob_stock_cache', K_LAY = 'qm_mob_desk_layout_v3';
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  const p2 = n => String(n).padStart(2, '0');
   const todayWita = () => new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10);
   const nowWita = () => new Date(Date.now() + 8 * 36e5).toISOString().replace('T', ' ').slice(0, 19);
   const fmtB = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(2) + ' MB';
@@ -34,9 +35,7 @@
 
   const DEF_CELL = {
     user:[0,0], program:[1,0], outlook:[2,0], callsheet:[3,0], darwinbox:[4,0],
-    maps:[0,1], gmail:[4,1],
-    kpp:[0,2],  whatsapp:[4,2],
-    home:[0,3], files:[4,3]
+    maps:[0,1], gmail:[4,1], kpp:[0,2], whatsapp:[4,2], home:[0,3], files:[4,3]
   };
   const COLS = 5, PAD_X = 8, PAD_Y = 12, ROW_H = 74, W_COLS = 3, W_ROWS = 2, DEF_W = [1, 1];
   const loadLayout = () => {
@@ -48,10 +47,10 @@
   const saveLayout = () => { try { localStorage.setItem(K_LAY, JSON.stringify(deskLayout)); } catch {} };
   let deskLayout = loadLayout();
   let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null, clkTimer = null, earthTimer = null, wxTimer = null;
-  let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, netOpen = false, winMax = false, curExtKey = '', activeWinId = '', isMuted = false;
+  let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, netOpen = false, winMax = false, curExtKey = '', activeWinId = '';
   let lastLog = 'Siap • Menunggu aktivitas', lastEarthKey = '', lastWxKey = '';
   const notifs = [
-    { t:'Ikon & widget cuaca bisa digeser tanpa bertumpuk.', time:'Tips' },
+    { t:'Ikon & cuaca bisa digeser tanpa bertumpuk.', time:'Tips' },
     { t:'Jatuhkan ikon ke tombol Windows untuk sembunyikan.', time:'Tips' }
   ];
 
@@ -68,13 +67,21 @@
   const CSS = `
   @keyframes msSpin{to{transform:rotate(360deg)}}
   @keyframes msPulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.8);opacity:0}}
+  @keyframes msTwinkle{0%,100%{opacity:.35}50%{opacity:.95}}
   .ms-spin{animation:msSpin .75s linear infinite}
   #mobShell{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 55% 40%,#071428 0%,#030712 65%,#010206 100%);color:#eef2ff;font-family:'Courier New',Courier,monospace;z-index:50;overflow:hidden}
   #mobShell *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   .w12-bg{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-  .w12-stars{position:absolute;inset:0;opacity:.55;background-image:radial-gradient(1.2px 1.2px at 14% 18%,#fff,transparent),radial-gradient(1px 1px at 32% 10%,#bae6fd,transparent),radial-gradient(1.4px 1.4px at 58% 22%,#fff,transparent),radial-gradient(1px 1px at 78% 12%,#e0f2fe,transparent),radial-gradient(1.2px 1.2px at 88% 30%,#fff,transparent),radial-gradient(1px 1px at 22% 38%,#bae6fd,transparent),radial-gradient(1.1px 1.1px at 66% 36%,#fff,transparent),radial-gradient(1px 1px at 45% 8%,#fff,transparent)}
-  .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 26% 86%,rgba(56,189,248,.22),transparent 54%),radial-gradient(circle at 50% 48%,rgba(14,165,233,.14),transparent 48%)}
-  /* EARTH REAL-TIME HORIZON (3x3 EXACT MERCATOR TILES) */
+  .w12-stars{position:absolute;inset:0;animation:msTwinkle 6s ease-in-out infinite;background-image:
+    radial-gradient(1.3px 1.3px at 8% 12%,#fff,transparent),radial-gradient(1px 1px at 19% 28%,#bae6fd,transparent),
+    radial-gradient(1.6px 1.6px at 31% 9%,#fff,transparent),radial-gradient(1px 1px at 42% 24%,#e0f2fe,transparent),
+    radial-gradient(1.4px 1.4px at 56% 14%,#fff,transparent),radial-gradient(1px 1px at 67% 29%,#bae6fd,transparent),
+    radial-gradient(1.5px 1.5px at 78% 11%,#fff,transparent),radial-gradient(1px 1px at 91% 22%,#e0f2fe,transparent),
+    radial-gradient(1.2px 1.2px at 14% 42%,#fff,transparent),radial-gradient(1px 1px at 84% 40%,#bae6fd,transparent),
+    radial-gradient(1.2px 1.2px at 50% 35%,#fff,transparent),radial-gradient(1px 1px at 26% 18%,#fff,transparent)}
+  .w12-sun{position:absolute;width:38px;height:38px;border-radius:50%;margin:-19px 0 0 -19px;background:radial-gradient(circle,#fff7ed 0%,#fde047 38%,#f59e0b 68%,transparent 100%);box-shadow:0 0 28px #fbbf24,0 0 64px rgba(245,158,11,.55);display:none;transition:left .8s,top .8s}
+  .w12-moon{position:absolute;width:24px;height:24px;border-radius:50%;margin:-12px 0 0 -12px;background:radial-gradient(circle at 35% 35%,#f8fafc 0%,#cbd5e1 65%,#64748b 100%);box-shadow:0 0 14px rgba(226,232,240,.65);display:none;transition:left .8s,top .8s}
+  .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 26% 86%,rgba(56,189,248,.22),transparent 54%),radial-gradient(circle at 50% 48%,rgba(14,165,233,.12),transparent 48%)}
   .w12-earth{position:absolute;left:50%;bottom:-30%;transform:translateX(-50%);width:128vw;max-width:490px;aspect-ratio:1/1;border-radius:50%;overflow:hidden;border:1.5px solid rgba(186,230,253,.62);box-shadow:0 0 26px rgba(56,189,248,.68),0 0 70px rgba(37,99,235,.48),inset 14px 20px 44px rgba(186,230,253,.32),inset -28px -32px 68px rgba(2,6,23,.92);background:#041022}
   .w12-earth-grid{position:absolute;display:grid;grid-template-columns:repeat(3,256px);grid-template-rows:repeat(3,256px);width:768px;height:768px;will-change:transform}
   .w12-earth-grid img{width:256px;height:256px;display:block;filter:brightness(.78) contrast(1.22) saturate(1.16) hue-rotate(-6deg)}
@@ -85,14 +92,16 @@
   .w12-logo{position:absolute;left:50%;top:48%;width:82%;max-width:320px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none}
   .w12-desk{position:relative;z-index:2;flex:1;overflow:hidden;touch-action:none}
   .w12-icons{position:absolute;inset:0;z-index:2}
-  /* DRAGGABLE WEATHER WIDGET */
-  .w12-wx{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 6px;border-radius:16px;background:rgba(10,18,38,.42);border:1px solid rgba(186,230,253,.22);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#f8fafc;cursor:grab;touch-action:none;user-select:none;transition:left .18s ease,top .18s ease,transform .15s}
-  .w12-wx.dragging{z-index:120!important;transition:none!important;transform:scale(1.05);border-color:rgba(125,211,252,.65);box-shadow:0 12px 28px rgba(0,0,0,.5)}
+  /* FRAMELESS DRAGGABLE WEATHER WIDGET (NO BORDER/RECT, NO PIN, NO ARROW) */
+  .w12-wx{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px;background:transparent;border:none;color:#f8fafc;cursor:grab;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.85);transition:left .18s ease,top .18s ease,transform .15s}
+  .w12-wx.dragging{z-index:120!important;transition:none!important;transform:scale(1.06)}
   .w12-wx-top{display:flex;align-items:center;gap:8px}
-  .w12-wx-ico{font-size:32px;line-height:1;filter:drop-shadow(0 0 10px rgba(251,191,36,.55))}
-  .w12-wx-temp{font-size:30px;font-weight:300;line-height:1;color:#fff;font-family:system-ui,-apple-system,sans-serif}
-  .w12-wx-loc{font-size:10px;font-weight:700;color:#e0f2fe;display:flex;align-items:center;gap:3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .w12-wx-sub{font-size:8.2px;color:#93c5fd;display:flex;align-items:center;gap:4px}
+  .w12-wx-ico{font-size:34px;line-height:1;filter:drop-shadow(0 0 12px rgba(251,191,36,.5))}
+  .w12-wx-temp{font-size:32px;font-weight:300;line-height:1;color:#fff;font-family:system-ui,-apple-system,sans-serif}
+  .w12-wx-loc{font-size:11px;font-weight:700;color:#e0f2fe;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .w12-wx-desc{font-size:9px;font-weight:700;color:#bae6fd;letter-spacing:.02em}
+  .w12-wx-aqi{font-size:8.2px;color:#86efac;font-weight:700}
+  .w12-wx-sub{font-size:8.2px;color:#cbd5e1;font-variant-numeric:tabular-nums;margin-top:1px}
   /* DESKTOP ICONS */
   .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:left .18s ease,top .18s ease,background .15s;user-select:none;-webkit-user-select:none;width:64px}
   .w12-desk .w12-ico{position:absolute;touch-action:none}
@@ -149,44 +158,40 @@
   .ms-fcard b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#f8fafc}
   .ms-map{width:100%;height:230px;border-radius:9px;overflow:hidden;background:#050b16;position:relative;border:1px solid rgba(147,197,253,.28)}
   .ms-map img{width:100%;height:100%;object-fit:cover;display:block}.ms-pin{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#38bdf8;border:2px solid #fff;box-shadow:0 0 12px #38bdf8}
-  /* WINDOWS 11 TASKBAR + SYSTEM TRAY */
+  /* WINDOWS 11 TASKBAR + COMPACT SYSTEM TRAY */
   .w11-tb{position:fixed;left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));height:46px;padding:0 8px;border-radius:99px;background:rgba(255,255,255,.11);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.24);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.28);display:flex;align-items:center;justify-content:space-between;gap:4px;z-index:90}
   .w11-tb-left{display:flex;align-items:center;gap:4px;min-width:0}
-  .w11-tb-right{display:flex;align-items:center;gap:3px;flex-shrink:0}
-  .w11-tb-btn{position:relative;width:32px;height:32px;border-radius:8px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:background .15s,transform .15s,box-shadow .15s}
+  .w11-tb-right{display:flex;align-items:center;gap:4px;flex-shrink:0}
+  .w11-tb-btn{position:relative;width:32px;height:32px;border-radius:8px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:background .15s,transform .15s}
   .w11-tb-btn:hover,.w11-tb-btn:active,.w11-tb-btn.act{background:rgba(255,255,255,.18)}
   .w11-tb-btn.act::after{content:"";position:absolute;bottom:2px;width:12px;height:2.5px;border-radius:99px;background:#38bdf8}
   .w11-tb-btn.start svg{width:18px;height:18px;fill:#fff;filter:drop-shadow(0 0 6px rgba(96,165,250,.75))}
   .w11-tb-btn.start.drop-target{background:rgba(56,189,248,.48);border:1.5px solid #bae6fd;transform:scale(1.22);box-shadow:0 0 18px rgba(56,189,248,.85)}
   .w11-home-bg{border-radius:9px;background:linear-gradient(145deg,rgba(56,189,248,.42),rgba(37,99,235,.55));border:1px solid rgba(186,230,253,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 12px rgba(56,189,248,.38);color:#fff}
   .w11-home-bg svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:2.2}
-  .w11-tb-open{display:none;align-items:center;gap:4px;height:30px;padding:0 8px;border-radius:8px;background:rgba(255,255,255,.16);border:1px solid rgba(186,230,253,.32);color:#fff;font-size:8.5px;font-weight:700;cursor:pointer;font-family:inherit;max-width:86px;white-space:nowrap;overflow:hidden;position:relative}
+  .w11-tb-open{display:none;align-items:center;gap:4px;height:30px;padding:0 8px;border-radius:8px;background:rgba(255,255,255,.16);border:1px solid rgba(186,230,253,.32);color:#fff;font-size:8.5px;font-weight:700;cursor:pointer;font-family:inherit;max-width:92px;white-space:nowrap;overflow:hidden;position:relative}
   .w11-tb-open.on{display:inline-flex}
   .w11-tb-open::after{content:"";position:absolute;left:22%;right:22%;bottom:1px;height:2px;border-radius:99px;background:#38bdf8}
   .w11-tb-open svg{width:12px;height:12px;stroke:#7dd3fc;fill:none;stroke-width:2.2;flex-shrink:0}
   .w11-tb-open span{overflow:hidden;text-overflow:ellipsis}
-  .w11-tray-ico{position:relative;min-width:22px;height:26px;border-radius:6px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0 2px;flex-shrink:0}
+  .w11-tray-ico{position:relative;min-width:24px;height:26px;border-radius:6px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0 2px;flex-shrink:0}
   .w11-tray-ico:hover{background:rgba(255,255,255,.15)}
-  .w11-tray-ico svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2}
+  .w11-tray-ico svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2}
   .w11-tray-ico.off{color:#fb7185}
   .w11-cell{display:flex;flex-direction:column;align-items:center;line-height:.95;font-family:system-ui,-apple-system,sans-serif}
   .w11-cell b{font-size:9px;font-weight:800;color:#fff}
   .w11-cell small{font-size:6.4px;color:#bae6fd;white-space:nowrap}
-  .w11-bat-wrap{display:flex;align-items:center;gap:2px}
-  .w11-bat{width:18px;height:10px;border:1.3px solid #e2e8f0;border-radius:2.5px;position:relative;padding:1.2px;display:flex;align-items:center}
-  .w11-bat::after{content:"";position:absolute;right:-3px;top:2px;width:1.8px;height:3.8px;background:#e2e8f0;border-radius:0 1px 1px 0}
-  .w11-bat-fill{height:100%;width:85%;background:#16a34a;border-radius:1px;transition:width .3s,background .3s}
-  .w11-bat-chg{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:7px;color:#fff;text-shadow:0 0 2px #000}
-  .w11-bat.chg .w11-bat-chg{display:flex}
-  .w11-bat-pct{font-size:7.6px;font-weight:700;color:#f1f5f9;font-variant-numeric:tabular-nums}
+  .w11-bat{width:30px;height:14px;border:1.3px solid #e2e8f0;border-radius:3px;position:relative;overflow:hidden;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+  .w11-bat-fill{position:absolute;left:0;top:0;bottom:0;width:85%;background:#16a34a;transition:width .3s,background .3s}
+  .w11-bat-txt{position:relative;z-index:2;font-size:7.6px;font-weight:800;color:#fff;font-family:system-ui,-apple-system,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.95);letter-spacing:-.03em}
+  .w11-bat-cap{width:2px;height:6px;background:#e2e8f0;border-radius:0 1.5px 1.5px 0;margin-left:1px}
   .w11-tclk{text-align:right;line-height:1.1;font-size:7.2px;color:#f1f5f9;white-space:nowrap;font-variant-numeric:tabular-nums;padding:0 2px;letter-spacing:-.02em}
   .w11-tclk b{display:block;font-size:8px;font-weight:700;color:#fff}
-  .w11-tray{position:relative;width:28px;height:28px;border-radius:50%;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+  .w11-tray{position:relative;width:26px;height:28px;border-radius:50%;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
   .w11-tray:hover{background:rgba(255,255,255,.16)}
   .w11-tray svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2}
-  /* CIRCLE SPINNER RING MELINGKARI LONCENG NOTIFIKASI */
-  .w11-bell-ring{position:absolute;inset:-1px;border-radius:50%;border:2px solid transparent;pointer-events:none;opacity:0;transition:opacity .2s}
-  .w11-bell-ring.on{opacity:1;border-color:rgba(56,189,248,.25);border-top-color:#38bdf8;border-right-color:#38bdf8;animation:msSpin .75s linear infinite}
+  .w11-sbadge{display:none;position:absolute;top:-2px;right:-3px;min-width:12px;height:12px;padding:0 2px;border-radius:99px;background:#f59e0b;color:#fff;font-size:7px;font-weight:900;align-items:center;justify-content:center}
+  .w11-sbadge.on{display:inline-flex}
   /* START MENU & POPOVERS */
   .w11-sm{position:fixed;left:8px;bottom:calc(60px + env(safe-area-inset-bottom));width:min(344px,calc(100vw - 16px));border-radius:16px;background:rgba(15,23,48,.62);backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.22);box-shadow:0 24px 60px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.25);display:none;flex-direction:column;overflow:hidden;z-index:95}
   .w11-sm.open{display:flex}
@@ -225,6 +230,8 @@
   <div id="mobShell">
     <div class="w12-bg">
       <div class="w12-stars"></div>
+      <div id="msSun" class="w12-sun"></div>
+      <div id="msMoon" class="w12-moon"></div>
       <div class="w12-glow"></div>
       <div class="w12-earth" id="msEarthBox" aria-hidden="true">
         <div class="w12-earth-grid" id="msEarthGrid"></div>
@@ -237,8 +244,10 @@
     <div class="w12-desk" id="winDesk">
       <div class="w12-wx" id="w12Weather">
         <div class="w12-wx-top"><span class="w12-wx-ico" id="wxIco">☀️</span><span class="w12-wx-temp" id="wxTemp">--°</span></div>
-        <div class="w12-wx-loc">📍 <span id="wxCity">Banjarmasin</span></div>
-        <div class="w12-wx-sub"><span id="wxTime">--/-- --:--</span> ↻</div>
+        <div class="w12-wx-loc" id="wxCity">Banjarmasin</div>
+        <div class="w12-wx-desc" id="wxDesc">Memuat cuaca...</div>
+        <div class="w12-wx-aqi" id="wxAqi">AQI: --</div>
+        <div class="w12-wx-sub" id="wxTime">--/--/---- --:--:--</div>
       </div>
       <div class="w12-icons" id="winDeskIcons"></div>
     </div>
@@ -345,7 +354,7 @@
 
     <footer class="w11-tb" id="winTaskbar">
       <div class="w11-tb-left">
-        <button type="button" id="winStartBtn" class="w11-tb-btn start" aria-label="Start" title="Start (Drop ikon ke sini untuk sembunyikan)">
+        <button type="button" id="winStartBtn" class="w11-tb-btn start" aria-label="Start" title="Start">
           <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.2"/><rect x="13" y="3" width="8" height="8" rx="1.2"/><rect x="3" y="13" width="8" height="8" rx="1.2"/><rect x="13" y="13" width="8" height="8" rx="1.2"/></svg>
         </button>
         <button type="button" id="winHomeBtn" class="w11-tb-btn w11-home-bg" aria-label="Home" title="Home Desktop">
@@ -355,15 +364,16 @@
       </div>
       <div class="w11-tb-right">
         <button type="button" id="msNetBtn" class="w11-tray-ico" title="Status Jaringan"></button>
-        <button type="button" id="msVolBtn" class="w11-tray-ico" title="Volume">
-          <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H3v6h3l5 4V5z"/><path id="msVolWave" stroke-linecap="round" d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></svg>
+        <button type="button" id="msSyncBtn" class="w11-tray-ico" title="Sync In-Place">
+          <svg id="msSyncIcon" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span id="msSyncBadge" class="w11-sbadge"></span>
         </button>
-        <button type="button" id="msSyncBtn" class="w11-tray-ico" title="Baterai / Tap untuk Sync">
-          <span class="w11-bat-wrap"><span id="msBatBox" class="w11-bat"><span id="msBatFill" class="w11-bat-fill"></span><span class="w11-bat-chg">⚡</span></span><span id="msBatPct" class="w11-bat-pct">85%</span></span>
-        </button>
+        <div style="display:flex;align-items:center;flex-shrink:0" title="Baterai">
+          <span class="w11-bat"><span id="msBatFill" class="w11-bat-fill"></span><span id="msBatPct" class="w11-bat-txt">85%</span></span>
+          <span class="w11-bat-cap"></span>
+        </div>
         <div class="w11-tclk"><b id="winClkTime">--:--</b><span id="winClkDate">-/-/-</span></div>
-        <button type="button" id="msBellBtn" class="w11-tray" title="Notifikasi & Sync">
-          <span id="msBellRing" class="w11-bell-ring"></span>
+        <button type="button" id="msBellBtn" class="w11-tray" title="Notifikasi">
           <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0"/></svg>
           <span id="msBellDot" style="position:absolute;top:5px;right:5px;width:5.5px;height:5.5px;border-radius:50%;background:#fb7185"></span>
         </button>
@@ -371,14 +381,34 @@
     </footer>
   </div>`;
 
-  // Exact GPS coordinates helper (fallback Banjarmasin)
   const getCoords = () => {
     const la = Number(window.state?.lat), ln = Number(window.state?.lng);
     const has = Number.isFinite(la) && Number.isFinite(ln) && (la !== 0 || ln !== 0);
     return { lat: has ? la : -3.3194, lng: has ? ln : 114.5908, has };
   };
 
-  // Exact Web Mercator 3x3 Earth dome aligned precisely under the pin (left:50%, top:32%)
+  // Real-time Sun & Moon positions across the sky based on local solar time & moon phase
+  function updateSkyBodies() {
+    const sunEl = $('msSun'), moonEl = $('msMoon'); if (!sunEl || !moonEl) return;
+    const now = new Date();
+    const hr = now.getHours() + now.getMinutes() / 60;
+    // Matahari di atas cakrawala kira-kira 06:00 - 18:00
+    const sunArc = (hr - 6) / 12;
+    if (sunArc >= -0.05 && sunArc <= 1.05) {
+      const x = 10 + sunArc * 80;
+      const y = 52 - Math.sin(Math.max(0, Math.min(1, sunArc)) * Math.PI) * 38;
+      sunEl.style.left = x.toFixed(1) + '%'; sunEl.style.top = y.toFixed(1) + '%'; sunEl.style.display = 'block';
+    } else sunEl.style.display = 'none';
+    // Bulan (perkiraan fase sinodik & posisi berlawanan dari matahari)
+    const moonHr = (hr + 12) % 24, moonArc = (moonHr - 6) / 12;
+    if (moonArc >= -0.05 && moonArc <= 1.05) {
+      const mx = 10 + moonArc * 80;
+      const my = 50 - Math.sin(Math.max(0, Math.min(1, moonArc)) * Math.PI) * 34;
+      moonEl.style.left = mx.toFixed(1) + '%'; moonEl.style.top = my.toFixed(1) + '%'; moonEl.style.display = 'block';
+    } else moonEl.style.display = 'none';
+  }
+
+  // Exact Web Mercator 3x3 Earth dome aligned precisely under the pin
   function updateEarthBg() {
     const box = $('msEarthBox'), grid = $('msEarthGrid'); if (!box || !grid) return;
     const { lat, lng, has } = getCoords();
@@ -397,12 +427,12 @@
       grid.innerHTML = html;
     }
     const bw = box.clientWidth || 360, bh = box.clientHeight || 360;
-    const px = 256 + fx * 256, py = 256 + fy * 256;
-    grid.style.transform = `translate(${(bw * 0.5 - px).toFixed(1)}px, ${(bh * 0.32 - py).toFixed(1)}px)`;
+    grid.style.transform = `translate(${(bw * 0.5 - (256 + fx * 256)).toFixed(1)}px, ${(bh * 0.32 - (256 + fy * 256)).toFixed(1)}px)`;
   }
 
-  // Real-time weather via Open-Meteo + city name
-  const wxEmoji = c => c === 0 ? '☀️' : c <= 3 ? '⛅' : c <= 48 ? '🌫️' : c <= 67 ? '🌧️' : c <= 82 ? '🌦️' : '⛈️';
+  // Weather description (ID) + AQI (Open-Meteo Air Quality API)
+  const wxMeta = c => c === 0 ? ['☀️','Cerah'] : c <= 2 ? ['⛅','Cerah Berawan'] : c === 3 ? ['☁️','Berawan'] : c <= 48 ? ['🌫️','Berkabut'] : c <= 57 ? ['🌦️','Gerimis'] : c <= 67 ? ['🌧️','Hujan'] : c <= 82 ? ['🌧️','Hujan Lebat'] : ['⛈️','Badai Petir'];
+  const aqiLabel = a => a <= 50 ? ['Baik','#86efac'] : a <= 100 ? ['Sedang','#fde047'] : a <= 150 ? ['Kurang Sehat','#fdba74'] : ['Tidak Sehat','#fca5a5'];
   async function updateWeather(force = false) {
     if (!navigator.onLine) return;
     const { lat, lng } = getCoords();
@@ -410,13 +440,23 @@
     if (!force && lastWxKey === key) return;
     lastWxKey = key;
     try {
-      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true`);
-      const j = await r.json(); const cw = j.current_weather;
+      const [wr, ar] = await Promise.all([
+        fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true`),
+        fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=us_aqi`)
+      ]);
+      const wj = await wr.json().catch(() => ({})), aj = await ar.json().catch(() => ({}));
+      const cw = wj.current_weather;
       if (cw) {
+        const [ico, desc] = wxMeta(cw.weathercode);
         if ($('wxTemp')) $('wxTemp').textContent = `${Math.round(cw.temperature)}°`;
-        if ($('wxIco')) $('wxIco').textContent = wxEmoji(cw.weathercode);
-        const n = new Date(), p = x => String(x).padStart(2, '0');
-        if ($('wxTime')) $('wxTime').textContent = `${p(n.getDate())}/${p(n.getMonth()+1)}, ${p(n.getHours())}:${p(n.getMinutes())}`;
+        if ($('wxIco')) $('wxIco').textContent = ico;
+        if ($('wxDesc')) $('wxDesc').textContent = desc;
+      }
+      const aqi = Math.round(aj.current?.us_aqi ?? 0);
+      if (aqi > 0 && $('wxAqi')) {
+        const [lbl, col] = aqiLabel(aqi);
+        $('wxAqi').textContent = `AQI ${aqi} • ${lbl}`;
+        $('wxAqi').style.color = col;
       }
     } catch {}
     try {
@@ -427,28 +467,25 @@
     } catch { if ($('wxCity') && curUser?.wh && curUser.wh !== '-') $('wxCity').textContent = curUser.wh; }
   }
 
-  // Wi-Fi icon ONLY when actually on Wi-Fi; otherwise show cellular type + speed underneath
   function updateNetIcon() {
     const btn = $('msNetBtn'); if (!btn) return;
-    const on = navigator.onLine;
-    btn.classList.toggle('off', !on);
+    const on = navigator.onLine; btn.classList.toggle('off', !on);
     if ($('msNetLbl')) { $('msNetLbl').textContent = on ? 'ONLINE' : 'OFFLINE'; $('msNetLbl').style.color = on ? '#6ee7b7' : '#fda4af'; }
     const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
     if (!on) { btn.innerHTML = `<span class="w11-cell"><b style="color:#fda4af">OFF</b><small>0 Kbps</small></span>`; return; }
     if (c && c.type === 'wifi') {
       btn.innerHTML = `<svg viewBox="0 0 24 24"><path stroke-linecap="round" d="M2 8.5a15 15 0 0120 0M5.5 12a10 10 0 0113 0M9 15.5a5 5 0 016 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg>`;
     } else {
-      const net = (c?.effectiveType || '4g').toUpperCase();
-      const dl = Number(c?.downlink || 0);
+      const net = (c?.effectiveType || '4g').toUpperCase(), dl = Number(c?.downlink || 0);
       const spd = dl >= 1 ? `${dl.toFixed(1)}Mbps` : dl > 0 ? `${Math.round(dl * 1000)}Kbps` : '--Mbps';
       btn.innerHTML = `<span class="w11-cell"><b>${esc(net)}</b><small>${esc(spd)}</small></span>`;
     }
   }
 
-  // Circle spinner ring melingkari lonceng notifikasi
   function updateSyncTask(d = 0) {
-    activeTasks = Math.max(0, activeTasks + d);
-    $('msBellRing')?.classList.toggle('on', activeTasks > 0);
+    activeTasks = Math.max(0, activeTasks + d); const busy = activeTasks > 0;
+    $('msSyncIcon')?.classList.toggle('ms-spin', busy);
+    const b = $('msSyncBadge'); if (b) { b.textContent = busy ? (activeTasks > 99 ? '99+' : String(activeTasks)) : ''; b.classList.toggle('on', busy); }
   }
   window.__qmapsSyncTaskDelta = updateSyncTask;
 
@@ -477,7 +514,7 @@
     try {
       await clearBrowserCaches(); const tasks = [];
       if (navigator.onLine) { tasks.push(syncAll(true)); tasks.push(loadStock(false)); }
-      window.startLiveGpsTracking?.(true); updateEarthBg(); updateWeather(true); updateNetIcon();
+      window.startLiveGpsTracking?.(true); updateEarthBg(); updateWeather(true); updateNetIcon(); updateSkyBodies();
       if (!$('msTab-maps')?.classList.contains('ms-hide')) updateMap();
       if (typeof window.manualSyncAll === 'function') tasks.push(Promise.resolve(window.manualSyncAll()));
       await Promise.allSettled(tasks); renderPerf(); renderRecs();
@@ -529,7 +566,6 @@
     $('msExtFrame').src = 'about:blank'; activeWinId = ''; curExtKey = ''; updateActivePill(null);
   };
 
-  // No-overlap 5-column grid helpers (icons + 3x2 weather widget)
   const cellW = () => (innerWidth - PAD_X * 2) / COLS;
   const cellXY = (c, r) => ({ x: PAD_X + c * cellW() + (cellW() - 64) / 2, y: PAD_Y + r * ROW_H });
   const maxRow = () => Math.max(0, Math.floor((innerHeight - 130 - PAD_Y) / ROW_H));
@@ -539,12 +575,9 @@
   function placeWeather() {
     const wx = $('w12Weather'); if (!wx) return;
     const cw = cellW(), [wc, wr] = deskLayout.weather || DEF_W;
-    wx.style.width = (cw * W_COLS - 6) + 'px';
-    wx.style.height = (ROW_H * W_ROWS - 14) + 'px';
-    wx.style.left = (PAD_X + wc * cw + 3) + 'px';
-    wx.style.top = (PAD_Y + wr * ROW_H + 4) + 'px';
+    wx.style.width = (cw * W_COLS - 6) + 'px'; wx.style.height = (ROW_H * W_ROWS - 12) + 'px';
+    wx.style.left = (PAD_X + wc * cw + 3) + 'px'; wx.style.top = (PAD_Y + wr * ROW_H + 4) + 'px';
   }
-
   function bindWeatherDrag() {
     const wx = $('w12Weather'); if (!wx) return;
     let down = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0;
@@ -568,11 +601,7 @@
       const cw = cellW();
       const tc = Math.max(0, Math.min(COLS - W_COLS, Math.round((parseFloat(wx.style.left) - PAD_X) / cw)));
       const tr = Math.max(0, Math.min(Math.max(0, maxRow() - W_ROWS + 1), Math.round((parseFloat(wx.style.top) - PAD_Y) / ROW_H)));
-      const clash = APPS.some((a, i) => {
-        if (deskLayout.hidden.includes(a.id)) return false;
-        const [ac, ar] = getCell(a.id, i);
-        return inWeather(ac, ar, tc, tr);
-      });
+      const clash = APPS.some((a, i) => !deskLayout.hidden.includes(a.id) && inWeather(...getCell(a.id, i), tc, tr));
       if (!clash) { deskLayout.weather = [tc, tr]; saveLayout(); }
       placeWeather();
     };
@@ -620,8 +649,7 @@
           const prev = deskLayout.cell[id] || DEF_CELL[id] || [0, 0];
           const occ = APPS.find(a => a.id !== id && !deskLayout.hidden.includes(a.id) && (deskLayout.cell[a.id] || DEF_CELL[a.id] || []).join() === `${tc},${tr}`);
           if (occ) deskLayout.cell[occ.id] = prev;
-          deskLayout.cell[id] = [tc, tr];
-          saveLayout();
+          deskLayout.cell[id] = [tc, tr]; saveLayout();
         }
         buildIcons();
       }
@@ -731,28 +759,27 @@
       const st = document.createElement('style'); st.id = 'qmapsMobShellCss'; st.textContent = CSS; document.head.appendChild(st);
       document.body.insertAdjacentHTML('beforeend', HTML);
       installFetchHook(); buildIcons(); bindWeatherDrag(); renderNotifs(); renderRecs(); bindPullToRefresh();
-      updateEarthBg(); updateWeather(true); updateNetIcon();
-      if (!earthTimer) earthTimer = setInterval(updateEarthBg, 8000);
+      updateEarthBg(); updateWeather(true); updateNetIcon(); updateSkyBodies();
+      if (!earthTimer) earthTimer = setInterval(() => { updateEarthBg(); updateSkyBodies(); }, 8000);
       if (!wxTimer) wxTimer = setInterval(() => updateWeather(false), 600000);
       window.addEventListener('resize', () => { buildIcons(); updateEarthBg(); });
-      const updTrayClk = () => {
-        const n = new Date(), h = n.getHours(), m = String(n.getMinutes()).padStart(2, '0');
+
+      // Live 1-second clock for weather widget (dd/mm/yyyy HH:MM:SS) & taskbar clock
+      const updClks = () => {
+        const n = new Date(), h = n.getHours(), m = p2(n.getMinutes()), s = p2(n.getSeconds());
+        if ($('wxTime')) $('wxTime').textContent = `${p2(n.getDate())}/${p2(n.getMonth() + 1)}/${n.getFullYear()} ${p2(h)}:${m}:${s}`;
         if ($('winClkTime')) $('winClkTime').textContent = `${h % 12 || 12}:${m} ${h >= 12 ? 'PM' : 'AM'}`;
         if ($('winClkDate')) $('winClkDate').textContent = `${n.getDate()}/${n.getMonth() + 1}/${n.getFullYear()}`;
       };
-      updTrayClk(); if (!clkTimer) clkTimer = setInterval(updTrayClk, 15000);
-      $('msVolBtn').onclick = () => {
-        isMuted = !isMuted;
-        $('msVolWave')?.setAttribute('d', isMuted ? 'M16 9l6 6M22 9l-6 6' : 'M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13');
-      };
+      updClks(); if (!clkTimer) clkTimer = setInterval(updClks, 1000);
+
       const paintBat = (lv, chg) => {
         const pct = Math.max(5, Math.min(100, Math.round(lv * 100))), f = $('msBatFill');
         if (f) { f.style.width = pct + '%'; f.style.background = pct <= 20 ? '#ef4444' : '#16a34a'; }
-        if ($('msBatPct')) $('msBatPct').textContent = pct + '%';
-        $('msBatBox')?.classList.toggle('chg', Boolean(chg));
+        if ($('msBatPct')) $('msBatPct').textContent = `${pct}%${chg ? '⚡' : ''}`;
       };
-      if (navigator.getBattery) navigator.getBattery().then(b => { const u = () => paintBat(b.level, b.charging); u(); b.addEventListener('levelchange', u); b.addEventListener('chargingchange', u); }).catch(() => paintBat(0.85, true));
-      else paintBat(0.85, true);
+      if (navigator.getBattery) navigator.getBattery().then(b => { const u = () => paintBat(b.level, b.charging); u(); b.addEventListener('levelchange', u); b.addEventListener('chargingchange', u); }).catch(() => paintBat(0.85, false));
+      else paintBat(0.85, false);
 
       $('w12HardRefBtn').onclick = hardRefreshApp;
       $('msFilePick').onchange = e => renderPickedFiles(e.target.files);

@@ -1,11 +1,14 @@
-// QMAPS MODULE: MOBILE USER INFO (WEB-STYLE + DARK OSM MAP + NO API KEY)
+// QMAPS MODULE: MOBILE USER INFO (WEB-STYLE + DARK OSM + AUTO FORCE SYNC ORG_USER)
 (function () {
   window.__QMAPS_MOB_USER_INFO_LOADED__ = true;
+  const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
   const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token';
   const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
-  let mapZ = 16;
+  let mapZ = 16, gpsWatchId = null, lastSyncAt = 0, lastSyncKey = '';
 
   const CSS = `
+    @keyframes muSpin{to{transform:rotate(360deg)}}
+    .mu-spin{animation:muSpin .75s linear infinite}
     .mu-w{display:flex;flex-direction:column;gap:9px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#f8fafc}
     .mu-w *{box-sizing:border-box;font-family:inherit!important}
     .mu-hero{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 12px 14px;border-radius:14px;background:rgba(15,28,50,.65);border:1px solid rgba(56,189,248,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
@@ -43,10 +46,12 @@
     .mu-pin-bg{position:absolute;inset:0;width:30px;height:36px}
     .mu-pin-av{position:relative;margin-top:4px;width:20px;height:20px;border-radius:50%;overflow:hidden;background:#0f172a;border:1.5px solid #fff;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#7dd3fc}
     .mu-pin-av img{width:100%;height:100%;object-fit:cover;display:block}
+    .mu-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;color:#94a3b8;background:#09111e;z-index:3}
     .mu-zm{position:absolute;left:8px;top:8px;display:flex;flex-direction:column;border-radius:7px;overflow:hidden;border:1px solid rgba(148,163,184,.35);z-index:5}
     .mu-zm button{width:24px;height:24px;border:none;background:rgba(15,23,42,.88);color:#e2e8f0;font-size:14px;font-weight:700;cursor:pointer;line-height:1}
     .mu-zm button:first-child{border-bottom:1px solid rgba(148,163,184,.28)}
     .mu-rec{position:absolute;right:8px;bottom:8px;width:28px;height:28px;border-radius:7px;border:1px solid rgba(56,189,248,.48);background:rgba(15,23,42,.88);color:#7dd3fc;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:5}
+    .mu-rec:disabled{opacity:.65;cursor:wait}
     .mu-rec svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2}
     .mu-foot{display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 4px 2px;font-size:9.5px;font-weight:700;color:#93c5fd;letter-spacing:.03em}
     .mu-foot img{width:20px;height:20px;object-fit:contain}
@@ -55,24 +60,98 @@
   const getCoords = () => {
     const la = Number(window.state?.lat), ln = Number(window.state?.lng);
     const ok = Number.isFinite(la) && Number.isFinite(ln) && (la !== 0 || ln !== 0);
-    return { lat: ok ? la : -3.410452, lng: ok ? ln : 114.672451 };
+    return ok ? { lat: la, lng: ln, ok: true } : { lat: null, lng: null, ok: false };
   };
 
   const paintMap = box => {
-    const v = box.querySelector('#muMapV'), g = box.querySelector('#muMapG'), ct = box.querySelector('#muCoord');
+    const v = box.querySelector('#muMapV'), g = box.querySelector('#muMapG'), ct = box.querySelector('#muCoord'), emp = box.querySelector('#muMapEmp');
     if (!v || !g) return;
-    const { lat, lng } = getCoords(), n = Math.pow(2, mapZ);
+    const { lat, lng, ok } = getCoords();
+    if (!ok) {
+      if (emp) emp.style.display = 'flex';
+      if (ct) ct.textContent = 'Mencari GPS...';
+      return;
+    }
+    if (emp) emp.style.display = 'none';
+    const n = Math.pow(2, mapZ);
     const xf = ((lng + 180) / 360) * n, yf = ((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2) * n;
     const tx = Math.floor(xf), ty = Math.floor(yf), fx = xf - tx, fy = yf - ty;
-    let html = '';
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const cx = ((tx + dx) % n + n) % n, cy = Math.max(0, Math.min(n - 1, ty + dy));
-      html += `<img src="https://tile.openstreetmap.org/${mapZ}/${cx}/${cy}.png" alt="">`;
+    const key = `${mapZ}/${tx}/${ty}`;
+    if (g.dataset.key !== key) {
+      g.dataset.key = key;
+      let html = '';
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const cx = ((tx + dx) % n + n) % n, cy = Math.max(0, Math.min(n - 1, ty + dy));
+        html += `<img src="https://tile.openstreetmap.org/${mapZ}/${cx}/${cy}.png" alt="">`;
+      }
+      g.innerHTML = html;
     }
-    g.innerHTML = html;
     g.style.left = `${(v.clientWidth || 300) / 2 - (256 + fx * 256)}px`;
     g.style.top = `${(v.clientHeight || 210) / 2 - (256 + fy * 256)}px`;
     if (ct) ct.textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  };
+
+  // Otomatis sinkronisasi lokasi ke org_user / User Management (force=true abaikan throttle)
+  const syncLocationToOrgUser = async (lat, lng, u, force = false) => {
+    const nik = String(u?.nik || window.state?.currentUser?.nik || '').trim();
+    if (!nik || !Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+    const now = Date.now(), key = `${lat.toFixed(5)},${lng.toFixed(5)}`;
+    if (!force && (now - lastSyncAt < 15000) && key === lastSyncKey) return false;
+    lastSyncAt = now; lastSyncKey = key;
+    try {
+      const updated = { ...(u || {}), lat, lng };
+      localStorage.setItem(K_USER, JSON.stringify(updated));
+      if (window.state?.currentUser) { window.state.currentUser.lat = lat; window.state.currentUser.lng = lng; }
+    } catch {}
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem(K_TOK) || 'QMAPS_SYNC_2027'}` };
+    const body = JSON.stringify({ nik, lat: String(lat), lng: String(lng), deviceId: window.state?.deviceId || '' });
+    const targets = [
+      { url: `${API_BASE}/api/users/${encodeURIComponent(nik)}/location`, method: 'POST' },
+      { url: `${API_BASE}/api/users/${encodeURIComponent(nik)}`, method: 'PATCH' },
+      { url: `${API_BASE}/api/users/location`, method: 'POST' }
+    ];
+    for (const t of targets) {
+      try {
+        const r = await fetch(t.url, { method: t.method, headers, body });
+        if (r.ok) { window.syncLiveActiveUsersFromServer?.(); return true; }
+      } catch {}
+    }
+    return false;
+  };
+
+  const trackLiveGps = (box, forceHigh = true, manualClick = false, user = null) => {
+    window.startLiveGpsTracking?.(forceHigh);
+    if (!navigator.geolocation) return;
+    const recBtn = box.querySelector('#muRec'), recSvg = recBtn?.querySelector('svg'), ct = box.querySelector('#muCoord');
+    if (manualClick) {
+      if (recBtn) recBtn.disabled = true;
+      recSvg?.classList.add('mu-spin');
+      if (ct) ct.textContent = 'Sync lokasi...';
+    }
+    const doneUi = () => { if (recBtn) recBtn.disabled = false; recSvg?.classList.remove('mu-spin'); };
+    const apply = async (pos, forceServer = false) => {
+      if (!pos?.coords) return doneUi();
+      const lat = pos.coords.latitude, lng = pos.coords.longitude;
+      window.state = window.state || {};
+      window.state.lat = lat; window.state.lng = lng; window.state.gpsLocked = true;
+      paintMap(box);
+      const ok = await syncLocationToOrgUser(lat, lng, user, forceServer);
+      if (manualClick) {
+        window.showToast?.(ok ? 'Lokasi user berhasil diperbarui!' : 'GPS diperbarui (cek endpoint API server)', ok ? 'success' : 'warning');
+        doneUi();
+      }
+    };
+    const onErr = () => {
+      const { ok } = getCoords(), emp = box.querySelector('#muMapEmp');
+      if (!ok) {
+        if (ct) ct.textContent = 'GPS belum aktif';
+        if (emp) emp.textContent = 'Aktifkan izin lokasi untuk melihat peta';
+      }
+      if (manualClick) { window.showToast?.('Gagal mengambil sinyal GPS', 'error'); doneUi(); }
+    };
+    navigator.geolocation.getCurrentPosition(pos => apply(pos, true), onErr, { enableHighAccuracy: forceHigh, timeout: 10000, maximumAge: manualClick ? 0 : 5000 });
+    if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
+    gpsWatchId = navigator.geolocation.watchPosition(pos => apply(pos, false), onErr, { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
   };
 
   window.renderMobileUserInfo = function (container, user) {
@@ -87,7 +166,7 @@
     const ava = u.profileUrl ? `<img src="${esc(u.profileUrl)}" alt="${esc(nm)}">` : `<div class="mu-ava-ph">${init}</div>`;
     const pinAv = u.profileUrl ? `<img src="${esc(u.profileUrl)}" alt="">` : init;
     const waClean = wa.replace(/\D+/g, '').replace(/^0/, '62');
-    const { lat, lng } = getCoords();
+    const c = getCoords();
 
     container.innerHTML = `
       <div class="mu-w">
@@ -121,15 +200,16 @@
           <div class="mu-box"><span class="mu-k">LOGIN DATE</span><span class="mu-v">${esc(u.loginDate || '-')}</span></div>
         </div>
         <div class="mu-mapc">
-          <div class="mu-maphd"><b>▸ My Location</b><span class="mu-coord" id="muCoord">${lat.toFixed(6)}, ${lng.toFixed(6)}</span></div>
+          <div class="mu-maphd"><b>▸ My Location</b><span class="mu-coord" id="muCoord">${c.ok ? `${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}` : 'Mencari GPS...'}</span></div>
           <div class="mu-mapv" id="muMapV">
             <div class="mu-mapg" id="muMapG"></div>
+            <div class="mu-empty" id="muMapEmp" style="display:${c.ok ? 'none' : 'flex'}">Mendeteksi lokasi GPS terkini...</div>
             <div class="mu-pin">
               <svg class="mu-pin-bg" viewBox="0 0 30 36"><path d="M15 0C6.7 0 0 6.7 0 15c0 10.5 15 21 15 21s15-10.5 15-21C30 6.7 23.3 0 15 0z" fill="#ea580c" stroke="#fff" stroke-width="1.6"/></svg>
               <span class="mu-pin-av">${pinAv}</span>
             </div>
             <div class="mu-zm"><button type="button" id="muZIn">+</button><button type="button" id="muZOut">−</button></div>
-            <button type="button" class="mu-rec" id="muRec" title="Fokus Lokasi">
+            <button type="button" class="mu-rec" id="muRec" title="Force Update Lokasi ke Server">
               <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="8"/></svg>
             </button>
           </div>
@@ -144,11 +224,16 @@
     });
     container.querySelector('#muOutBtn')?.addEventListener('click', () => {
       if (!confirm('Sign out dari akun ini?')) return;
+      if (gpsWatchId !== null) navigator.geolocation?.clearWatch(gpsWatchId);
       localStorage.removeItem(K_USER); localStorage.removeItem(K_TOK); location.reload();
     });
     container.querySelector('#muZIn')?.addEventListener('click', () => { mapZ = Math.min(18, mapZ + 1); paintMap(container); });
     container.querySelector('#muZOut')?.addEventListener('click', () => { mapZ = Math.max(10, mapZ - 1); paintMap(container); });
-    container.querySelector('#muRec')?.addEventListener('click', () => { window.startLiveGpsTracking?.(true); mapZ = 16; paintMap(container); });
-    requestAnimationFrame(() => paintMap(container));
+    container.querySelector('#muRec')?.addEventListener('click', () => { mapZ = 16; trackLiveGps(container, true, true, u); });
+    requestAnimationFrame(() => {
+      paintMap(container);
+      if (c.ok) syncLocationToOrgUser(c.lat, c.lng, u, false);
+      trackLiveGps(container, true, false, u);
+    });
   };
 })();

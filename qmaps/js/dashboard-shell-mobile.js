@@ -1,9 +1,10 @@
-// QMAPS MOBILE SHELL - Full Harmonized Boot (.boot-go + Compact Greet + Blue Glass SVG PTR)
+// QMAPS MOBILE SHELL - Full Harmonized Boot (.boot-go + Compact Greet + Blue Glass SVG PTR + Q-Maps Update)
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
   const API_INPUT = `${API_BASE}/api/mobile/input`, API_STOCK = `${API_BASE}/api/dep_stock_status`, API_PROD = `${API_BASE}/api/product_detail`;
-  const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DRAFTS = 'qm_mob_drafts', K_STOCK = 'qm_mob_stock_cache', K_LAY = 'qm_mob_desk_layout_v4';
+  const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DRAFTS = 'qm_mob_drafts', K_STOCK = 'qm_mob_stock_cache', K_LAY = 'qm_mob_desk_layout_v4', K_UPD = 'qm_mob_last_check';
+  const QMAPS_VER = '2027.01.01 (Build 0405)';
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   const p2 = n => String(n).padStart(2, '0');
@@ -34,6 +35,7 @@
     { id:'outlook',   name:'Outlook',        short:'Outlook',   bg:'linear-gradient(135deg,#0284c7,#2563eb)', d:'M3 8l9 5 9-5M4 6h16a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V7a1 1 0 011-1z' },
     { id:'user',      name:'User Info',      short:'User',      bg:'linear-gradient(135deg,#38bdf8,#2563eb)', d:'M12 12a4 4 0 100-8 4 4 0 000 8z M4 20a8 8 0 0116 0' }
   ];
+  const UPD_APP = { id:'update', name:'Q-Maps Update', short:'Update', bg:'linear-gradient(135deg,#0ea5e9,#0284c7)', d:'M4 12a8 8 0 0113.66-5.66L20 8M20 4v4h-4M20 12a8 8 0 01-13.66 5.66L4 16M4 20v-4h4' };
 
   const DEF_CELL = { user:[0,0], program:[1,0], outlook:[2,0], callsheet:[3,0], darwinbox:[4,0], maps:[0,1], gmail:[4,1], kpp:[0,2], whatsapp:[4,2], home:[0,3], files:[4,3] };
   const COLS = 5, PAD_X = 8, PAD_Y = 12, ROW_H = 74, G_COLS = 3, G_ROWS = 2, DEF_G = [1, 1];
@@ -48,7 +50,6 @@
   let lastEarthKey = '', liveSpeed = '', earthEnd = { x:0, y:0 }, introPlayed = false, bootFxStarted = false;
   const notifs = [];
 
-  // Guard: sembunyikan pop-up/toast "Selamat datang, <nama>!" di mobile shell
   if (typeof window.showToast === 'function' && !window.showToast.__qmNoWelcome) {
     const _origToast = window.showToast;
     const _wrapToast = (msg, type) => { if (/^\s*selamat\s+datang/i.test(String(msg || ''))) return; return _origToast(msg, type); };
@@ -64,6 +65,7 @@
   };
 
   const SAT_SVG = `<svg viewBox="0 0 64 40" width="14" height="9" aria-hidden="true"><g stroke="#0f172a" stroke-width=".6"><polygon points="2,11 22,17 19,26 0,20" fill="#1e3a8a"/><line x1="6" y1="12.5" x2="4" y2="21" stroke="#60a5fa"/><line x1="12" y1="14.2" x2="10" y2="23" stroke="#60a5fa"/><line x1="17" y1="15.8" x2="15" y2="24.5" stroke="#60a5fa"/><polygon points="41,22 61,28 58,36 38,30" fill="#1e3a8a"/><line x1="46" y1="23.5" x2="44" y2="31.5" stroke="#60a5fa"/><line x1="51" y1="25" x2="49" y2="33" stroke="#60a5fa"/><line x1="56" y1="26.5" x2="54" y2="34.5" stroke="#60a5fa"/></g><g transform="rotate(-24 32 20)"><rect x="21" y="15" width="22" height="10" rx="2.5" fill="#e2e8f0" stroke="#475569" stroke-width=".7"/><rect x="21" y="15" width="8" height="10" rx="1.5" fill="#94a3b8"/><ellipse cx="43" cy="20" rx="2.2" ry="5" fill="#f8fafc" stroke="#475569" stroke-width=".6"/><line x1="33" y1="15" x2="33" y2="9" stroke="#e2e8f0" stroke-width=".9"/><circle cx="33" cy="8.5" r="1.4" fill="#f8fafc"/></g></svg>`;
+  const UPD_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0113.66-5.66L20 8M20 4v4h-4M20 12a8 8 0 01-13.66 5.66L4 16M4 20v-4h4"/></svg>`;
 
   const CSS = `
   @keyframes msSpin{to{transform:rotate(360deg)}}
@@ -113,12 +115,10 @@
   .w12-s-glint::before{width:28px;height:1.8px}.w12-s-glint::after{width:1.8px;height:28px;background:linear-gradient(180deg,transparent,#fff,transparent)}
   .w12-desk{position:relative;z-index:2;flex:1;overflow:hidden;touch-action:none}
   .w12-icons{position:absolute;inset:0;z-index:2}
-  /* PULL TO REFRESH: BLUE GLASS TRANSPARENT SVG BUTTON + SPINNER RING */
   .w12-ptr{position:fixed;left:50%;top:-62px;transform:translateX(-50%);width:42px;height:42px;border-radius:50%;background:rgba(14,165,233,.08);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(125,211,252,.28);box-shadow:0 4px 18px rgba(14,165,233,.28),inset 0 1px 0 rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;z-index:130;pointer-events:none;transition:top .18s ease}
   .w12-ptr.on{top:18px}
   .w12-ptr-ring{position:absolute;inset:-2px;border-radius:50%;border:2px solid rgba(56,189,248,.16);border-top-color:#7dd3fc;border-right-color:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,.45);animation:msSpin .75s linear infinite}
   .w12-ptr svg{position:relative;z-index:1;width:18px;height:18px;stroke:#e0f2fe;fill:none;stroke-width:2.2;filter:drop-shadow(0 0 6px rgba(56,189,248,.75))}
-  /* COMPACT GREET DECK */
   .w12-greet{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:1px 4px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.92);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
   .w12-greet.dragging{z-index:120!important;transition:none!important;transform:scale(1.05);filter:drop-shadow(0 0 10px rgba(56,189,248,.6))}
   .w12-greet-day{position:relative;top:-1px;font-size:12.5px;font-weight:700;color:#fff;letter-spacing:.03em;line-height:1.05}
@@ -184,6 +184,30 @@
   .ms-map img{width:100%;height:100%;object-fit:cover;display:block}
   .ms-pin{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 12px rgba(66,133,244,.95)}
   .ms-pin::after{content:"";position:absolute;inset:-6px;border-radius:50%;background:rgba(66,133,244,.38);animation:msPulse 2s ease-out infinite}
+  /* Q-MAPS UPDATE (WINDOWS UPDATE STYLE) */
+  .wu-hero{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 4px 16px;border-bottom:1px solid rgba(148,163,184,.18);margin-bottom:14px}
+  .wu-hero-l{display:flex;align-items:center;gap:12px;min-width:0}
+  .wu-ico-wrap{position:relative;width:44px;height:44px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#38bdf8}
+  .wu-ico-wrap svg{width:40px;height:40px}
+  .wu-badge{position:absolute;right:0;bottom:0;width:18px;height:18px;border-radius:50%;background:#16a34a;border:2px solid #090d1c;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:900}
+  .wu-badge.wait{background:#f59e0b}
+  .wu-stat b{display:block;font-size:13.5px;color:#fff;font-family:system-ui,-apple-system,sans-serif;line-height:1.2}
+  .wu-stat small{display:block;font-size:9.5px;color:#94a3b8;font-family:system-ui,-apple-system,sans-serif;margin-top:2px}
+  .wu-btn{padding:8px 12px;border-radius:6px;border:none;background:#0284c7;color:#fff;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;font-family:system-ui,-apple-system,sans-serif;flex-shrink:0}
+  .wu-btn:hover{background:#0369a1}.wu-btn:disabled{opacity:.65;cursor:wait}
+  .wu-sec-t{font-size:10.5px;font-weight:700;color:#e2e8f0;margin:0 0 8px;font-family:system-ui,-apple-system,sans-serif}
+  .wu-card{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border-radius:8px;background:rgba(255,255,255,.05);border:1px solid rgba(148,163,184,.18);margin-bottom:7px;font-family:system-ui,-apple-system,sans-serif;cursor:default}
+  .wu-card.clk{cursor:pointer}.wu-card.clk:hover{background:rgba(56,189,248,.12);border-color:rgba(125,211,252,.35)}
+  .wu-card-l{display:flex;align-items:center;gap:10px;min-width:0}
+  .wu-card-ic{width:22px;height:22px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#7dd3fc}
+  .wu-card-ic svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9}
+  .wu-card-tx b{display:block;font-size:11px;color:#f8fafc;font-weight:600}
+  .wu-card-tx small{display:block;font-size:9px;color:#94a3b8;margin-top:1px}
+  .wu-val{font-size:10px;font-weight:700;color:#bae6fd;text-align:right;white-space:nowrap}
+  .wu-subpanel{display:none;padding:9px 12px;border-radius:8px;background:rgba(2,6,23,.58);border:1px solid rgba(147,197,253,.18);margin:-3px 0 8px;font-size:9.5px;color:#cbd5e1;font-family:system-ui,-apple-system,sans-serif;line-height:1.55}
+  .wu-subpanel.on{display:block}
+  .w10-upd-ic{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#38bdf8,#0284c7);display:flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0;box-shadow:0 0 8px rgba(56,189,248,.45)}
+  .w10-upd-ic svg{width:13px;height:13px}
   .w11-tb{position:fixed;left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));height:46px;padding:0 7px;border-radius:14px;background:rgba(255,255,255,.01);backdrop-filter:blur(8px) saturate(120%);-webkit-backdrop-filter:blur(8px) saturate(120%);border:1px solid rgba(255,255,255,.1);box-shadow:0 6px 20px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.09);display:flex;align-items:center;justify-content:space-between;gap:3px;z-index:90}
   .w11-tb-left{display:flex;align-items:center;gap:4px;min-width:0}.w11-tb-right{display:flex;align-items:center;gap:3px;flex-shrink:0}
   .w11-tb-btn{position:relative;width:32px;height:32px;border-radius:8px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:background .15s,transform .15s}
@@ -238,7 +262,7 @@
   .w10-ri.uava{border-radius:50%;padding:1.5px;background:linear-gradient(135deg,#38bdf8,#2563eb)}.w10-ri.uava img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
   .w10-ri svg{width:12px;height:12px;stroke:#fff;fill:none;stroke-width:2}
   .w10-pin-lbl{margin-left:auto;font-size:7px;padding:2px 5px;border-radius:99px;background:#0284c7;color:#fff;border:none;cursor:pointer;flex-shrink:0}
-  .w10-signout{margin-top:auto;padding:6px 8px;border-radius:7px;border:1px solid rgba(251,113,133,.32);background:rgba(225,29,72,.14);color:#fecdd3;font-size:9px;font-weight:700;cursor:pointer;font-family:inherit}
+  .w10-signout{padding:6px 8px;border-radius:7px;border:1px solid rgba(251,113,133,.32);background:rgba(225,29,72,.14);color:#fecdd3;font-size:9px;font-weight:700;cursor:pointer;font-family:inherit}
   .w11-rec-it{font-size:8px;color:#f1f5f9;display:flex;justify-content:space-between;padding:4px 6px;border-radius:6px;background:rgba(255,255,255,.05)}
   .w12-cal{position:fixed;right:8px;bottom:calc(62px + env(safe-area-inset-bottom));width:min(252px,calc(100vw - 16px));padding:12px;border-radius:14px;background:rgba(15,23,48,.58);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.24);box-shadow:0 20px 48px rgba(0,0,0,.6);display:none;z-index:95;user-select:none}
   .w12-cal.open{display:block}
@@ -372,6 +396,42 @@
           <button type="button" class="ms-btn ms-out" onclick="location.href='index.html?desktop=1'">Buka Versi Desktop</button>
           <button type="button" class="ms-btn ms-err" id="msLogoutBtn">Sign Out</button>
         </section>
+        <section id="msTab-update" class="ms-hide">
+          <div class="wu-hero">
+            <div class="wu-hero-l">
+              <div class="wu-ico-wrap"><span id="wuHeroSvg">${UPD_ICON_SVG}</span><span id="wuHeroBadge" class="wu-badge">✓</span></div>
+              <div class="wu-stat"><b id="wuStatusTitle">You're up to date</b><small id="wuLastChecked">Last checked: -</small></div>
+            </div>
+            <button type="button" class="wu-btn" id="wuCheckBtn">Check for updates</button>
+          </div>
+          <div class="wu-sec-t">More options</div>
+          <div class="wu-card">
+            <div class="wu-card-l"><span class="wu-card-ic"><svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></span><div class="wu-card-tx"><b>Q-Maps Version</b><small>Enterprise Mobile Shell • 2027 UI</small></div></div>
+            <span class="wu-val" id="wuVerVal">${QMAPS_VER}</span>
+          </div>
+          <div class="wu-card">
+            <div class="wu-card-l"><span class="wu-card-ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path stroke-linecap="round" d="M3 10h18M7 15h3"/></svg></span><div class="wu-card-tx"><b>Storage &amp; APK / File Size</b><small id="wuStorSub">Menghitung cache &amp; data lokal...</small></div></div>
+            <span class="wu-val" id="wuStorVal">-</span>
+          </div>
+          <div class="wu-card clk" id="wuHistBtn">
+            <div class="wu-card-l"><span class="wu-card-ic"><svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span><div class="wu-card-tx"><b>Update history</b><small>Catatan pembaruan &amp; versi</small></div></div>
+            <span style="color:#94a3b8;font-size:14px">›</span>
+          </div>
+          <div id="wuHistPanel" class="wu-subpanel">
+            <b>• ${QMAPS_VER}</b> — Q-Maps Update center, Pull-to-refresh blue glass SVG, compact greeting deck, boot cinematic mobile.<br>
+            <b>• 2026.12.28 (Build 0390)</b> — Real 3D Satellite Globe &amp; Face Auth mirror optimization.
+          </div>
+          <div class="wu-card clk" id="wuAdvBtn">
+            <div class="wu-card-l"><span class="wu-card-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.68V4.5a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 110 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg></span><div class="wu-card-tx"><b>Advanced options</b><small>Clear cache, force update &amp; reset layout</small></div></div>
+            <span style="color:#94a3b8;font-size:14px">›</span>
+          </div>
+          <div id="wuAdvPanel" class="wu-subpanel">
+            <div class="ms-grid" style="margin-top:4px">
+              <button type="button" class="ms-btn ms-pri" style="margin:0;padding:7px;font-size:10px" id="wuForceUpdBtn">↻ Force Update</button>
+              <button type="button" class="ms-btn ms-out" style="margin:0;padding:7px;font-size:10px" id="wuResetLayBtn">↺ Reset Ikon</button>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -389,7 +449,10 @@
         <div class="w10-list" id="winStartIcons"></div>
         <div style="font-size:8px;font-weight:700;color:#93c5fd;letter-spacing:.06em;margin-top:2px">RECENT</div>
         <div id="w12RecList" style="display:flex;flex-direction:column;gap:3px"></div>
-        <button type="button" id="winSmPower" class="w10-signout">Sign Out</button>
+        <div style="margin-top:auto;display:flex;flex-direction:column;gap:5px;padding-top:4px;border-top:1px solid rgba(255,255,255,.1)">
+          <button type="button" class="w10-row" id="winSmUpdBtn"><span class="w10-upd-ic">${UPD_ICON_SVG}</span><span class="nm">Q-Maps Update</span></button>
+          <button type="button" id="winSmPower" class="w10-signout">Sign Out</button>
+        </div>
       </div>
     </div>
 
@@ -570,6 +633,46 @@
     el.innerHTML = `<div class="w12-cal-hd"><b>${mons[m]} ${y}</b><span>${days[now.getDay()]}, ${today}</span></div><div class="w12-cal-g">${cells}</div>`;
   }
 
+  async function refreshUpdateInfo() {
+    const last = localStorage.getItem(K_UPD) || new Date().toLocaleString('en-US', { month:'numeric', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit' });
+    if ($('wuLastChecked')) $('wuLastChecked').textContent = `Last checked: ${last}`;
+    let lsBytes = 0;
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); lsBytes += ((k?.length || 0) + (localStorage.getItem(k)?.length || 0)) * 2; } } catch {}
+    let usage = 0, quota = 0;
+    if (navigator.storage?.estimate) {
+      try { const est = await navigator.storage.estimate(); usage = Number(est.usage || 0); quota = Number(est.quota || 0); } catch {}
+    }
+    const tot = usage || lsBytes;
+    if ($('wuStorVal')) $('wuStorVal').textContent = fmtB(tot);
+    if ($('wuStorSub')) $('wuStorSub').textContent = quota ? `Data lokal: ${fmtB(lsBytes)} • Kuota: ${fmtB(quota)}` : `Cache & data lokal: ${fmtB(lsBytes)}`;
+  }
+
+  async function runCheckForUpdates() {
+    const btn = $('wuCheckBtn'), svg = $('wuHeroSvg')?.querySelector('svg'), badge = $('wuHeroBadge'), st = $('wuStatusTitle');
+    if (!btn) return;
+    btn.disabled = true; btn.textContent = 'Checking...'; svg?.classList.add('ms-spin');
+    if (badge) { badge.className = 'wu-badge wait'; badge.textContent = '…'; }
+    if (st) st.textContent = 'Checking for updates...';
+    let hasUpdate = false;
+    try {
+      await clearBrowserCaches();
+      if (navigator.serviceWorker?.getRegistrations) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.allSettled(regs.map(r => r.update()));
+        hasUpdate = regs.some(r => Boolean(r.waiting || r.installing));
+      }
+      await new Promise(r => setTimeout(r, 900));
+    } catch {}
+    const ts = new Date().toLocaleString('en-US', { month:'numeric', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit' });
+    localStorage.setItem(K_UPD, ts);
+    if ($('wuLastChecked')) $('wuLastChecked').textContent = `Last checked: ${ts}`;
+    svg?.classList.remove('ms-spin'); btn.disabled = false; btn.textContent = 'Check for updates';
+    if (badge) { badge.className = 'wu-badge'; badge.textContent = '✓'; }
+    if (st) st.textContent = hasUpdate ? 'Update available • Ready' : "You're up to date";
+    await refreshUpdateInfo();
+    logMsg(hasUpdate ? 'Pembaruan Q-Maps tersedia. Gunakan Force Update.' : `Q-Maps v${QMAPS_VER} sudah paling baru.`);
+  }
+
   function updateSyncTask(d = 0) {
     activeTasks = Math.max(0, activeTasks + d); const busy = activeTasks > 0;
     $('msSyncIcon')?.classList.toggle('ms-spin', busy);
@@ -618,11 +721,11 @@
   }
   window.openMobWin = function (id) {
     closePopups(); activeWinId = id;
-    const app = APPS.find(a => a.id === id) || APPS[0], isExt = Boolean(EXT_APPS[id]);
+    const app = id === 'update' ? UPD_APP : (APPS.find(a => a.id === id) || APPS[0]), isExt = Boolean(EXT_APPS[id]);
     $('winApp')?.classList.remove('closed'); $('winTitleTxt').textContent = app.name;
     const ti = $('winTitleIco'); ti.style.background = app.bg; ti.innerHTML = iconSvg(app.d);
     $('winBody')?.classList.toggle('is-frame', isExt);
-    ['home','callsheet','maps','kpp','program','files','user'].forEach(k => $(`msTab-${k}`)?.classList.toggle('ms-hide', k !== id));
+    ['home','callsheet','maps','kpp','program','files','user','update'].forEach(k => $(`msTab-${k}`)?.classList.toggle('ms-hide', k !== id));
     $('msTab-ext')?.classList.toggle('ms-hide', !isExt);
     if (isExt) { curExtKey = id; const ea = EXT_APPS[id]; $('msExtInfo').textContent = `${ea.name} (iframe) • Jika diblokir →`; $('msExtFrame').src = ea.web; }
     else { curExtKey = ''; $('msExtFrame').src = 'about:blank'; }
@@ -630,6 +733,7 @@
     if (id === 'home') renderPerf(); if (id === 'callsheet') renderHistory();
     if (id === 'maps') { window.startLiveGpsTracking?.(); updateMap(); }
     if (id === 'program' && !stockCache.length && navigator.onLine) loadStock(false);
+    if (id === 'update') refreshUpdateInfo();
   };
   window.switchMobileTab = window.openMobWin;
   const hideWin = () => { $('winApp')?.classList.add('closed'); $('winBody')?.classList.remove('is-frame'); $('msExtFrame').src = 'about:blank'; activeWinId = ''; curExtKey = ''; updateActivePill(null); };
@@ -843,6 +947,12 @@
       $('winActivePill').onclick = () => activeWinId && window.openMobWin(activeWinId);
       $('winMaxBtn').onclick = () => { winMax = !winMax; $('winApp').classList.toggle('max', winMax); };
       $('winStartBtn').onclick = e => { e.stopPropagation(); const o = !startOpen; closePopups(); startOpen = o; $('winStartMenu').classList.toggle('open', o); $('winStartBtn').classList.toggle('act', o); };
+      $('winSmUpdBtn').onclick = () => window.openMobWin('update');
+      $('wuCheckBtn').onclick = runCheckForUpdates;
+      $('wuHistBtn').onclick = () => $('wuHistPanel')?.classList.toggle('on');
+      $('wuAdvBtn').onclick = () => $('wuAdvPanel')?.classList.toggle('on');
+      $('wuForceUpdBtn').onclick = hardRefreshApp;
+      $('wuResetLayBtn').onclick = () => { localStorage.removeItem(K_LAY); deskLayout = loadLayout(); buildIcons(); logMsg('Layout ikon desktop direset'); };
       $('msNetBtn').onclick = e => { e.stopPropagation(); location.href = 'intent:#Intent;action=android.settings.WIFI_SETTINGS;end'; };
       $('winClkBtn').onclick = e => { e.stopPropagation(); const o = !calOpen; closePopups(); calOpen = o; if (o) renderCalendar(); $('winCalPop').classList.toggle('open', o); $('winClkBtn').classList.toggle('act', o); };
       $('msBellBtn').onclick = e => { e.stopPropagation(); const o = !notifOpen; closePopups(); notifOpen = o; $('winNotifPop').classList.toggle('open', o); $('msBellDot').style.display = 'none'; };
@@ -881,7 +991,7 @@
     const nm = curUser.name || curUser.nik || '-', wh = curUser.wh || '-', reg = curUser.region || '-';
     $('msWhLbl').textContent = wh; $('msHomeName').textContent = nm; $('msHomeNik').textContent = curUser.nik || '-'; $('msHomeWh').textContent = wh;
     $('msHomeAva').innerHTML = userAvatarHtml(true);
-    $('msUserDetail').innerHTML = `<b>NIK:</b> ${esc(curUser.nik||'-')}<br><b>Nama:</b> ${esc(nm)}<br><b>Jabatan:</b> ${esc(esc ? curUser.position||'-' : '-')}<br><b>Region:</b> ${esc(reg)}<br><b>Warehouse:</b> ${esc(wh)}<br><b>Device:</b> ${esc(window.state?.deviceId||'-')}`;
+    $('msUserDetail').innerHTML = `<b>NIK:</b> ${esc(curUser.nik||'-')}<br><b>Nama:</b> ${esc(nm)}<br><b>Jabatan:</b> ${esc(curUser.position||'-')}<br><b>Region:</b> ${esc(reg)}<br><b>Warehouse:</b> ${esc(wh)}<br><b>Device:</b> ${esc(window.state?.deviceId||'-')}`;
     buildIcons(); updateGreeting(); requestAnimationFrame(placeLogo);
     try { stockCache = JSON.parse(localStorage.getItem(K_STOCK) || '[]'); } catch { stockCache = []; }
     fillBrands(); renderStock(); renderHistory(); renderPerf();

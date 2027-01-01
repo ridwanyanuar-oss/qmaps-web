@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: MOBILE CINEMATIC BOOT LOADER & VERIFICATION OVERLAY
-// (PORTRAIT NATIVE + SLATE CRACKS + OPTIMUS 1.03x AT 15% + WELCOME.MP3)
+// (PORTRAIT NATIVE + 3 CLAW + SHOCKWAVE/SUPERNOVA + OPTIMUS 1.03x AT 15%)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -12,19 +12,36 @@
     #qmapsVerifyOverlay{display:none;opacity:0;visibility:hidden;pointer-events:none}
     #qmapsVerifyOverlay.is-visible{display:flex!important;opacity:1!important;visibility:visible!important;pointer-events:all!important}
     #bootEarthCrackCanvas{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2}
-    .mb-flash{position:absolute;left:50%;top:48%;width:160vmax;height:160vmax;border-radius:50%;transform:translate(-50%,-50%) scale(.3);background:radial-gradient(circle,rgba(255,255,255,.95) 0%,rgba(186,230,253,.65) 26%,rgba(56,189,248,.28) 50%,transparent 70%);opacity:0;pointer-events:none;mix-blend-mode:screen;z-index:20}
-    .mb-flash.go{animation:mbFlash .85s cubic-bezier(.16,1,.3,1) forwards}
+    .mb-supernova{position:absolute;left:50%;top:50%;width:420px;height:420px;border-radius:50%;transform:translate(-50%,-50%) scale(.05);background:radial-gradient(circle,#fff 0%,rgba(224,242,254,.92) 18%,rgba(56,189,248,.62) 38%,rgba(14,165,233,.2) 55%,transparent 70%);mix-blend-mode:screen;opacity:0;pointer-events:none;z-index:4;animation:mbNova 1.95s cubic-bezier(.22,1,.36,1) .08s forwards}
+    .mb-shockwave{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;transform:translate(-50%,-50%) scale(.2);border:2px solid rgba(224,242,254,.95);box-shadow:0 0 24px rgba(56,189,248,.85),inset 0 0 14px rgba(56,189,248,.6);opacity:0;pointer-events:none;z-index:5}
+    .mb-shockwave.go{animation:mbWave .9s cubic-bezier(.16,1,.3,1) forwards}
+    .mb-mech-ring{position:absolute;left:50%;top:50%;width:190px;height:190px;border-radius:50%;transform:translate(-50%,-50%) scale(1.35);border:1.5px solid rgba(125,211,252,.85);box-shadow:0 0 18px rgba(56,189,248,.7),inset 0 0 12px rgba(224,242,254,.45);opacity:0;pointer-events:none;z-index:5}
+    .mb-mech-ring.snap{animation:mbSnap .28s cubic-bezier(.16,1,.3,1) forwards}
+    .mb-flash{position:absolute;left:50%;top:46%;width:160vmax;height:160vmax;border-radius:50%;transform:translate(-50%,-50%) scale(.3);background:radial-gradient(circle,rgba(255,255,255,.98) 0%,rgba(186,230,253,.75) 26%,rgba(56,189,248,.35) 50%,transparent 70%);opacity:0;pointer-events:none;mix-blend-mode:screen;z-index:20}
+    .mb-flash.go{animation:mbFlash .88s cubic-bezier(.16,1,.3,1) forwards}
     .mb-flash.fast{animation:mbFlashFast .16s ease-out forwards}
-    .mb-stage{position:relative;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;width:100%;max-width:340px;background:transparent!important}
-    .mb-logo{max-width:68vw;max-height:46px;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 0 14px rgba(56,189,248,.42))}
+    .mb-stage{position:relative;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;max-width:340px;background:transparent!important}
+    .mb-logo{max-width:68vw;max-height:46px;width:auto;height:auto;object-fit:contain;position:relative;z-index:6;filter:drop-shadow(0 0 14px rgba(56,189,248,.42))}
     .mb-logo.kt{max-width:44vw;max-height:34px}
-    .mb-logo-top{opacity:0;transform:translateY(-40px) scale(.92);animation:mbInY .8s cubic-bezier(.16,1,.3,1) .05s forwards}
-    .mb-logo-bot{opacity:0;transform:translateY(40px) scale(.92);animation:mbInY .8s cubic-bezier(.16,1,.3,1) .05s forwards}
-    .mb-claw{position:relative;width:110px;height:18px;display:flex;align-items:center;justify-content:center;opacity:0;transform:scale(.4) rotate(-8deg);transition:opacity .28s,transform .28s}
-    .mb-claw.on{opacity:1;transform:scale(1) rotate(0deg)}
-    .mb-blade{position:absolute;height:2px;border-radius:99px;background:linear-gradient(90deg,transparent,#38bdf8,#fff,#38bdf8,transparent);box-shadow:0 0 12px #38bdf8}
-    .mb-blade.c{width:100%;height:2.4px}.mb-blade.t{top:2px;width:72%}.mb-blade.b{bottom:2px;width:72%}
-    .mb-spin{position:relative;z-index:6;margin-top:24px;width:38px;height:38px;display:flex;align-items:center;justify-content:center}
+    .mb-logo-top{opacity:0;transform:translateY(-46px) scale(.9);animation:mbInY .82s cubic-bezier(.16,1,.3,1) .05s forwards}
+    .mb-logo-bot{opacity:0;transform:translateY(46px) scale(.9);animation:mbInY .82s cubic-bezier(.16,1,.3,1) .05s forwards}
+    .mb-logo.pulse{animation:mbLogoPulse .95s cubic-bezier(.22,1,.36,1) forwards}
+    .mb-claw-slot{position:relative;width:36px;height:86px;display:flex;align-items:center;justify-content:center;z-index:7;pointer-events:none}
+    .mb-beat-line{position:absolute;width:2.5px;height:0;border-radius:99px;background:linear-gradient(180deg,transparent,rgba(56,189,248,.85),#fff,rgba(56,189,248,.85),transparent);box-shadow:0 0 16px rgba(125,211,252,.95);opacity:0;animation:mbBeatIn .5s cubic-bezier(.22,1,.36,1) .82s forwards}
+    .mb-beat-line.beat{animation:mbBeatPulse .15s ease-out forwards;height:52px;opacity:1}
+    .mb-beat-line.shrink{animation:mbBeatShrink .22s cubic-bezier(.4,0,.2,1) forwards}
+    .mb-claw{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;transform:rotate(0deg) scale(.2);transition:opacity .26s,transform .26s,filter .26s}
+    .mb-claw.on{animation:mbClawIn .4s cubic-bezier(.16,1,.3,1) forwards}
+    .mb-claw.shatter{opacity:0!important;transform:rotate(25deg) scale(1.25)!important;filter:blur(3px) brightness(1.8)!important}
+    .mb-blade{position:absolute;border-radius:99px;background:linear-gradient(180deg,transparent 0%,rgba(56,189,248,.88) 18%,#fff 50%,rgba(56,189,248,.88) 82%,transparent 100%);box-shadow:0 0 12px #38bdf8,0 0 22px rgba(224,242,254,.95);clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);transform-origin:center center}
+    .mb-claw.on .mb-blade.c{width:2.8px;height:94px;animation:mbExtend 2.2s cubic-bezier(.22,1,.36,1) .04s forwards}
+    .mb-claw.on .mb-blade.l{left:5px;width:2px;height:72px;animation:mbExtend 2.1s cubic-bezier(.22,1,.36,1) .12s forwards}
+    .mb-claw.on .mb-blade.r{right:5px;width:2px;height:72px;animation:mbExtend 2.1s cubic-bezier(.22,1,.36,1) .2s forwards}
+    .mb-claw-static{position:relative;width:30px;height:76px;display:flex;align-items:center;justify-content:center;transform:rotate(25deg);z-index:7}
+    .mb-claw-static .mb-blade.c{width:2.6px;height:80px}.mb-claw-static .mb-blade.l{left:4px;width:1.8px;height:60px}.mb-claw-static .mb-blade.r{right:4px;width:1.8px;height:60px}
+    .mb-spark{position:absolute;width:3.5px;height:28px;border-radius:99px;background:linear-gradient(180deg,transparent,#fff,#7dd3fc,transparent);box-shadow:0 0 14px #fff,0 0 24px #38bdf8;top:-15%;opacity:0}
+    .mb-claw.on .mb-spark{animation:mbSpark 2.1s cubic-bezier(.25,.1,.25,1) .14s forwards}
+    .mb-spin{position:relative;z-index:6;margin-top:18px;width:38px;height:38px;display:flex;align-items:center;justify-content:center}
     .mb-r1{position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(56,189,248,.16);border-top-color:#38bdf8;border-right-color:rgba(186,230,253,.65);animation:mbRot 1.15s linear infinite}
     .mb-r2{position:absolute;inset:6px;border-radius:50%;border:1.5px solid transparent;border-bottom-color:#7dd3fc;border-left-color:rgba(224,242,254,.55);animation:mbRotR 1.65s linear infinite}
     .mb-core{width:6px;height:6px;border-radius:50%;background:#e0f2fe;box-shadow:0 0 10px #38bdf8}
@@ -33,7 +50,7 @@
     .mb-sub{position:relative;z-index:6;margin-top:12px;font-size:10px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#e0f2fe;text-shadow:0 0 10px rgba(56,189,248,.45),0 2px 6px #000;text-align:center}
     .mb-bar{position:relative;z-index:6;margin-top:10px;width:160px;height:1.5px;background:rgba(56,189,248,.18);border-radius:99px;overflow:hidden}
     .mb-bar::after{content:"";position:absolute;top:0;left:-50%;width:50%;height:100%;background:linear-gradient(90deg,transparent,#38bdf8,#fff,transparent);animation:mbScan 1.35s ease-in-out infinite}
-    .mb-ry{position:relative;z-index:6;margin-top:20px;display:flex;flex-direction:column;align-items:center;gap:4px;opacity:0;transform:scale(.92);animation:mbCubeIn .75s cubic-bezier(.22,1,.36,1) .3s forwards;background:transparent!important}
+    .mb-ry{position:relative;z-index:6;margin-top:18px;display:flex;flex-direction:column;align-items:center;gap:4px;opacity:0;transform:scale(.92);animation:mbCubeIn .75s cubic-bezier(.22,1,.36,1) .3s forwards;background:transparent!important}
     .mb-ry-pow{font-size:8px;font-weight:700;letter-spacing:.28em;color:#7dd3fc;text-transform:uppercase;text-shadow:0 0 8px rgba(56,189,248,.5),0 2px 5px #000}
     .mb-ry-box{position:relative;width:66px;height:66px;display:flex;align-items:center;justify-content:center}
     .mb-ry-box img{position:relative;z-index:1;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px rgba(56,189,248,.65))}
@@ -46,8 +63,18 @@
     .mv-lbl{width:100%;display:flex;justify-content:space-between;font-size:13px;font-weight:900;letter-spacing:.12em;color:#a7f3d0;text-shadow:0 0 12px rgba(16,185,129,.7)}
     .mv-log{width:100%;font-size:9px;letter-spacing:.14em;color:#7dd3fc;text-align:left;opacity:.9}
     @keyframes mbInY{to{opacity:1;transform:translateY(0) scale(1)}}
+    @keyframes mbLogoPulse{0%{transform:scale(1)}35%{transform:scale(1.05);filter:drop-shadow(0 0 22px rgba(186,230,253,.9)) brightness(1.22)}100%{transform:scale(1)}}
     @keyframes mbCubeIn{to{opacity:1;transform:scale(1)}}
-    @keyframes mbFlash{0%{opacity:0;transform:translate(-50%,-50%) scale(.25)}18%{opacity:.92;transform:translate(-50%,-50%) scale(.95)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.3)}}
+    @keyframes mbBeatIn{from{height:0;opacity:0}to{height:52px;opacity:1}}
+    @keyframes mbBeatPulse{0%{transform:scaleY(1.28) scaleX(2.1);box-shadow:0 0 24px #fff,0 0 36px #38bdf8}100%{transform:scaleY(.95) scaleX(1)}}
+    @keyframes mbBeatShrink{0%{height:52px;opacity:1;transform:rotate(0)}65%{height:12px;opacity:1;transform:rotate(18deg)}100%{height:4px;opacity:0;transform:rotate(25deg)}}
+    @keyframes mbClawIn{0%{opacity:.4;transform:rotate(8deg) scale(.25)}100%{opacity:1;transform:rotate(25deg) scale(1)}}
+    @keyframes mbExtend{0%{opacity:.5;transform:scaleY(.15)}22%{opacity:.95;transform:scaleY(.55)}100%{opacity:1;transform:scaleY(1.12)}}
+    @keyframes mbSpark{0%{top:-12%;opacity:0}18%{opacity:1}85%{opacity:.9}100%{top:96%;opacity:0}}
+    @keyframes mbNova{0%{opacity:.12;transform:translate(-50%,-50%) scale(.05)}35%{opacity:.85;transform:translate(-50%,-50%) scale(.6)}45%{opacity:1;transform:translate(-50%,-50%) scale(1.65)}100%{opacity:0;transform:translate(-50%,-50%) scale(2.2)}}
+    @keyframes mbWave{0%{opacity:.95;transform:translate(-50%,-50%) scale(.2)}100%{opacity:0;transform:translate(-50%,-50%) scale(10)}}
+    @keyframes mbSnap{0%{opacity:.9;transform:translate(-50%,-50%) scale(1.4)}100%{opacity:0;transform:translate(-50%,-50%) scale(.22)}}
+    @keyframes mbFlash{0%{opacity:0;transform:translate(-50%,-50%) scale(.25)}18%{opacity:.95;transform:translate(-50%,-50%) scale(.95)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.3)}}
     @keyframes mbFlashFast{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}45%{opacity:1;transform:translate(-50%,-50%) scale(1.35)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.6)}}
     @keyframes mbRot{to{transform:rotate(360deg)}}@keyframes mbRotR{to{transform:rotate(-360deg)}}
     @keyframes mbScan{0%{left:-55%}100%{left:110%}}
@@ -105,8 +132,14 @@
           <div id="mbFlash" class="mb-flash"></div>
           <canvas id="bootEarthCrackCanvas" aria-hidden="true"></canvas>
           <div class="mb-stage">
+            <div id="mbWave" class="mb-shockwave"></div>
+            <div id="mbRing" class="mb-mech-ring"></div>
+            <div class="mb-supernova"></div>
             <img src="qmapsportal.png" alt="Q-MAPS Portal" class="mb-logo mb-logo-top" />
-            <div id="mbClaw" class="mb-claw"><span class="mb-blade t"></span><span class="mb-blade c"></span><span class="mb-blade b"></span></div>
+            <div class="mb-claw-slot">
+              <div id="mbBeat" class="mb-beat-line"></div>
+              <div id="mbClaw" class="mb-claw"><span class="mb-blade l"></span><span class="mb-blade c"></span><span class="mb-blade r"></span><span class="mb-spark"></span></div>
+            </div>
             <img src="logo-ktng.png" alt="KT&G TSPM" class="mb-logo kt mb-logo-bot" />
           </div>
           <div class="mb-spin"><div class="mb-r1"></div><div class="mb-r2"></div><div class="mb-core"></div></div>
@@ -193,6 +226,11 @@
       requestAnimationFrame(render);
     }
 
+    const triggerBeat = () => {
+      const r = document.getElementById('mbRing'), b = document.getElementById('mbBeat');
+      if (r) { r.classList.remove('snap'); void r.offsetWidth; r.classList.add('snap'); }
+      if (b && !b.classList.contains('shrink')) { b.classList.remove('beat'); void b.offsetWidth; b.classList.add('beat'); }
+    };
     const playOpt = () => {
       if (optOn || dismissed) return; optOn = true;
       const o = document.getElementById('bootOptimusMp3'); if (!o) return;
@@ -201,10 +239,13 @@
     const exitToLogin = () => {
       if (exiting || dismissed) return; exiting = true; clearTimeout(exitT); clearTimeout(fbT);
       const el = document.getElementById('qmapsBootOverlay'); if (!el) return window.onQmapsBootComplete?.(true);
-      dismissed = true;
-      ['bootWelcomeSfx','bootOptimusMp3'].forEach(id => { const a = document.getElementById(id); if (a && !a.paused) fadeVol(a, 0, 220, () => stopId(id)); });
-      const fl = document.getElementById('mbFlash'); if (fl) { fl.classList.remove('go','fast'); void fl.offsetWidth; fl.classList.add('fast'); }
-      setTimeout(() => { el.classList.add('boot-fade-out'); window.onQmapsBootComplete?.(true); setTimeout(() => el.remove(), 240); }, 100);
+      document.getElementById('mbClaw')?.classList.add('shatter');
+      setTimeout(() => {
+        if (dismissed) return; dismissed = true;
+        ['bootWelcomeSfx','bootOptimusMp3'].forEach(id => { const a = document.getElementById(id); if (a && !a.paused) fadeVol(a, 0, 220, () => stopId(id)); });
+        const fl = document.getElementById('mbFlash'); if (fl) { fl.classList.remove('go','fast'); void fl.offsetWidth; fl.classList.add('fast'); }
+        setTimeout(() => { el.classList.add('boot-fade-out'); window.onQmapsBootComplete?.(true); setTimeout(() => el.remove(), 240); }, 100);
+      }, 280);
     };
     const playWelcome = () => {
       if (voiceOn || dismissed) return;
@@ -229,14 +270,22 @@
     startCubeFx();
     setTimeout(() => { const a = document.getElementById('bootWhooshSfx'); if (a) { a.volume = VOL.whoosh; a.play?.().catch(() => {}); } }, 50);
     setTimeout(() => {
-      const fl = document.getElementById('mbFlash'); if (fl) { fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); }
-      document.getElementById('mbClaw')?.classList.add('on');
+      const fl = document.getElementById('mbFlash'), wv = document.getElementById('mbWave');
+      if (fl) { fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); }
+      if (wv) { wv.classList.remove('go'); void wv.offsetWidth; wv.classList.add('go'); }
+      document.querySelectorAll('#qmapsBootOverlay .mb-logo').forEach(im => { im.classList.remove('pulse'); void im.offsetWidth; im.classList.add('pulse'); });
       const a = document.getElementById('bootTransformSfx'); if (a) { a.volume = VOL.transform; a.play?.().catch(() => {}); }
+      [0, 140, 280, 420, 560, 700, 840, 980].forEach(d => setTimeout(triggerBeat, d));
+      setTimeout(() => {
+        const b = document.getElementById('mbBeat'), cl = document.getElementById('mbClaw');
+        if (b) { b.classList.remove('beat'); b.classList.add('shrink'); }
+        if (cl) setTimeout(() => { cl.classList.remove('on'); void cl.offsetWidth; cl.classList.add('on'); }, 110);
+      }, 1050);
       setTimeout(startCracks, 850);
     }, 850);
-    setTimeout(playWelcome, 1850);
-    setTimeout(exitToLogin, 4700);
-    fbT = setTimeout(exitToLogin, 6500);
+    setTimeout(playWelcome, 2000);
+    setTimeout(exitToLogin, 4900);
+    fbT = setTimeout(exitToLogin, 6800);
   };
 
   let vRes = null, pTimer = null, rTimer = null;
@@ -258,7 +307,7 @@
     ensureCss(); ensureAudio(); if (document.getElementById('qmapsVerifyOverlay')) return;
     document.body.insertAdjacentHTML('beforeend', `
       <div id="qmapsVerifyOverlay" aria-hidden="true">
-        <div class="mb-stage"><img src="qmapsportal.png" alt="Q-MAPS" class="mb-logo" /><div class="mb-claw on"><span class="mb-blade t"></span><span class="mb-blade c"></span><span class="mb-blade b"></span></div><img src="logo-ktng.png" alt="KT&G" class="mb-logo kt" /></div>
+        <div class="mb-stage"><img src="qmapsportal.png" alt="Q-MAPS" class="mb-logo" /><div class="mb-claw-static"><span class="mb-blade l"></span><span class="mb-blade c"></span><span class="mb-blade r"></span></div><img src="logo-ktng.png" alt="KT&G" class="mb-logo kt" /></div>
         <div class="mb-spin"><div class="mb-r1"></div><div class="mb-r2"></div><div class="mb-core"></div></div>
         <div id="mvStatus" class="mb-sub">VERIFYING CREDENTIAL...</div>
         <div class="mb-bar"></div>

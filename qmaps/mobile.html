@@ -11,14 +11,12 @@ body.in-app{background:var(--bg)}.hide{display:none!important}
 #loginGpsStatusText,#qmapsLoginGpsOverlay,.login-gps-pill,body:not(.in-app) [data-gps-banner],body:not(.in-app) .hud-gps-bar{display:none!important}
 body.face-active #loginScreen .lg-top,body.face-active #loginScreen .lg-logos,body.face-active #loginScreen .lg-mid,body.face-active #loginScreen #loginGpsBox,body.face-active #loginCelebrationOverlay{visibility:hidden!important;opacity:0!important;pointer-events:none!important}
 body.face-active [id*="intel" i],body.face-active [id*="aura" i],body.face-active [class*="intel-hud" i],body.face-active [class*="aura-hud" i],.mob-hide-hud{display:none!important;visibility:hidden!important;pointer-events:none!important}
-/* FACE AUTH: GLOBE/MAP BG UTUH + HANYA ECG YANG KECIL + BAR LOKASI TIDAK BERTUMPUK */
 #qmapsFaceAuthModal{position:fixed!important;inset:0!important;z-index:2147483645!important;width:100vw!important;height:100dvh!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;padding:12px 10px calc(52px + env(safe-area-inset-bottom))!important;overflow:hidden!important}
 #qmapsFaceAuthModal [class*="cam"],#qmapsFaceAuthModal [class*="circle"],#qmapsFaceAuthModal [class*="scanner"],#qmapsFaceAuthModal [id*="camWrap"],#qmapsFaceAuthModal [id*="videoWrap"]{max-width:86vw!important;margin-left:auto!important;margin-right:auto!important}
 #qmapsFaceAuthModal .mob-face-ring{width:min(74vw,290px)!important;height:min(74vw,290px)!important;border-radius:50%!important;overflow:hidden!important;position:relative!important;margin:0 auto!important;flex-shrink:0!important}
 #qmapsFaceAuthModal video{display:block!important;visibility:visible!important;opacity:1!important;width:100%!important;height:100%!important;min-width:100%!important;min-height:100%!important;object-fit:cover!important;object-position:center center!important;transform:scaleX(-1)!important;-webkit-transform:scaleX(-1)!important}
 #qmapsFaceAuthModal .mob-face-ring canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;object-fit:cover!important;pointer-events:none!important}
 #qmapsFaceAuthModal canvas[id*="ecg" i],#qmapsFaceAuthModal canvas[class*="ecg" i],#qmapsFaceAuthModal canvas[id*="heart" i],#qmapsFaceAuthModal canvas[class*="heart" i],#qmapsFaceAuthModal canvas[id*="wave" i]{position:relative!important;inset:auto!important;max-width:140px!important;max-height:28px!important;height:24px!important;width:auto!important;margin:2px auto 0!important;display:block!important;pointer-events:none!important}
-/* RAPIKAN BAR BAWAH "STREET [DARK] LOCKED ..." AGAR TIDAK SALING MENIMPA */
 #qmapsFaceAuthModal [id*="mapBar" i],#qmapsFaceAuthModal [class*="map-bar" i],#qmapsFaceAuthModal [id*="gpsBar" i],#qmapsFaceAuthModal [class*="gps-bar" i],#qmapsFaceAuthModal [id*="locBar" i]{position:fixed!important;left:50%!important;transform:translateX(-50%)!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;max-width:calc(100vw - 16px)!important;display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:center!important;gap:6px!important;padding:5px 10px!important;font-size:9px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;z-index:2147483646!important}
 #qmapsFaceAuthModal .mob-face-loc-pill{position:relative!important;left:auto!important;right:auto!important;transform:none!important;max-width:100%!important;font-size:9px!important;margin:0!important;flex-shrink:1!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
 #qmapsFaceAuthModal .close-btn,#qmapsFaceAuthModal [data-close],#qmapsFaceAuthModal button[aria-label*="close" i],#qmapsFaceAuthModal button[aria-label*="tutup" i],#qmapsFaceAuthModal button.face-close-btn{display:none!important;visibility:hidden!important;pointer-events:none!important}
@@ -69,10 +67,29 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
 #toastBox{position:fixed;top:14px;left:50%;transform:translate(-50%,-16px);z-index:1100;width:92%;max-width:360px;opacity:0;pointer-events:none;transition:all .25s}
 #toastBox.show{opacity:1;transform:translate(-50%,0)}
 .toast-in{background:rgba(15,23,42,.95);color:#fff;font-size:11.5px;font-weight:700;padding:9px 12px;border-radius:14px;display:flex;align-items:center;gap:8px;box-shadow:0 10px 25px rgba(0,0,0,.35)}
+#qmExitModal{position:fixed;inset:0;z-index:2147483647;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(2,6,23,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#qmExitModal.show{display:flex}
+.qm-ex-card{width:100%;max-width:290px;padding:18px 16px;border-radius:14px;background:rgba(15,28,50,.95);border:1px solid rgba(56,189,248,.4);box-shadow:0 18px 40px rgba(0,0,0,.6);text-align:center;color:#f8fafc}
+.qm-ex-t{font-size:14px;font-weight:700;margin-bottom:6px}.qm-ex-d{font-size:10.5px;color:#94a3b8;margin-bottom:14px}
+.qm-ex-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qm-ex-b{padding:9px;border-radius:9px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid transparent}
+.qm-ex-no{background:rgba(255,255,255,.1);border-color:rgba(148,163,184,.38);color:#e2e8f0}
+.qm-ex-yes{background:rgba(239,68,68,.78);border-color:rgba(252,165,165,.72);color:#fff}
 </style>
 </head>
 <body>
   <button type="button" id="mobFaceBackBtn" onclick="closeFaceModalBack()">← Back</button>
+
+  <div id="qmExitModal" role="dialog" aria-modal="true">
+    <div class="qm-ex-card">
+      <div class="qm-ex-t">Keluar Dari Aplikasi?</div>
+      <div class="qm-ex-d">Anda yakin ingin meninggalkan Q-MAPS?</div>
+      <div class="qm-ex-btns">
+        <button type="button" class="qm-ex-b qm-ex-no" id="qmExitNo">No</button>
+        <button type="button" class="qm-ex-b qm-ex-yes" id="qmExitYes">Yes</button>
+      </div>
+    </div>
+  </div>
 
   <div id="qmapsPermGate" aria-modal="true" role="dialog">
     <div class="perm-card">
@@ -272,15 +289,11 @@ function fixFaceCam(m) {
     const p = v.parentElement; if (p && p !== m) p.classList.add('mob-face-ring');
     v.style.cssText = 'display:block!important;visibility:visible!important;opacity:1!important;width:100%!important;height:100%!important;object-fit:cover!important;object-position:center center!important;transform:scaleX(-1)!important;-webkit-transform:scaleX(-1)!important';
   });
-  // Cegah duplikasi / tumpang tindih pill "STREET [DARK] LOCKED ..." di bagian bawah
   const locNodes = [...m.querySelectorAll('div,span')].filter(el => {
     const tx = (el.textContent || '').trim();
     return tx.includes('STREET [DARK]') && tx.includes('LOCKED') && el.children.length <= 4;
   });
-  locNodes.forEach((el, idx) => {
-    if (idx > 0) el.style.display = 'none';
-    else { el.classList.add('mob-face-loc-pill'); }
-  });
+  locNodes.forEach((el, idx) => { if (idx > 0) el.style.display = 'none'; else el.classList.add('mob-face-loc-pill'); });
   m.querySelectorAll('button').forEach(b => { const tx = (b.textContent || '').trim(); if (tx === '×' || tx === '✕' || /^x$/i.test(tx)) b.style.display = 'none'; });
   hideIntelAuraHud();
 }
@@ -439,6 +452,25 @@ async function enterMobileApp(u) {
     showToast('Gagal memuat dashboard mobile: ' + (e?.message || e), 'error');
   }
 }
+
+(function initMobileBackExitGuard() {
+  const modal = $('qmExitModal'); let allowExit = false;
+  const trap = () => history.pushState({ qmGuard: true }, '', location.href);
+  trap();
+  window.addEventListener('popstate', () => {
+    if (allowExit) return;
+    if ($('qmapsFaceAuthModal')) { closeFaceModalBack(); return trap(); }
+    const win = $('winApp');
+    if (win && !win.classList.contains('closed')) { win.classList.add('closed'); return trap(); }
+    trap(); modal?.classList.add('show');
+  });
+  $('qmExitNo')?.addEventListener('click', () => modal?.classList.remove('show'));
+  $('qmExitYes')?.addEventListener('click', () => {
+    modal?.classList.remove('show'); allowExit = true;
+    if (window.AndroidApp?.exit) return window.AndroidApp.exit();
+    history.go(-2); setTimeout(() => window.close(), 120);
+  });
+})();
 
 window.addEventListener('DOMContentLoaded', async () => {
   updateNet();

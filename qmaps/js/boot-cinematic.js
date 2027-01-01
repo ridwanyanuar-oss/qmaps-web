@@ -1,10 +1,10 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (NATURAL SEAMLESS BL->TR CRACKS + CRACKLE/DEEP AUDIO + SPATIAL WELCOME)
+// (TAPERED SHARP CRACKS + NO UI OVERLAP + DEEP DISTORTION + NO SHAKE)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
-  const VOL = { welcome: 0.20, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, holoClick: 0.16, crack: 0.15, tts: 0.12, sub: 0.035, rasp: 0.018 };
+  const VOL = { welcome: 0.20, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, holoClick: 0.16, crack: 0.14, tts: 0.12, sub: 0.035, rasp: 0.018 };
 
   const CINEMATIC_CSS = `
     #qmapsBootOverlay, #qmapsVerifyOverlay { position: fixed; inset: 0; z-index: 2147483647; background: radial-gradient(circle at 50% 46%, #112236 0%, #070f1b 60%, #03060c 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; transition: opacity 0.22s ease-out, visibility 0.22s ease-out; }
@@ -83,8 +83,6 @@
     @keyframes circularFlashFadeOut { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25); } 16% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.95); } 50% { opacity: 0.35; transform: translate(-50%, -50%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.3); } }
     @keyframes superFastFlash { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); } 45% { opacity: 1; transform: translate(-50%, -50%) scale(1.35); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.65); } }
     @keyframes circleShockwaveOut { 0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.2); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(11); } }
-    @keyframes quakeJolt { 0%,100% { transform: translate(0,0); } 25% { transform: translate(-3px,2px); } 50% { transform: translate(3px,-2px); } 75% { transform: translate(-2px,-2px); } }
-    .is-quaking { animation: quakeJolt 0.16s ease-out; }
     @keyframes qSpinHud { to { transform: rotate(360deg); } } @keyframes qSpinHudRev { to { transform: rotate(-360deg); } }
     @keyframes qPulseCore { from { transform: scale(0.85); opacity: 0.7; } to { transform: scale(1.15); opacity: 1; } } @keyframes qSwipeScan { 0% { left: -55%; } 100% { left: 110%; } }
   `;
@@ -122,7 +120,7 @@
       return quakeAudioCtx;
     } catch (_) { return null; }
   };
-  const makeDistCurve = (amt = 52) => {
+  const makeDistCurve = (amt = 85) => {
     if (distCurve) return distCurve;
     const n = 256, c = new Float32Array(n);
     for (let i = 0; i < n; i++) { const x = (i * 2) / n - 1; c[i] = ((3 + amt) * x * 20 * (Math.PI / 180)) / (Math.PI + amt * Math.abs(x)); }
@@ -165,39 +163,36 @@
     } catch (_) {}
   }
 
-  // Suara retakan gempa deep distorsi + letupan beruntun seperti petasan pecah di langit
+  // Suara retakan lebih DEEP + distorsi merambat halus TANPA hentakan pukulan
   function playDeepCrackBurst(intensity = 1, panVal = 0) {
     const ctx = getQuakeCtx(); if (!ctx) return;
     try {
-      const now = ctx.currentTime, dur = 0.36 + Math.random() * 0.14;
+      const now = ctx.currentTime, dur = 0.56 + Math.random() * 0.18;
       const pan = ctx.createStereoPanner(); pan.pan.value = Math.max(-0.9, Math.min(0.9, panVal)); pan.connect(ctx.destination);
 
-      // 1. Deep distorted earthquake rumble
+      // Noise retakan terdistorsi dengan serangan lembut (fade-in 0.085s agar tanpa suara pukulan)
       const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate), data = buf.getChannelData(0);
-      for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 1.3);
+      for (let i = 0; i < data.length; i++) {
+        const k = i / data.length;
+        const grain = Math.sin(k * 90 + Math.random() * 1.4) > 0.35 ? 1.0 : 0.42;
+        data[i] = (Math.random() * 2 - 1) * grain * Math.pow(1 - k, 1.15);
+      }
       const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), ws = ctx.createWaveShaper(), ng = ctx.createGain();
-      src.buffer = buf; lp.type = 'lowpass'; lp.frequency.setValueAtTime(520 + intensity * 220, now); lp.frequency.exponentialRampToValueAtTime(90, now + dur); lp.Q.value = 2.6;
-      ws.curve = makeDistCurve(52); ws.oversample = '2x';
-      ng.gain.setValueAtTime(0.001, now); ng.gain.exponentialRampToValueAtTime(VOL.crack * intensity, now + 0.018); ng.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.buffer = buf; lp.type = 'lowpass'; lp.frequency.setValueAtTime(240 + intensity * 120, now); lp.frequency.exponentialRampToValueAtTime(62, now + dur); lp.Q.value = 2.2;
+      ws.curve = makeDistCurve(88); ws.oversample = '2x';
+      ng.gain.setValueAtTime(0.001, now);
+      ng.gain.linearRampToValueAtTime(VOL.crack * intensity, now + 0.085);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       src.connect(lp); lp.connect(ws); ws.connect(ng); ng.connect(pan); src.start(now);
 
+      // Sub-bass retakan lebih dalam (44Hz -> 18Hz) tanpa transient klik/pukulan
       const sub = ctx.createOscillator(), subLp = ctx.createBiquadFilter(), sg = ctx.createGain();
-      sub.type = 'sawtooth'; sub.frequency.setValueAtTime(60 + Math.random() * 14, now); sub.frequency.exponentialRampToValueAtTime(22, now + dur);
-      subLp.type = 'lowpass'; subLp.frequency.value = 135;
-      sg.gain.setValueAtTime(0.001, now); sg.gain.exponentialRampToValueAtTime(VOL.crack * 0.8 * intensity, now + 0.02); sg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      sub.connect(subLp); subLp.connect(sg); sg.connect(pan); sub.start(now); sub.stop(now + dur + 0.03);
-
-      // 2. Rentetan crackle tajam seperti petasan pecah menjalar di langit
-      [0, 0.045, 0.095, 0.16, 0.24].forEach((off, idx) => {
-        const pDur = 0.038 + Math.random() * 0.035;
-        const pBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * pDur), ctx.sampleRate), pData = pBuf.getChannelData(0);
-        for (let k = 0; k < pData.length; k++) pData[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / pData.length, 3.0);
-        const pSrc = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), pG = ctx.createGain();
-        pSrc.buffer = pBuf; bp.type = 'bandpass'; bp.frequency.value = 1400 + idx * 420 + Math.random() * 500; bp.Q.value = 1.8;
-        pG.gain.setValueAtTime(VOL.crack * intensity * (0.65 - idx * 0.08), now + off);
-        pG.gain.exponentialRampToValueAtTime(0.0001, now + off + pDur);
-        pSrc.connect(bp); bp.connect(pG); pG.connect(pan); pSrc.start(now + off);
-      });
+      sub.type = 'sawtooth'; sub.frequency.setValueAtTime(44 + Math.random() * 8, now); sub.frequency.exponentialRampToValueAtTime(18, now + dur);
+      subLp.type = 'lowpass'; subLp.frequency.value = 88;
+      sg.gain.setValueAtTime(0.001, now);
+      sg.gain.linearRampToValueAtTime(VOL.crack * 0.9 * intensity, now + 0.095);
+      sg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      sub.connect(subLp); subLp.connect(sg); sg.connect(pan); sub.start(now); sub.stop(now + dur + 0.04);
     } catch (_) {}
   }
 
@@ -278,59 +273,96 @@
 
     const triggerElegantLogoEnergize = () => document.querySelectorAll('#qmapsBootOverlay .boot-real-logo').forEach(img => { img.classList.remove('is-energized'); void img.offsetWidth; img.classList.add('is-energized'); });
 
-    // Retakan gempa bumi alami tanpa kotak/lubang masking (z-index di belakang logo & teks)
+    // Retakan lancip merata di seluruh layar, berhenti otomatis sebelum menyentuh logo/teks/cube (tanpa kotak masking & tanpa shake)
     function startEarthquakeCracksSequence() {
       if (quakeStarted || bootDismissed) return;
       quakeStarted = true;
-      const cv = document.getElementById('bootEarthCrackCanvas'), ov = document.getElementById('qmapsBootOverlay');
+      const cv = document.getElementById('bootEarthCrackCanvas');
       if (!cv) return;
       const ctx = cv.getContext('2d'), dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = window.innerWidth, h = window.innerHeight;
       cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      const PAD = 18;
+      const masks = [...document.querySelectorAll('#qmapsBootOverlay .boot-real-logo, #qmapsBootOverlay .boot-subtitle, #qmapsBootOverlay .boot-ry-cube-wrap, #qmapsBootOverlay .boot-hud-spinner-wrap, #qmapsBootOverlay .boot-swipe-bar')]
+        .map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
+      const hitsUI = (x, y) => masks.some(r => x > r.left - PAD && x < r.right + PAD && y > r.top - PAD && y < r.bottom + PAD);
+
       const fissures = [];
       const genPath = (x0, y0, ang, len, segs, jit) => {
-        const pts = [{ x: x0, y: y0 }]; let cx = x0, cy = y0, step = len / segs;
+        const pts = [{ x: x0, y: y0 }]; let cx = x0, cy = y0, step = len / segs, a = ang;
         for (let i = 1; i <= segs; i++) {
-          const p = ang + Math.PI / 2, off = (Math.random() - 0.5) * jit;
-          cx += Math.cos(ang) * step + Math.cos(p) * off;
-          cy += Math.sin(ang) * step + Math.sin(p) * off;
-          pts.push({ x: cx, y: cy });
+          a += (Math.random() - 0.5) * 0.28;
+          const p = a + Math.PI / 2, off = (Math.random() - 0.5) * jit;
+          const nx = cx + Math.cos(a) * step + Math.cos(p) * off;
+          const ny = cy + Math.sin(a) * step + Math.sin(p) * off;
+          if (hitsUI(nx, ny)) break; // Berhenti lancip sebelum menyentuh objek
+          pts.push({ x: nx, y: ny }); cx = nx; cy = ny;
         }
         return pts;
       };
-      const addFissure = (x0, y0, ang, len, segs, jit, width, startMs) => {
+      const addFissure = (x0, y0, ang, len, segs, jit, baseW, startMs) => {
+        if (hitsUI(x0, y0)) return [];
         const pts = genPath(x0, y0, ang, len, segs, jit);
-        fissures.push({ pts, width, startMs, drawDur: 240 + Math.random() * 140 });
+        if (pts.length >= 2) fissures.push({ pts, baseW, startMs, drawDur: 230 + Math.random() * 140 });
         return pts;
       };
 
-      const diagLen = Math.hypot(w, h), diagAng = Math.atan2(-h, w);
-      // 5 gelombang beruntun menjalar serong dari kiri bawah -> kanan atas (di sisi luar/belakang objek)
+      // Gambar satu polyline meruncing tajam (lebar di pangkal -> 0px lancip di ujung)
+      const drawTaper = (pts, endFrac, w0, ox, oy, fill) => {
+        const maxSeg = Math.max(0.05, Math.min(pts.length - 1, endFrac * (pts.length - 1)));
+        const full = Math.floor(maxSeg), frac = maxSeg - full;
+        const sub = pts.slice(0, full + 1);
+        if (full < pts.length - 1 && frac > 0.01) {
+          sub.push({ x: pts[full].x + (pts[full + 1].x - pts[full].x) * frac, y: pts[full].y + (pts[full + 1].y - pts[full].y) * frac });
+        }
+        if (sub.length < 2) return;
+        const left = [], right = [], denom = Math.max(1, sub.length - 1);
+        for (let i = 0; i < sub.length; i++) {
+          const prev = sub[Math.max(0, i - 1)], next = sub[Math.min(sub.length - 1, i + 1)];
+          const dx = next.x - prev.x, dy = next.y - prev.y, d = Math.hypot(dx, dy) || 1;
+          const nx = -dy / d, ny = dx / d;
+          const t = i / denom, hw = Math.pow(1 - t, 1.35) * w0 * 0.5;
+          left.push([sub[i].x + ox + nx * hw, sub[i].y + oy + ny * hw]);
+          right.push([sub[i].x + ox - nx * hw, sub[i].y + oy - ny * hw]);
+        }
+        ctx.beginPath();
+        ctx.moveTo(left[0][0], left[0][1]);
+        for (let i = 1; i < left.length; i++) ctx.lineTo(left[i][0], left[i][1]);
+        for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+      };
+
+      const branch = (pts, parentAng, baseW, startMs) => {
+        if (pts.length < 5) return;
+        [Math.floor(pts.length * 0.36), Math.floor(pts.length * 0.66)].forEach((idx, k) => {
+          const p = pts[idx]; if (!p) return;
+          const bAng = parentAng + (k % 2 ? 0.58 : -0.58) + (Math.random() - 0.5) * 0.2;
+          const bPts = addFissure(p.x, p.y, bAng, Math.min(w, h) * (0.24 + Math.random() * 0.14), 7, 18, baseW * 0.62, startMs + 110 + k * 60);
+          if (bPts.length >= 4) {
+            const mp = bPts[Math.floor(bPts.length * 0.5)];
+            addFissure(mp.x, mp.y, bAng + (k % 2 ? -0.52 : 0.52), Math.min(w, h) * 0.13, 5, 12, baseW * 0.38, startMs + 190 + k * 50);
+          }
+        });
+      };
+
+      // 6 gelombang merata di seluruh sisi layar (kiri bawah -> kanan atas & sekeliling tepi)
+      const diag = Math.hypot(w, h), diagAng = Math.atan2(-h, w);
       const waves = [
-        { delay: 0,    pan: -0.85, int: 1.0,  x: 0,        y: h,        ang: diagAng - 0.22, len: diagLen * 0.42 },
-        { delay: 390,  pan: -0.42, int: 0.9,  x: w * 0.12, y: h * 0.92, ang: diagAng + 0.12, len: diagLen * 0.38 },
-        { delay: 780,  pan:  0.0,  int: 0.85, x: w * 0.08, y: h * 0.18, ang: -0.05,          len: w * 0.52 },
-        { delay: 1180, pan:  0.48, int: 0.88, x: w * 0.68, y: h * 0.92, ang: diagAng + 0.16, len: diagLen * 0.44 },
-        { delay: 1580, pan:  0.85, int: 0.95, x: w * 0.56, y: h * 0.16, ang: -0.30,          len: w * 0.46 }
+        { delay: 0,    pan: -0.85, int: 1.0,  x: 0,        y: h,        ang: diagAng - 0.24, len: diag * 0.36, bw: 4.8 },
+        { delay: 320,  pan: -0.60, int: 0.88, x: 0,        y: h * 0.42, ang: -0.18,          len: w * 0.34,    bw: 4.2 },
+        { delay: 640,  pan: -0.25, int: 0.82, x: w * 0.08, y: 0,        ang: 0.42,           len: diag * 0.28, bw: 4.0 },
+        { delay: 960,  pan:  0.22, int: 0.85, x: w * 0.62, y: 0,        ang: 2.38,           len: diag * 0.26, bw: 4.2 },
+        { delay: 1280, pan:  0.62, int: 0.90, x: w,        y: h * 0.22, ang: 2.95,           len: w * 0.32,    bw: 4.4 },
+        { delay: 1600, pan:  0.85, int: 0.92, x: w,        y: h * 0.92, ang: -2.42,          len: diag * 0.34, bw: 4.6 }
       ];
       waves.forEach(wv => {
-        const main = addFissure(wv.x, wv.y, wv.ang, wv.len, 12, 34, 2.8 + Math.random() * 1.6, wv.delay);
-        const b1 = main[3 + Math.floor(Math.random() * 3)], b2 = main[7 + Math.floor(Math.random() * 3)];
-        addFissure(b1.x, b1.y, wv.ang + (Math.random() > 0.5 ? 0.65 : -0.65), wv.len * 0.52, 7, 22, 1.7, wv.delay + 120);
-        addFissure(b2.x, b2.y, wv.ang + (Math.random() > 0.5 ? -0.75 : 0.75), wv.len * 0.42, 6, 18, 1.1, wv.delay + 190);
-        setTimeout(() => {
-          if (bootDismissed) return;
-          playDeepCrackBurst(wv.int, wv.pan);
-          if (ov) { ov.classList.remove('is-quaking'); void ov.offsetWidth; ov.classList.add('is-quaking'); }
-        }, wv.delay);
+        const main = addFissure(wv.x, wv.y, wv.ang, wv.len, 11, 28, wv.bw, wv.delay);
+        branch(main, wv.ang, wv.bw, wv.delay);
+        setTimeout(() => { if (!bootDismissed) playDeepCrackBurst(wv.int, wv.pan); }, wv.delay);
       });
-
-      const trace = (pts, endIdx, ox, oy) => {
-        ctx.beginPath(); ctx.moveTo(pts[0].x + ox, pts[0].y + oy);
-        for (let k = 1; k <= endIdx; k++) ctx.lineTo(pts[k].x + ox, pts[k].y + oy);
-        ctx.stroke();
-      };
 
       const t0 = performance.now();
       function render(now) {
@@ -338,15 +370,12 @@
         const elapsed = now - t0; ctx.clearRect(0, 0, w, h);
         for (const f of fissures) {
           const local = elapsed - f.startMs; if (local < 0) continue;
-          const endIdx = Math.max(1, Math.floor(Math.min(1, local / f.drawDur) * (f.pts.length - 1)));
-          ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-          // Layer 1: bayangan cekung gelap menyatu dengan background asli
-          ctx.globalAlpha = 0.85; ctx.strokeStyle = 'rgba(0,0,0,0.92)'; ctx.lineWidth = f.width + 3.8; trace(f.pts, endIdx, 1.8, 2.0);
-          // Layer 2: bibir retakan perak redup
-          ctx.globalAlpha = 0.45; ctx.strokeStyle = 'rgba(148,163,184,0.75)'; ctx.lineWidth = f.width + 1.2; trace(f.pts, endIdx, -0.9, -0.9);
-          // Layer 3: celah dalam putih-perak tajam
-          ctx.globalAlpha = 0.85; ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = Math.max(0.7, f.width * 0.68);
-          ctx.shadowColor = 'rgba(226,232,240,0.42)'; ctx.shadowBlur = 4; trace(f.pts, endIdx, 0, 0);
+          const prog = Math.min(1, local / f.drawDur);
+          ctx.save();
+          ctx.globalAlpha = 0.88; drawTaper(f.pts, prog, f.baseW + 3.0, 1.8, 2.0, 'rgba(0,0,0,0.92)');
+          ctx.globalAlpha = 0.50; drawTaper(f.pts, prog, f.baseW + 1.0, -0.8, -0.8, 'rgba(148,163,184,0.8)');
+          ctx.globalAlpha = 0.92; ctx.shadowColor = 'rgba(226,232,240,0.45)'; ctx.shadowBlur = 3;
+          drawTaper(f.pts, prog, f.baseW * 0.72, 0, 0, '#f8fafc');
           ctx.restore();
         }
         requestAnimationFrame(render);
@@ -381,7 +410,6 @@
       if (wave && mode === 'impact') {
         wave.classList.remove('is-flashing'); void wave.offsetWidth; wave.classList.add('is-flashing');
         triggerElegantLogoEnergize(); schedule8BeatsThenMorphToClaw();
-        // Mulai retakan tepat setelah animasi cahaya kejut (0.95s) selesai
         setTimeout(startEarthquakeCracksSequence, 950);
       }
     }

@@ -11,14 +11,16 @@ body.in-app{background:var(--bg)}.hide{display:none!important}
 #loginGpsStatusText,#qmapsLoginGpsOverlay,.login-gps-pill,body:not(.in-app) [data-gps-banner],body:not(.in-app) .hud-gps-bar{display:none!important}
 body.face-active #loginScreen .lg-top,body.face-active #loginScreen .lg-logos,body.face-active #loginScreen .lg-mid,body.face-active #loginScreen #loginGpsBox,body.face-active #loginCelebrationOverlay{visibility:hidden!important;opacity:0!important;pointer-events:none!important}
 body.face-active [id*="intel" i],body.face-active [id*="aura" i],body.face-active [class*="intel-hud" i],body.face-active [class*="aura-hud" i],.mob-hide-hud{display:none!important;visibility:hidden!important;pointer-events:none!important}
-/* FACE AUTH FIX: ONLY RING CANVAS FULL-SIZE + COMPACT ECG + NO BOTTOM OVERLAP */
-#qmapsFaceAuthModal{position:fixed!important;inset:0!important;z-index:2147483645!important;width:100vw!important;height:100dvh!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;padding:12px 12px calc(38px + env(safe-area-inset-bottom))!important;overflow-x:hidden!important;overflow-y:auto!important}
+/* FACE AUTH: GLOBE/MAP BG UTUH + HANYA ECG YANG KECIL + BAR LOKASI TIDAK BERTUMPUK */
+#qmapsFaceAuthModal{position:fixed!important;inset:0!important;z-index:2147483645!important;width:100vw!important;height:100dvh!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;padding:12px 10px calc(52px + env(safe-area-inset-bottom))!important;overflow:hidden!important}
 #qmapsFaceAuthModal [class*="cam"],#qmapsFaceAuthModal [class*="circle"],#qmapsFaceAuthModal [class*="scanner"],#qmapsFaceAuthModal [id*="camWrap"],#qmapsFaceAuthModal [id*="videoWrap"]{max-width:86vw!important;margin-left:auto!important;margin-right:auto!important}
 #qmapsFaceAuthModal .mob-face-ring{width:min(74vw,290px)!important;height:min(74vw,290px)!important;border-radius:50%!important;overflow:hidden!important;position:relative!important;margin:0 auto!important;flex-shrink:0!important}
 #qmapsFaceAuthModal video{display:block!important;visibility:visible!important;opacity:1!important;width:100%!important;height:100%!important;min-width:100%!important;min-height:100%!important;object-fit:cover!important;object-position:center center!important;transform:scaleX(-1)!important;-webkit-transform:scaleX(-1)!important}
 #qmapsFaceAuthModal .mob-face-ring canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;object-fit:cover!important;pointer-events:none!important}
-#qmapsFaceAuthModal canvas:not(.mob-ring-cv),#qmapsFaceAuthModal [id*="ecg" i],#qmapsFaceAuthModal [class*="ecg" i],#qmapsFaceAuthModal [id*="heartWave" i]{position:relative!important;inset:auto!important;max-width:140px!important;max-height:30px!important;height:26px!important;width:auto!important;margin:4px auto 0!important;display:block!important;object-fit:contain!important;pointer-events:none!important}
-#qmapsFaceAuthModal [id*="vec" i],#qmapsFaceAuthModal [class*="vec" i],#qmapsFaceAuthModal [class*="telemetry" i]{font-size:8px!important;line-height:1.25!important;letter-spacing:.02em!important;max-width:96vw!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;margin:2px auto!important;position:relative!important;bottom:auto!important}
+#qmapsFaceAuthModal canvas[id*="ecg" i],#qmapsFaceAuthModal canvas[class*="ecg" i],#qmapsFaceAuthModal canvas[id*="heart" i],#qmapsFaceAuthModal canvas[class*="heart" i],#qmapsFaceAuthModal canvas[id*="wave" i]{position:relative!important;inset:auto!important;max-width:140px!important;max-height:28px!important;height:24px!important;width:auto!important;margin:2px auto 0!important;display:block!important;pointer-events:none!important}
+/* RAPIKAN BAR BAWAH "STREET [DARK] LOCKED ..." AGAR TIDAK SALING MENIMPA */
+#qmapsFaceAuthModal [id*="mapBar" i],#qmapsFaceAuthModal [class*="map-bar" i],#qmapsFaceAuthModal [id*="gpsBar" i],#qmapsFaceAuthModal [class*="gps-bar" i],#qmapsFaceAuthModal [id*="locBar" i]{position:fixed!important;left:50%!important;transform:translateX(-50%)!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;max-width:calc(100vw - 16px)!important;display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:center!important;gap:6px!important;padding:5px 10px!important;font-size:9px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;z-index:2147483646!important}
+#qmapsFaceAuthModal .mob-face-loc-pill{position:relative!important;left:auto!important;right:auto!important;transform:none!important;max-width:100%!important;font-size:9px!important;margin:0!important;flex-shrink:1!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
 #qmapsFaceAuthModal .close-btn,#qmapsFaceAuthModal [data-close],#qmapsFaceAuthModal button[aria-label*="close" i],#qmapsFaceAuthModal button[aria-label*="tutup" i],#qmapsFaceAuthModal button.face-close-btn{display:none!important;visibility:hidden!important;pointer-events:none!important}
 #mobFaceBackBtn{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:2147483647;display:none;align-items:center;gap:4px;padding:6px 12px;border-radius:99px;border:1px solid rgba(125,211,252,.6);background:rgba(2,8,23,.82);color:#e0f2fe;font-size:11px;font-weight:700;cursor:pointer;backdrop-filter:blur(6px)}
 body.face-active #mobFaceBackBtn{display:inline-flex}
@@ -267,12 +269,17 @@ function hideIntelAuraHud() {
 }
 function fixFaceCam(m) {
   m.querySelectorAll('video').forEach(v => {
-    const p = v.parentElement;
-    if (p && p !== m) {
-      p.classList.add('mob-face-ring');
-      p.querySelectorAll('canvas').forEach(c => c.classList.add('mob-ring-cv'));
-    }
+    const p = v.parentElement; if (p && p !== m) p.classList.add('mob-face-ring');
     v.style.cssText = 'display:block!important;visibility:visible!important;opacity:1!important;width:100%!important;height:100%!important;object-fit:cover!important;object-position:center center!important;transform:scaleX(-1)!important;-webkit-transform:scaleX(-1)!important';
+  });
+  // Cegah duplikasi / tumpang tindih pill "STREET [DARK] LOCKED ..." di bagian bawah
+  const locNodes = [...m.querySelectorAll('div,span')].filter(el => {
+    const tx = (el.textContent || '').trim();
+    return tx.includes('STREET [DARK]') && tx.includes('LOCKED') && el.children.length <= 4;
+  });
+  locNodes.forEach((el, idx) => {
+    if (idx > 0) el.style.display = 'none';
+    else { el.classList.add('mob-face-loc-pill'); }
   });
   m.querySelectorAll('button').forEach(b => { const tx = (b.textContent || '').trim(); if (tx === '×' || tx === '✕' || /^x$/i.test(tx)) b.style.display = 'none'; });
   hideIntelAuraHud();

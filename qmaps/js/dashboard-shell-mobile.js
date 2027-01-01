@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Harmonized Boot + Centered User + Glass Calendar Deck + Q-Maps Update
+// QMAPS MOBILE SHELL - Consistent z=5 Globe + Ultra-Glass Calendar + Fixed Greeting Time
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -72,26 +72,26 @@
 
   const glassCalSvg = (mon, day) => `<svg class="w12-cal-svg" viewBox="0 0 120 126" aria-hidden="true">
     <defs>
-      <linearGradient id="gcHead" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f87171" stop-opacity=".92"/><stop offset="48%" stop-color="#b91c1c" stop-opacity=".86"/><stop offset="100%" stop-color="#7f1d1d" stop-opacity=".9"/></linearGradient>
-      <linearGradient id="gcBody" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="rgba(15,40,68,.72)"/><stop offset="60%" stop-color="rgba(8,22,42,.58)"/><stop offset="100%" stop-color="rgba(18,52,96,.72)"/></linearGradient>
-      <linearGradient id="gcRim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff" stop-opacity=".85"/><stop offset="30%" stop-color="#38bdf8" stop-opacity=".75"/><stop offset="70%" stop-color="#60a5fa" stop-opacity=".45"/><stop offset="100%" stop-color="#3b82f6" stop-opacity=".95"/></linearGradient>
-      <linearGradient id="gcRing" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#e2e8f0" stop-opacity=".95"/><stop offset="50%" stop-color="#64748b" stop-opacity=".55"/><stop offset="100%" stop-color="#cbd5e1" stop-opacity=".85"/></linearGradient>
-      <linearGradient id="gcGloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fff" stop-opacity=".45"/><stop offset="100%" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <linearGradient id="gcHead" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f87171" stop-opacity=".44"/><stop offset="50%" stop-color="#b91c1c" stop-opacity=".36"/><stop offset="100%" stop-color="#7f1d1d" stop-opacity=".32"/></linearGradient>
+      <linearGradient id="gcBody" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="rgba(56,189,248,.10)"/><stop offset="55%" stop-color="rgba(8,22,42,.18)"/><stop offset="100%" stop-color="rgba(37,99,235,.16)"/></linearGradient>
+      <linearGradient id="gcRim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ffffff" stop-opacity=".75"/><stop offset="32%" stop-color="#38bdf8" stop-opacity=".62"/><stop offset="72%" stop-color="#60a5fa" stop-opacity=".36"/><stop offset="100%" stop-color="#3b82f6" stop-opacity=".82"/></linearGradient>
+      <linearGradient id="gcRing" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f1f5f9" stop-opacity=".75"/><stop offset="50%" stop-color="#94a3b8" stop-opacity=".30"/><stop offset="100%" stop-color="#e2e8f0" stop-opacity=".65"/></linearGradient>
+      <linearGradient id="gcGloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fff" stop-opacity=".28"/><stop offset="100%" stop-color="#fff" stop-opacity="0"/></linearGradient>
       <clipPath id="gcClip"><rect x="10" y="16" width="100" height="98" rx="19"/></clipPath>
     </defs>
     <g clip-path="url(#gcClip)">
       <rect x="10" y="16" width="100" height="98" fill="url(#gcBody)"/>
       <rect x="10" y="16" width="100" height="32" fill="url(#gcHead)"/>
       <ellipse cx="32" cy="18" rx="44" ry="18" fill="url(#gcGloss)"/>
-      <line x1="10" y1="48" x2="110" y2="48" stroke="rgba(255,255,255,.28)" stroke-width="1"/>
+      <line x1="10" y1="48" x2="110" y2="48" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
     </g>
-    <rect x="10" y="16" width="100" height="98" rx="19" fill="none" stroke="url(#gcRim)" stroke-width="2.2"/>
-    <circle cx="35" cy="24" r="4.8" fill="#091526" stroke="rgba(252,165,165,.7)" stroke-width="1.1"/>
-    <circle cx="85" cy="24" r="4.8" fill="#091526" stroke="rgba(252,165,165,.7)" stroke-width="1.1"/>
-    <rect x="31.5" y="4" width="7" height="22" rx="3.5" fill="url(#gcRing)" stroke="rgba(255,255,255,.65)" stroke-width=".8"/>
-    <rect x="81.5" y="4" width="7" height="22" rx="3.5" fill="url(#gcRing)" stroke="rgba(255,255,255,.65)" stroke-width=".8"/>
-    <text x="60" y="38.5" text-anchor="middle" fill="#f8fafc" font-size="13.5" font-weight="800" letter-spacing="1.4" font-family="system-ui,-apple-system,sans-serif">${esc(mon)}</text>
-    <text x="60" y="96" text-anchor="middle" fill="#e0f2fe" font-size="50" font-weight="800" font-family="system-ui,-apple-system,sans-serif">${esc(day)}</text>
+    <rect x="10" y="16" width="100" height="98" rx="19" fill="none" stroke="url(#gcRim)" stroke-width="2"/>
+    <circle cx="35" cy="24" r="4.6" fill="rgba(9,21,38,.45)" stroke="rgba(252,165,165,.55)" stroke-width="1"/>
+    <circle cx="85" cy="24" r="4.6" fill="rgba(9,21,38,.45)" stroke="rgba(252,165,165,.55)" stroke-width="1"/>
+    <rect x="31.5" y="4" width="7" height="22" rx="3.5" fill="url(#gcRing)" stroke="rgba(255,255,255,.55)" stroke-width=".8"/>
+    <rect x="81.5" y="4" width="7" height="22" rx="3.5" fill="url(#gcRing)" stroke="rgba(255,255,255,.55)" stroke-width=".8"/>
+    <text x="60" y="38.5" text-anchor="middle" fill="#fff" font-size="13.5" font-weight="800" letter-spacing="1.4" font-family="system-ui,-apple-system,sans-serif" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85))">${esc(mon)}</text>
+    <text x="60" y="96" text-anchor="middle" fill="#f0f9ff" font-size="50" font-weight="800" font-family="system-ui,-apple-system,sans-serif" style="filter:drop-shadow(0 2px 6px rgba(0,0,0,.85))">${esc(day)}</text>
   </svg>`;
 
   const CSS = `
@@ -147,12 +147,11 @@
   .w12-ptr.on{top:18px}
   .w12-ptr-comet{position:absolute;inset:-2px;border-radius:50%;padding:2px;background:conic-gradient(from 0deg,transparent 0deg,transparent 240deg,rgba(56,189,248,.3) 290deg,rgba(186,230,253,.92) 344deg,#fff 360deg);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;filter:drop-shadow(0 0 6px rgba(125,211,252,.9));animation:msSpin .85s linear infinite}
   .w12-ptr svg{position:relative;z-index:1;width:19px;height:19px;fill:#fff;filter:drop-shadow(0 0 8px rgba(56,189,248,.92))}
-  /* GREETING DECK: Sapaan -> Nama -> Glass Calendar SVG -> Hari */
   .w12-greet{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;padding:2px 6px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
   .w12-greet.dragging{z-index:120!important;transition:none!important;transform:scale(1.05);filter:drop-shadow(0 0 10px rgba(56,189,248,.6))}
   .w12-greet-hi{font-size:9px;font-weight:700;color:#bae6fd;letter-spacing:.16em;text-transform:uppercase;text-shadow:0 1px 6px rgba(0,0,0,.95);line-height:1.1}
   .w12-greet-nm{font-size:12px;font-weight:800;color:#fff;letter-spacing:.05em;text-transform:uppercase;max-width:100%;line-height:1.15;text-shadow:0 2px 10px rgba(0,0,0,.95),0 0 12px rgba(56,189,248,.32);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}
-  .w12-cal-svg{width:54px;height:56px;margin:5px 0 2px;display:block;filter:drop-shadow(0 6px 14px rgba(0,0,0,.55)) drop-shadow(0 0 10px rgba(56,189,248,.35))}
+  .w12-cal-svg{width:54px;height:56px;margin:5px 0 2px;display:block;filter:drop-shadow(0 4px 10px rgba(0,0,0,.38)) drop-shadow(0 0 8px rgba(56,189,248,.28))}
   .w12-greet-day{font-size:9.5px;font-weight:800;color:#7dd3fc;letter-spacing:.22em;text-transform:uppercase;text-shadow:0 0 8px rgba(56,189,248,.55),0 1px 4px rgba(0,0,0,.95);line-height:1.1}
   .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:left .18s ease,top .18s ease,background .15s,transform .12s;user-select:none;-webkit-user-select:none;width:64px}
   .w12-desk .w12-ico{position:absolute;touch-action:none}
@@ -236,8 +235,9 @@
   .wu-subpanel.on{display:block}
   .w10-upd-ic{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#38bdf8,#0284c7);display:flex;align-items:center;justify-content:center;color:#fff;flex-shrink:0;box-shadow:0 0 8px rgba(56,189,248,.45)}
   .w10-upd-ic svg{width:13px;height:13px}
-  .w11-tb{position:fixed;left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));height:46px;padding:0 7px;border-radius:14px;background:rgba(255,255,255,.01);backdrop-filter:blur(8px) saturate(120%);-webkit-backdrop-filter:blur(8px) saturate(120%);border:1px solid rgba(255,255,255,.1);box-shadow:0 6px 20px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.09);display:flex;align-items:center;justify-content:space-between;gap:3px;z-index:90}
-  .w11-tb-left{display:flex;align-items:center;gap:4px;min-width:0}.w11-tb-right{display:flex;align-items:center;gap:3px;flex-shrink:0}
+  .w11-tb{position:fixed;left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));height:46px;padding:0 7px;border-radius:14px;background:rgba(255,255,255,.01);backdrop-filter:blur(8px) saturate(120%);-webkit-backdrop-filter:blur(8px) saturate(120%);border:1px solid rgba(255,255,255,.1);box-shadow:0 6px 20px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.09);display:flex;align-items:center;justify-content:space-between;gap:4px;z-index:90}
+  .w11-tb-left{display:flex;align-items:center;gap:4px;min-width:0}
+  .w11-tb-right{display:flex;align-items:center;gap:6px;flex-shrink:0}
   .w11-tb-btn{position:relative;width:32px;height:32px;border-radius:8px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:background .15s,transform .15s}
   .w11-tb-btn:hover,.w11-tb-btn:active,.w11-tb-btn.act{background:rgba(255,255,255,.12)}
   .w11-tb-btn.act::after{content:"";position:absolute;bottom:2px;width:12px;height:2.5px;border-radius:99px;background:#38bdf8}
@@ -255,18 +255,18 @@
   .w11-tb-open::after{content:"";position:absolute;left:22%;right:22%;bottom:1px;height:2px;border-radius:99px;background:#38bdf8}
   .w11-tb-open svg{width:12px;height:12px;stroke:#7dd3fc;fill:none;stroke-width:2.2;flex-shrink:0}
   .w11-tb-open span{overflow:hidden;text-overflow:ellipsis}
-  .w11-tray-ico{position:relative;min-width:22px;height:26px;border-radius:6px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0 2px;flex-shrink:0}
-  .w11-tray-ico:hover{background:rgba(255,255,255,.12)}.w11-tray-ico svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2}.w11-tray-ico.off{color:#fb7185}
-  .w11-cell{display:flex;flex-direction:column;align-items:center;line-height:.95;font-family:system-ui,-apple-system,sans-serif}
-  .w11-cell b{font-size:8.6px;font-weight:800;color:#fff}.w11-cell small{font-size:6.2px;color:#bae6fd;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .w11-bat{width:24px;height:11px;border:1.2px solid #e2e8f0;border-radius:2.5px;position:relative;overflow:hidden;background:rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center}
+  .w11-tray-ico{position:relative;min-width:26px;height:29px;border-radius:6px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0 2px;flex-shrink:0}
+  .w11-tray-ico:hover{background:rgba(255,255,255,.12)}.w11-tray-ico svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2.2}.w11-tray-ico.off{color:#fb7185}
+  .w11-cell{display:flex;flex-direction:column;align-items:center;line-height:.98;font-family:system-ui,-apple-system,sans-serif}
+  .w11-cell b{font-size:9.6px;font-weight:800;color:#fff}.w11-cell small{font-size:7px;color:#bae6fd;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .w11-bat{width:28px;height:13px;border:1.3px solid #e2e8f0;border-radius:3px;position:relative;overflow:hidden;background:rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center}
   .w11-bat-fill{position:absolute;left:0;top:0;bottom:0;width:85%;background:#16a34a;transition:width .3s,background .3s}
-  .w11-bat-txt{position:relative;z-index:2;font-size:6.6px;font-weight:800;color:#fff;font-family:system-ui,-apple-system,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.95);letter-spacing:-.04em}
-  .w11-bat-cap{width:1.8px;height:5px;background:#e2e8f0;border-radius:0 1px 1px 0;margin-left:1px}
-  .w11-tclk{text-align:right;line-height:1.12;font-size:6.8px;color:#e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;padding:2px 4px;border-radius:6px;border:none;background:transparent;cursor:pointer;font-family:system-ui,-apple-system,sans-serif}
-  .w11-tclk:hover,.w11-tclk.act{background:rgba(255,255,255,.12)}.w11-tclk b{display:block;font-size:8.2px;font-weight:700;color:#fff}
-  .w11-tray{position:relative;width:24px;height:26px;border-radius:50%;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
-  .w11-tray:hover{background:rgba(255,255,255,.12)}.w11-tray svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2}
+  .w11-bat-txt{position:relative;z-index:2;font-size:7.6px;font-weight:800;color:#fff;font-family:system-ui,-apple-system,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.95);letter-spacing:-.04em}
+  .w11-bat-cap{width:2px;height:6px;background:#e2e8f0;border-radius:0 1px 1px 0;margin-left:1px}
+  .w11-tclk{text-align:right;line-height:1.12;font-size:7.6px;color:#e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;padding:2px 4px;border-radius:6px;border:none;background:transparent;cursor:pointer;font-family:system-ui,-apple-system,sans-serif}
+  .w11-tclk:hover,.w11-tclk.act{background:rgba(255,255,255,.12)}.w11-tclk b{display:block;font-size:9.4px;font-weight:700;color:#fff}
+  .w11-tray{position:relative;width:28px;height:29px;border-radius:50%;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+  .w11-tray:hover{background:rgba(255,255,255,.12)}.w11-tray svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2.2}
   .w11-sbadge{display:none;position:absolute;top:-2px;right:-3px;min-width:12px;height:12px;padding:0 2px;border-radius:99px;background:#f59e0b;color:#fff;font-size:7px;font-weight:900;align-items:center;justify-content:center}.w11-sbadge.on{display:inline-flex}
   .w10-sm{position:fixed;left:0;top:max(22px,env(safe-area-inset-top));bottom:calc(64px + env(safe-area-inset-bottom));width:50vw;min-width:196px;max-width:240px;border-radius:0 14px 14px 0;background:rgba(255,255,255,.01);backdrop-filter:blur(10px) saturate(125%);-webkit-backdrop-filter:blur(10px) saturate(125%);border:1px solid rgba(186,230,253,.11);border-left:none;box-shadow:8px 0 24px rgba(0,0,0,.22),inset -1px 0 0 rgba(255,255,255,.06);display:none;overflow:hidden;z-index:95}
   .w10-sm.open{display:flex}
@@ -350,7 +350,7 @@
     </div>
     <div class="w12-desk" id="winDesk">
       <div class="w12-greet" id="w12Greet">
-        <div class="w12-greet-hi" id="greetHi">GOOD MORNING</div>
+        <div class="w12-greet-hi" id="greetHi">GOOD NIGHT</div>
         <div class="w12-greet-nm" id="greetName">-</div>
         <div id="greetCal"></div>
         <div class="w12-greet-day" id="greetDay">Saturday</div>
@@ -444,7 +444,7 @@
             <span style="color:#94a3b8;font-size:14px">›</span>
           </div>
           <div id="wuHistPanel" class="wu-subpanel">
-            <b>• ${QMAPS_VER}</b> — Default User icon center, Glass Calendar deck, Windows PTR comet spinner, random satellite, glass red Sign Out/Power, real Moon.<br>
+            <b>• ${QMAPS_VER}</b> — Fixed midnight greeting logic (GOOD NIGHT 00:00–04:59), consistent z=5 globe, ultra-transparent glass calendar, enlarged taskbar tray icons.<br>
             <b>• 2026.12.28 (Build 0390)</b> — Real 3D Satellite Globe &amp; Face Auth mirror optimization.
           </div>
           <div class="wu-card clk" id="wuAdvBtn">
@@ -563,7 +563,7 @@
 
   function updateGreeting() {
     const now = new Date(), hr = now.getHours();
-    const hi = hr >= 5 && hr < 12 ? 'GOOD MORNING' : hr < 17 ? 'GOOD AFTERNOON' : hr < 21 ? 'GOOD EVENING' : 'GOOD NIGHT';
+    const hi = (hr < 5 || hr >= 21) ? 'GOOD NIGHT' : hr < 12 ? 'GOOD MORNING' : hr < 17 ? 'GOOD AFTERNOON' : 'GOOD EVENING';
     if ($('greetHi')) $('greetHi').textContent = hi;
     if ($('greetName')) $('greetName').textContent = curUser?.name || curUser?.nik || '-';
     if ($('greetCal')) $('greetCal').innerHTML = glassCalSvg(MONS_EN[now.getMonth()], now.getDate());
@@ -611,7 +611,7 @@
 
   function updateEarthBg() {
     const box = $('msEarthBox'), grid = $('msEarthGrid'); if (!box || !grid) return;
-    const { lat, lng, has } = getCoords(), z = has ? 7 : 5, n = Math.pow(2, z);
+    const { lat, lng } = getCoords(), z = 5, n = Math.pow(2, z);
     const xf = ((lng + 180) / 360) * n, yf = ((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2) * n;
     const tx = Math.floor(xf), ty = Math.floor(yf), fx = xf - tx, fy = yf - ty, key = `${z}/${tx}/${ty}`;
     if (lastEarthKey !== key) {

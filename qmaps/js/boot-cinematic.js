@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (SEQUENTIAL EARTHQUAKE CRACKS + DEEP DISTORTED AUDIO + SPATIAL WELCOME)
+// (SEQUENTIAL BL->TR EARTHQUAKE CRACKS AVOIDING UI + DEEP DISTORTED AUDIO)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -165,7 +165,6 @@
     } catch (_) {}
   }
 
-  // Suara retakan gempa deep + distorsi kasar untuk setiap gelombang beruntun
   function playDeepCrackBurst(intensity = 1, panVal = 0) {
     const ctx = getQuakeCtx(); if (!ctx) return;
     try {
@@ -265,7 +264,7 @@
 
     const triggerElegantLogoEnergize = () => document.querySelectorAll('#qmapsBootOverlay .boot-real-logo').forEach(img => { img.classList.remove('is-energized'); void img.offsetWidth; img.classList.add('is-energized'); });
 
-    // Background retakan gempa bumi beruntun (mulai bersamaan dengan 3 cakar)
+    // Retakan gempa bumi merambat serong dari kiri bawah (0,h) ke kanan atas (w,0) TANPA menyentuh objek
     function startEarthquakeCracksSequence() {
       if (quakeStarted || bootDismissed) return;
       quakeStarted = true;
@@ -274,40 +273,57 @@
       const ctx = cv.getContext('2d'), dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = window.innerWidth, h = window.innerHeight;
       cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const cx = w / 2, cy = h * 0.44, maxR = Math.hypot(cx, cy) * 1.15;
-      const fissures = [];
 
+      const PAD = 18;
+      const getMasks = () => [...document.querySelectorAll('#qmapsBootOverlay .boot-real-logo, #qmapsBootOverlay .boot-subtitle, #qmapsBootOverlay .boot-ry-cube-wrap, #qmapsBootOverlay .boot-hud-spinner-wrap, #qmapsBootOverlay .boot-swipe-bar')]
+        .map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
+      const maskRects = getMasks();
+      const insideMask = (x, y) => maskRects.some(r => x > r.left - PAD && x < r.right + PAD && y > r.top - PAD && y < r.bottom + PAD);
+      // Mengarahkan titik retakan keluar/mengitari objek terdekat
+      const steerAround = (x, y) => {
+        for (const r of maskRects) {
+          const l = r.left - PAD, rr = r.right + PAD, t = r.top - PAD, b = r.bottom + PAD;
+          if (x > l && x < rr && y > t && y < b) {
+            const dT = Math.abs(y - t), dB = Math.abs(b - y), dL = Math.abs(x - l), dR = Math.abs(rr - x);
+            const m = Math.min(dT, dB, dL, dR);
+            if (m === dT) y = t - 4; else if (m === dB) y = b + 4; else if (m === dL) x = l - 4; else x = rr + 4;
+          }
+        }
+        return [x, y];
+      };
+
+      const fissures = [];
       const genPath = (x0, y0, ang, len, segs, jit) => {
-        const pts = [{ x: x0, y: y0 }];
+        const pts = [{ x: x0, y: y0 }]; let cx = x0, cy = y0, step = len / segs;
         for (let i = 1; i <= segs; i++) {
-          const t = i / segs, p = ang + Math.PI / 2, off = (Math.random() - 0.5) * jit;
-          pts.push({ x: x0 + Math.cos(ang) * len * t + Math.cos(p) * off, y: y0 + Math.sin(ang) * len * t + Math.sin(p) * off });
+          const p = ang + Math.PI / 2, off = (Math.random() - 0.5) * jit;
+          let nx = cx + Math.cos(ang) * step + Math.cos(p) * off;
+          let ny = cy + Math.sin(ang) * step + Math.sin(p) * off;
+          if (insideMask(nx, ny)) [nx, ny] = steerAround(nx, ny);
+          pts.push({ x: nx, y: ny }); cx = nx; cy = ny;
         }
         return pts;
       };
-      const addFissure = (wave, x0, y0, ang, len, segs, jit, width, startMs) => {
+      const addFissure = (x0, y0, ang, len, segs, jit, width, startMs) => {
         const pts = genPath(x0, y0, ang, len, segs, jit);
-        fissures.push({ wave, pts, width, startMs, drawDur: 240 + Math.random() * 140 });
+        fissures.push({ pts, width, startMs, drawDur: 230 + Math.random() * 140 });
         return pts;
       };
 
-      // 5 gelombang retakan beruntun (tidak serentak) menyebar seperti celah gempa
+      const diagLen = Math.hypot(w, h), diagAng = Math.atan2(-h, w);
+      // 5 gelombang beruntun menjalar dari kiri bawah (0,h) -> kanan atas (w,0)
       const waves = [
-        { delay: 0,    pan: -0.2, int: 1.0,  angles: [-2.4, -0.7, 1.35] },
-        { delay: 420,  pan:  0.6, int: 0.9,  angles: [-1.6, 0.25, 2.35] },
-        { delay: 860,  pan: -0.65, int: 0.85, angles: [-2.95, 0.82, 1.92] },
-        { delay: 1320, pan:  0.4, int: 0.8,  angles: [-1.1, -0.18, 2.85] },
-        { delay: 1780, pan:  0.0, int: 0.95, angles: [-2.05, 0.55, 1.62] }
+        { delay: 0,    pan: -0.85, int: 1.0,  x: 0,        y: h,        ang: diagAng - 0.16, len: diagLen * 0.42 },
+        { delay: 390,  pan: -0.45, int: 0.9,  x: w * 0.14, y: h * 0.88, ang: diagAng - 0.34, len: diagLen * 0.38 },
+        { delay: 800,  pan:  0.0,  int: 0.85, x: w * 0.24, y: h * 0.16, ang: 0.08,           len: w * 0.48 },
+        { delay: 1220, pan:  0.48, int: 0.88, x: w * 0.72, y: h * 0.86, ang: diagAng + 0.18, len: diagLen * 0.44 },
+        { delay: 1660, pan:  0.85, int: 0.95, x: w * 0.62, y: h * 0.18, ang: -0.35,          len: w * 0.42 }
       ];
-      waves.forEach((wv, wi) => {
-        wv.angles.forEach(a => {
-          const main = addFissure(wi, cx + (Math.random() - 0.5) * 40, cy + (Math.random() - 0.5) * 30, a + (Math.random() - 0.5) * 0.2, maxR * (0.68 + Math.random() * 0.34), 13, 46, 3.2 + Math.random() * 2.2, wv.delay + Math.random() * 90);
-          // Cabang sekunder retakan poligonal
-          const mid1 = main[3 + Math.floor(Math.random() * 3)], mid2 = main[7 + Math.floor(Math.random() * 3)];
-          addFissure(wi, mid1.x, mid1.y, a + (Math.random() > 0.5 ? 0.85 : -0.85), maxR * (0.28 + Math.random() * 0.22), 7, 26, 1.8 + Math.random() * 1.1, wv.delay + 120 + Math.random() * 80);
-          addFissure(wi, mid2.x, mid2.y, a + (Math.random() > 0.5 ? -0.95 : 0.95), maxR * (0.22 + Math.random() * 0.18), 6, 20, 1.1 + Math.random() * 0.9, wv.delay + 180 + Math.random() * 90);
-        });
-        // Suara retakan deep terdistorsi + micro jolt beruntun per gelombang
+      waves.forEach(wv => {
+        const main = addFissure(wv.x, wv.y, wv.ang, wv.len, 12, 34, 3.0 + Math.random() * 1.8, wv.delay);
+        const b1 = main[3 + Math.floor(Math.random() * 3)], b2 = main[7 + Math.floor(Math.random() * 3)];
+        addFissure(b1.x, b1.y, wv.ang + (Math.random() > 0.5 ? 0.65 : -0.65), wv.len * 0.52, 7, 22, 1.8, wv.delay + 120);
+        addFissure(b2.x, b2.y, wv.ang + (Math.random() > 0.5 ? -0.75 : 0.75), wv.len * 0.42, 6, 18, 1.2, wv.delay + 190);
         setTimeout(() => {
           if (bootDismissed) return;
           playDeepCrackBurst(wv.int, wv.pan);
@@ -324,27 +340,27 @@
       const t0 = performance.now();
       function render(now) {
         if (bootDismissed || !document.getElementById('qmapsBootOverlay')) return ctx.clearRect(0, 0, w, h);
-        const elapsed = now - t0;
-        ctx.clearRect(0, 0, w, h);
-        // Gelap bertekstur seperti pecahan batu gempa di latar belakang
-        ctx.save(); ctx.globalAlpha = Math.min(0.45, (elapsed / 900) * 0.45);
-        const bg = ctx.createRadialGradient(cx, cy, 40, cx, cy, maxR * 0.9);
-        bg.addColorStop(0, 'rgba(30,41,59,0.25)'); bg.addColorStop(0.55, 'rgba(2,6,23,0.72)'); bg.addColorStop(1, 'rgba(0,0,0,0.92)');
+        const elapsed = now - t0; ctx.clearRect(0, 0, w, h);
+        // Gelap halus di area retakan
+        ctx.save(); ctx.globalAlpha = Math.min(0.42, (elapsed / 900) * 0.42);
+        const bg = ctx.createLinearGradient(0, h, w, 0);
+        bg.addColorStop(0, 'rgba(0,0,0,0.9)'); bg.addColorStop(0.5, 'rgba(2,6,23,0.45)'); bg.addColorStop(1, 'rgba(0,0,0,0.85)');
         ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h); ctx.restore();
 
         for (const f of fissures) {
           const local = elapsed - f.startMs; if (local < 0) continue;
           const endIdx = Math.max(1, Math.floor(Math.min(1, local / f.drawDur) * (f.pts.length - 1)));
           ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-          // Layer 1: tepian luar gelap / rongga batu retak
-          ctx.globalAlpha = 0.92; ctx.strokeStyle = 'rgba(0,0,0,0.96)'; ctx.lineWidth = f.width + 4.4; trace(f.pts, endIdx, 2.2, 2.4);
-          // Layer 2: bibir retakan abu-abu terang
-          ctx.globalAlpha = 0.52; ctx.strokeStyle = 'rgba(148,163,184,0.78)'; ctx.lineWidth = f.width + 1.6; trace(f.pts, endIdx, -1.0, -1.0);
-          // Layer 3: celah dalam putih-perak seperti gambar retakan gempa
+          ctx.globalAlpha = 0.92; ctx.strokeStyle = 'rgba(0,0,0,0.96)'; ctx.lineWidth = f.width + 4.0; trace(f.pts, endIdx, 2.0, 2.2);
+          ctx.globalAlpha = 0.50; ctx.strokeStyle = 'rgba(148,163,184,0.78)'; ctx.lineWidth = f.width + 1.4; trace(f.pts, endIdx, -1.0, -1.0);
           ctx.globalAlpha = 0.88; ctx.strokeStyle = '#f1f5f9'; ctx.lineWidth = Math.max(0.75, f.width * 0.72);
           ctx.shadowColor = 'rgba(226,232,240,0.45)'; ctx.shadowBlur = 4; trace(f.pts, endIdx, 0, 0);
           ctx.restore();
         }
+        // Masking akhir agar 100% bebas tumpuk dengan logo, teks, spinner & ry-cube
+        ctx.save(); ctx.globalCompositeOperation = 'destination-out';
+        for (const r of getMasks()) ctx.fillRect(r.left - PAD, r.top - PAD, r.width + PAD * 2, r.height + PAD * 2);
+        ctx.restore();
         requestAnimationFrame(render);
       }
       requestAnimationFrame(render);
@@ -370,7 +386,6 @@
         if (beatLine) { beatLine.classList.remove('is-beating'); beatLine.classList.add('is-shrinking'); }
         if (clawGroup) setTimeout(() => {
           clawGroup.classList.remove('is-morphed'); void clawGroup.offsetWidth; clawGroup.classList.add('is-morphed');
-          // Retakan gempa beruntun dimulai tepat saat 3 cakar muncul
           startEarthquakeCracksSequence();
         }, 120);
       }, 1120);

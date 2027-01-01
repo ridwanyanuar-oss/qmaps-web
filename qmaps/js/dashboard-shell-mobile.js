@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Harmonized Boot Timeline (.boot-go: Sound + Logo + Start FX + S-Glint + Icons)
+// QMAPS MOBILE SHELL - Full Harmonized Boot (.boot-go: Sound + Logo + Earth Spin/Zoom/Radar + Start FX + Icons)
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -50,7 +50,7 @@
   let deskLayout = loadLayout();
   let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null, clkTimer = null, earthTimer = null, spdTimer = null, cometTimer = null, auroraTimer = null;
   let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, calOpen = false, winMax = false, curExtKey = '', activeWinId = '';
-  let lastEarthKey = '', liveSpeed = '', globeSpinDone = false, introPlayed = false, bootFxStarted = false;
+  let lastEarthKey = '', liveSpeed = '', earthEnd = { x:0, y:0 }, introPlayed = false, bootFxStarted = false;
   const notifs = [];
 
   const logMsg = (m) => {
@@ -77,9 +77,9 @@
   const CSS = `
   @keyframes msSpin{to{transform:rotate(360deg)}}
   @keyframes msPulse{0%{transform:scale(1);opacity:.78}100%{transform:scale(3.1);opacity:0}}
-  @keyframes msPinFadeIn{0%{opacity:0;transform:scale(.5)}100%{opacity:1;transform:scale(1)}}
+  @keyframes msPinFadeIn{0%{opacity:0;transform:scale(.45)}100%{opacity:1;transform:scale(1)}}
   @keyframes msTwinkle{0%,100%{opacity:.4}50%{opacity:.9}}
-  @keyframes msEarthSoftZoom{0%{transform:scale(.9);opacity:.55}45%{transform:scale(1.03);opacity:.96}100%{transform:scale(1);opacity:1}}
+  @keyframes msEarthSoftZoom{0%{transform:scale(.9);opacity:0}22%{opacity:.65}62%{transform:scale(1.03);opacity:1}100%{transform:scale(1);opacity:1}}
   @keyframes msLogoReveal{0%{opacity:0;filter:blur(14px) drop-shadow(0 0 6px rgba(56,189,248,.18));transform:scale(.97)}45%{opacity:.68;filter:blur(3.5px) drop-shadow(0 0 22px rgba(56,189,248,.48));transform:scale(1.01)}100%{opacity:.95;filter:blur(0) drop-shadow(0 0 26px rgba(56,189,248,.52));transform:scale(1)}}
   @keyframes msStarGlint{0%{opacity:0;transform:translate(-50%,-50%) scale(0) rotate(0deg)}30%{opacity:1;transform:translate(-50%,-50%) scale(1.25) rotate(24deg)}60%{opacity:.88;transform:translate(-50%,-50%) scale(.9) rotate(46deg)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.7) rotate(70deg)}}
   @keyframes msIconInRL{0%{opacity:0;transform:translateX(14px);filter:brightness(.45)}100%{opacity:1;transform:translateX(0);filter:brightness(1)}}
@@ -103,19 +103,22 @@
   .w12-sun{position:absolute;width:13px;height:13px;border-radius:50%;margin:-6.5px 0 0 -6.5px;background:radial-gradient(circle,rgba(255,253,242,.98) 0%,rgba(253,224,71,.82) 50%,rgba(245,158,11,0) 100%);box-shadow:0 0 14px 4px rgba(254,240,138,.48),0 0 34px 11px rgba(245,158,11,.22);opacity:.78;display:none;z-index:1}
   .w12-moon{position:absolute;width:14px;height:14px;border-radius:50%;margin:-7px 0 0 -7px;background:radial-gradient(circle at 34% 34%,rgba(248,250,252,.9) 0%,rgba(203,213,225,.65) 60%,rgba(100,116,139,.4) 100%);box-shadow:0 0 10px 2px rgba(226,232,240,.3);opacity:.72;display:none;z-index:1}
   .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 22% 76%,rgba(56,189,248,.16),transparent 52%)}
-  .w12-earth-wrap{position:absolute;left:-24%;bottom:-14%;width:118vw;max-width:450px;aspect-ratio:1/1;transform-origin:50% 50%;will-change:transform,opacity;z-index:1}
-  .w12-earth-wrap.intro{animation:msEarthSoftZoom 7.8s cubic-bezier(.16,.84,.24,1) forwards}
+  /* EARTH — HARMONIZED WITH .boot-go (ZOOM/FADE 0-2.8s, SPIN 0-2.8s, RADAR FADE-IN 2.6s) */
+  .w12-earth-wrap{position:absolute;left:-24%;bottom:-14%;width:118vw;max-width:450px;aspect-ratio:1/1;transform-origin:50% 50%;will-change:transform,opacity;z-index:1;opacity:0}
+  #mobShell.boot-go .w12-earth-wrap{animation:msEarthSoftZoom 2.8s cubic-bezier(.16,.84,.24,1) 0s forwards}
   .w12-earth-atmo{position:absolute;inset:-18px;border-radius:50%;background:radial-gradient(circle,transparent 58%,rgba(56,189,248,.22) 67%,rgba(96,165,250,.36) 71%,rgba(29,78,216,.14) 78%,transparent 86%);filter:blur(12px);pointer-events:none}
   .w12-earth{position:absolute;inset:0;border-radius:50%;overflow:hidden;border:none;box-shadow:0 0 38px rgba(56,189,248,.42),0 0 92px rgba(37,99,235,.32),inset 0 22px 48px -6px rgba(186,230,253,.32),inset -28px -32px 68px rgba(2,6,23,.92);background:#041022}
   .w12-earth-grid{position:absolute;display:grid;grid-template-columns:repeat(3,256px);grid-template-rows:repeat(3,256px);width:768px;height:768px;will-change:transform}
   .w12-earth-grid img{width:256px;height:256px;display:block;filter:brightness(.8) contrast(1.22) saturate(1.16) hue-rotate(-6deg)}
   .w12-earth-shade{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 46% 36%,rgba(186,230,253,.14) 0%,rgba(29,78,216,.16) 36%,rgba(2,8,23,.62) 72%,rgba(1,4,12,.94) 98%);pointer-events:none}
   .w12-earth-rim{position:absolute;inset:-2px;border-radius:50%;background:radial-gradient(circle at 48% 36%,transparent 60%,rgba(125,211,252,.22) 70%,rgba(56,189,248,.38) 73%,rgba(15,23,42,.95) 77%);filter:blur(4px);pointer-events:none}
-  .w12-earth-pin{position:absolute;left:48%;top:38%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 10px rgba(66,133,244,.95),0 0 22px rgba(26,115,232,.75);opacity:0;animation:msPinFadeIn 1.8s ease 6.8s forwards;pointer-events:none}
-  .w12-earth-pin::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:rgba(66,133,244,.42);border:1px solid rgba(138,180,248,.85);animation:msPulse 2.2s ease-out 7.4s infinite}
+  .w12-earth-pin{position:absolute;left:48%;top:38%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 10px rgba(66,133,244,.95),0 0 22px rgba(26,115,232,.75);opacity:0;pointer-events:none}
+  #mobShell.boot-go .w12-earth-pin{animation:msPinFadeIn .9s ease 2.6s forwards}
+  .w12-earth-pin::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:rgba(66,133,244,.42);border:1px solid rgba(138,180,248,.85)}
+  #mobShell.boot-go .w12-earth-pin::after{animation:msPulse 2.2s ease-out 3.1s infinite}
   .w12-sat-orbit{position:absolute;inset:-14px;border-radius:50%;animation:msSatOrbit 60s linear infinite;pointer-events:none}
   .w12-sat{position:absolute;top:0;left:50%;width:14px;height:9px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 3px rgba(186,230,253,.8));animation:msSatCounter 60s linear infinite}
-  /* SYNCHRONIZED BOOT CHOREOGRAPHY (.boot-go) */
+  /* SYNCHRONIZED LOGO + S-GLINT */
   .w12-logo-wrap{position:absolute;left:50%;top:41%;width:78%;max-width:300px;transform:translate(-50%,-50%);z-index:3;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;transition:top .18s ease,transform .15s}
   .w12-logo-wrap.dragging{z-index:120!important;transition:none!important;transform:translate(-50%,-50%) scale(1.04);filter:drop-shadow(0 0 14px rgba(56,189,248,.65))}
   .w12-logo{display:block;width:100%;height:auto;object-fit:contain;pointer-events:none;opacity:0}
@@ -283,17 +286,23 @@
     return url ? `<img src="${esc(url)}" alt="">` : (sizeSm ? esc(String(nm).trim().charAt(0).toUpperCase() || '?') : `<b>${esc(String(nm).trim().charAt(0).toUpperCase() || '?')}</b>`);
   };
 
-  // Satu titik pemicu agar Sound, Logo, Start Shockwave/Comet, S-Glint, dan Menu Icons benar-benar seirama
+  // Satu pemicu boot: Sound + Logo + Start Shockwave/Comet + Earth Zoom/Spin/Radar + S-Glint + Icons
   function startHarmonizedBoot() {
     if (bootFxStarted) return;
     bootFxStarted = true;
-    const shell = $('mobShell');
+    const shell = $('mobShell'), grid = $('msEarthGrid');
     const snd = new Audio('assets/windows11.mp3');
     snd.volume = 0.85;
     const fire = () => {
       shell?.classList.remove('boot-go');
       void shell?.offsetWidth;
       shell?.classList.add('boot-go');
+      if (grid) {
+        grid.animate([
+          { transform:`translate(${earthEnd.x - 190}px, ${earthEnd.y}px)` },
+          { transform:`translate(${earthEnd.x}px, ${earthEnd.y}px)` }
+        ], { duration: 2800, easing:'cubic-bezier(.16,.84,.24,1)', fill:'forwards' });
+      }
     };
     snd.play().then(fire).catch(() => {
       fire();
@@ -329,7 +338,7 @@
       <div id="msSun" class="w12-sun"></div>
       <div id="msMoon" class="w12-moon"></div>
       <div class="w12-glow"></div>
-      <div class="w12-earth-wrap intro" id="msEarthWrap" aria-hidden="true">
+      <div class="w12-earth-wrap" id="msEarthWrap" aria-hidden="true">
         <div class="w12-earth-atmo"></div>
         <div class="w12-earth" id="msEarthBox">
           <div class="w12-earth-grid" id="msEarthGrid"></div>
@@ -623,17 +632,9 @@
       grid.innerHTML = html;
     }
     const bw = box.clientWidth || 360, bh = box.clientHeight || 360;
-    const endX = +(bw * 0.48 - (256 + fx * 256)).toFixed(1);
-    const endY = +(bh * 0.38 - (256 + fy * 256)).toFixed(1);
-    if (!globeSpinDone) {
-      globeSpinDone = true;
-      grid.animate([
-        { transform:`translate(${endX - 240}px, ${endY}px)` },
-        { transform:`translate(${endX}px, ${endY}px)` }
-      ], { duration: 9200, easing:'cubic-bezier(.12,.82,.22,1)', fill:'forwards' });
-    } else {
-      grid.style.transform = `translate(${endX}px, ${endY}px)`;
-    }
+    earthEnd.x = +(bw * 0.48 - (256 + fx * 256)).toFixed(1);
+    earthEnd.y = +(bh * 0.38 - (256 + fy * 256)).toFixed(1);
+    grid.style.transform = `translate(${earthEnd.x}px, ${earthEnd.y}px)`;
   }
 
   async function sampleSpeed() {
@@ -967,9 +968,9 @@
       isMounted = true;
       const st = document.createElement('style'); st.id = 'qmapsMobShellCss'; st.textContent = CSS; document.head.appendChild(st);
       document.body.insertAdjacentHTML('beforeend', HTML);
-      installFetchHook(); buildIcons(); bindGreetDrag(); bindLogoDrag(); renderNotifs(); renderRecs(); renderCalendar(); bindPullToRefresh();
+      installFetchHook(); updateEarthBg(); buildIcons(); bindGreetDrag(); bindLogoDrag(); renderNotifs(); renderRecs(); renderCalendar(); bindPullToRefresh();
       $('msMainLogo')?.addEventListener('load', placeLogo);
-      updateEarthBg(); sampleSpeed(); updateSkyBodies();
+      sampleSpeed(); updateSkyBodies();
       auroraTimer = setTimeout(cycleAurora, 14000);
       cometTimer = setTimeout(launchRandomComet, 2200);
       if (!earthTimer) earthTimer = setInterval(() => { updateEarthBg(); updateSkyBodies(); updateGreeting(); }, 8000);

@@ -47,9 +47,11 @@
   }
   window.playPortalWakeupSound = (force = false, x = null, y = null, intensity = 'click') => {
     const now = Date.now(); if (!force && now - (window.__QMAPS_LAST_WAKEUP_TS__ || 0) < 30) return; window.__QMAPS_LAST_WAKEUP_TS__ = now;
-    let combo = 1, vol = 0.08;
-    if (intensity === 'click') { __clickCombo = (now - __lastComboTs < 600) ? (__clickCombo + 1) : 1; __lastComboTs = now; combo = __clickCombo; vol = Math.min(1, 0.16 + (combo - 1) * 0.12); }
-    try { const sfx = initPortalHoloAudio().cloneNode(); sfx.volume = vol; sfx.play?.().catch(() => {}); } catch (_) {}
+    let combo = 1;
+    if (intensity === 'click') {
+      __clickCombo = (now - __lastComboTs < 600) ? (__clickCombo + 1) : 1; __lastComboTs = now; combo = __clickCombo;
+      try { const sfx = initPortalHoloAudio().cloneNode(); sfx.volume = Math.min(1, 0.16 + (combo - 1) * 0.12); sfx.play?.().catch(() => {}); } catch (_) {}
+    }
     if (x === null || y === null) { const a = document.activeElement; if (a && a !== document.body && a.getBoundingClientRect) { const r = a.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2; } else { x = window.innerWidth / 2; y = window.innerHeight / 2; } }
     spawnPortalElectricSparks(x, y, intensity, combo);
   };
@@ -57,7 +59,11 @@
 
   const bindGlobalMenuClickSound = () => {
     if (window.__QMAPS_PORTAL_MENU_AUDIO_BOUND__) return; window.__QMAPS_PORTAL_MENU_AUDIO_BOUND__ = true;
-    document.addEventListener('pointerdown', e => window.playPortalWakeupSound(false, e.clientX, e.clientY, 'click'), true);
+    document.addEventListener('pointerdown', e => {
+      const btn = e.target?.closest?.('button, [role="button"]');
+      if (!btn || btn.disabled) return;
+      window.playPortalWakeupSound(false, e.clientX, e.clientY, 'click');
+    }, true);
   };
   const bindTabVisibilityGuard = () => { if (!window.__QMAPS_VISIBILITY_GUARD_BOUND__) { window.__QMAPS_VISIBILITY_GUARD_BOUND__ = true; document.addEventListener('visibilitychange', () => { if (document.hidden) { window.stopOrgTeamAutoplay?.(false, false); window.QmapsFaceFX?.stopHeartbeatAudio?.(); } }); } };
   const releaseStuckBootOverlay = () => {
@@ -180,7 +186,7 @@
   };
 
   const ARROW_ICON = `<svg class="sap-arrow w-2.5 h-2.5 shrink-0" viewBox="0 0 10 10" fill="currentColor"><path d="M2 1.2L8.4 5 2 8.8V1.2z"/></svg>`;
-  const QMAPS_LOGO_HTML = `<div id="ryCubeLogoWrap" class="ry-cube-clean-wrap select-none" title="Q-MAPS Portal" onmouseenter="window.playPortalWakeupSound?.(true,null,null,'idle')"><img src="${QMAPS_LOGO_PNG}" alt="RY Cube" class="ry-cube-clean-img" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');" /><span class="hidden text-[10px] font-black text-[#0f2d59]">RY</span></div>`;
+  const QMAPS_LOGO_HTML = `<div id="ryCubeLogoWrap" class="ry-cube-clean-wrap select-none" title="Q-MAPS Portal"><img src="${QMAPS_LOGO_PNG}" alt="RY Cube" class="ry-cube-clean-img" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden');" /><span class="hidden text-[10px] font-black text-[#0f2d59]">RY</span></div>`;
 
   const DASHBOARD_HTML = `
   <div id="appShell" class="sap-shell hidden flex flex-col">

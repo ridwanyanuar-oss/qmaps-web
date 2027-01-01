@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Matched 14px Glass Taskbars + Spaced Side Menu + Slower Smooth Globe Spin
+// QMAPS MOBILE SHELL - Auto-Centered Logo (Equal Gap Between User Name & Earth)
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -98,7 +98,6 @@
   .w12-sun{position:absolute;width:13px;height:13px;border-radius:50%;margin:-6.5px 0 0 -6.5px;background:radial-gradient(circle,rgba(255,253,242,.98) 0%,rgba(253,224,71,.82) 50%,rgba(245,158,11,0) 100%);box-shadow:0 0 14px 4px rgba(254,240,138,.48),0 0 34px 11px rgba(245,158,11,.22);opacity:.78;display:none;z-index:1}
   .w12-moon{position:absolute;width:14px;height:14px;border-radius:50%;margin:-7px 0 0 -7px;background:radial-gradient(circle at 34% 34%,rgba(248,250,252,.9) 0%,rgba(203,213,225,.65) 60%,rgba(100,116,139,.4) 100%);box-shadow:0 0 10px 2px rgba(226,232,240,.3);opacity:.72;display:none;z-index:1}
   .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 22% 76%,rgba(56,189,248,.16),transparent 52%)}
-  /* EARTH — SOFT REALISTIC ATMOSPHERIC HORIZON & SLOWER ZOOM FADE */
   .w12-earth-wrap{position:absolute;left:-24%;bottom:-14%;width:118vw;max-width:450px;aspect-ratio:1/1;transform-origin:50% 50%;will-change:transform,opacity;z-index:1}
   .w12-earth-wrap.intro{animation:msEarthSoftZoom 7.8s cubic-bezier(.16,.84,.24,1) forwards}
   .w12-earth-atmo{position:absolute;inset:-18px;border-radius:50%;background:radial-gradient(circle,transparent 58%,rgba(56,189,248,.22) 67%,rgba(96,165,250,.36) 71%,rgba(29,78,216,.14) 78%,transparent 86%);filter:blur(12px);pointer-events:none}
@@ -111,7 +110,8 @@
   .w12-earth-pin::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:rgba(66,133,244,.42);border:1px solid rgba(138,180,248,.85);animation:msPulse 2.2s ease-out 7.4s infinite}
   .w12-sat-orbit{position:absolute;inset:-14px;border-radius:50%;animation:msSatOrbit 60s linear infinite;pointer-events:none}
   .w12-sat{position:absolute;top:0;left:50%;width:14px;height:9px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 3px rgba(186,230,253,.8));animation:msSatCounter 60s linear infinite}
-  .w12-logo{position:absolute;left:50%;top:48%;width:82%;max-width:320px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none;z-index:2}
+  /* LOGO DI ANTARA NAMA USER & BUMI (FALLBACK top:41%, AKURAT VIA placeLogo()) */
+  .w12-logo{position:absolute;left:50%;top:41%;width:78%;max-width:300px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none;z-index:2;transition:top .2s ease}
   .w12-desk{position:relative;z-index:2;flex:1;overflow:hidden;touch-action:none}
   .w12-icons{position:absolute;inset:0;z-index:2}
   .w12-ptr{position:fixed;left:50%;top:-62px;transform:translateX(-50%);width:42px;height:42px;border-radius:50%;background:rgba(14,165,233,.28);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1.5px solid rgba(186,230,253,.7);box-shadow:0 8px 24px rgba(2,132,199,.5),inset 0 1px 0 rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:130;pointer-events:none;transition:top .18s ease}
@@ -295,7 +295,7 @@
         </div>
         <div class="w12-sat-orbit"><span class="w12-sat">${SAT_SVG}</span></div>
       </div>
-      <img class="w12-logo" src="qmapsportal.png" alt="Q-MAPS">
+      <img id="msMainLogo" class="w12-logo" src="qmapsportal.png" alt="Q-MAPS">
     </div>
     <div class="w12-desk" id="winDesk">
       <div class="w12-greet" id="w12Greet">
@@ -443,12 +443,22 @@
     return { lat: has ? la : -3.3194, lng: has ? ln : 114.5908, has };
   };
 
+  // Menempatkan qmapsportal.png persis di tengah antara batas bawah nama user & tepi atas Bumi
+  function placeLogo() {
+    const lg = $('msMainLogo'), nm = $('greetName'), er = $('msEarthWrap');
+    if (!lg || !nm || !er) return;
+    const topY = nm.getBoundingClientRect().bottom;
+    const botY = er.offsetTop; // offsetTop tidak terpengaruh animasi scale zoom-in Bumi
+    if (botY > topY + 20) lg.style.top = ((topY + botY) / 2).toFixed(1) + 'px';
+  }
+
   function updateGreeting() {
     const now = new Date(), hr = now.getHours();
     const hi = hr >= 5 && hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : hr < 21 ? 'Good Evening' : 'Good Night';
     if ($('greetDay')) $('greetDay').textContent = DAYS_EN[now.getDay()];
     if ($('greetHi')) $('greetHi').textContent = hi;
     if ($('greetName')) $('greetName').textContent = curUser?.name || curUser?.nik || '-';
+    placeLogo();
   }
 
   function cycleAurora() {
@@ -660,6 +670,7 @@
     const cw = cellW(), [gc, grw] = deskLayout.greet || DEF_G;
     gr.style.width = (cw * G_COLS - 4) + 'px'; gr.style.height = (ROW_H * G_ROWS) + 'px';
     gr.style.left = (PAD_X + gc * cw + 2) + 'px'; gr.style.top = (PAD_Y + grw * ROW_H + 24) + 'px';
+    requestAnimationFrame(placeLogo);
   }
   function bindGreetDrag() {
     const gr = $('w12Greet'); if (!gr) return;
@@ -854,7 +865,7 @@
       cometTimer = setTimeout(launchRandomComet, 2200);
       if (!earthTimer) earthTimer = setInterval(() => { updateEarthBg(); updateSkyBodies(); updateGreeting(); }, 8000);
       if (!spdTimer) spdTimer = setInterval(sampleSpeed, 3000);
-      window.addEventListener('resize', () => { buildIcons(); updateEarthBg(); });
+      window.addEventListener('resize', () => { buildIcons(); updateEarthBg(); placeLogo(); });
 
       const updClks = () => {
         const n = new Date(), d = p2(n.getDate()), mo = p2(n.getMonth() + 1), y = n.getFullYear(), hm = `${p2(n.getHours())}:${p2(n.getMinutes())}:${p2(n.getSeconds())}`;
@@ -920,6 +931,7 @@
     $('msHomeAva').innerHTML = userAvatarHtml(true);
     $('msUserDetail').innerHTML = `<b>NIK:</b> ${esc(curUser.nik||'-')}<br><b>Nama:</b> ${esc(nm)}<br><b>Jabatan:</b> ${esc(curUser.position||'-')}<br><b>Region:</b> ${esc(reg)}<br><b>Warehouse:</b> ${esc(wh)}<br><b>Device:</b> ${esc(window.state?.deviceId||'-')}`;
     buildIcons(); updateGreeting();
+    requestAnimationFrame(placeLogo);
     try { stockCache = JSON.parse(localStorage.getItem(K_STOCK) || '[]'); } catch { stockCache = []; }
     fillBrands(); renderStock(); renderHistory(); renderPerf();
   };

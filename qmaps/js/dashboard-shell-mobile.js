@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Half-Screen Glass Win10 Start + SVG Power Icon + Centered Weather/AQI
+// QMAPS MOBILE SHELL - Clean Weather Deck + Left-Bottom Earth Intro Spin + Direct Hard Refresh Sync Btn
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -53,7 +53,7 @@
   let lastEarthKey = '', lastWxKey = '', liveSpeed = '';
   const notifs = [
     { t:'Tahan lama ikon/cuaca untuk pindah posisi.', time:'Tips' },
-    { t:'Tarik dari atas ke bawah untuk Hard Refresh.', time:'Tips' }
+    { t:'Tarik dari atas ke bawah atau klik Spinner untuk Hard Refresh.', time:'Tips' }
   ];
 
   const logMsg = (m) => {
@@ -68,49 +68,53 @@
   @keyframes msSpin{to{transform:rotate(360deg)}}
   @keyframes msPulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.8);opacity:0}}
   @keyframes msTwinkle{0%,100%{opacity:.42}50%{opacity:.95}}
+  @keyframes msEarthArrive{0%{transform:scale(.58) rotate(-42deg) translate(-12%,-22%);opacity:.75}65%{transform:scale(1.06) rotate(4deg) translate(1%,1%);opacity:1}100%{transform:scale(1) rotate(0deg) translate(0,0);opacity:1}}
   .ms-spin{animation:msSpin .75s linear infinite}
   #mobShell{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 55% 40%,#071428 0%,#030712 65%,#010206 100%);color:#eef2ff;font-family:'Courier New',Courier,monospace;z-index:50;overflow:hidden}
   #mobShell *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   .w12-bg{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-  .w12-scene{position:absolute;inset:0;transform-origin:50% 50%;transition:transform .55s cubic-bezier(.2,.8,.2,1);will-change:transform}
-  .w12-scene.panning{transition:none!important}
-  .w12-stars{position:absolute;inset:-140%;background-size:240px 240px;background-repeat:repeat;animation:msTwinkle 6s ease-in-out infinite;background-image:
-    radial-gradient(1.2px 1.2px at 20px 30px,#fff,transparent),radial-gradient(1px 1px at 90px 70px,#bae6fd,transparent),
-    radial-gradient(1.5px 1.5px at 160px 40px,#fff,transparent),radial-gradient(1px 1px at 210px 120px,#e0f2fe,transparent),
-    radial-gradient(1.3px 1.3px at 50px 150px,#fff,transparent),radial-gradient(1px 1px at 130px 190px,#bae6fd,transparent),
-    radial-gradient(1.4px 1.4px at 190px 210px,#fff,transparent),radial-gradient(1px 1px at 70px 220px,#e0f2fe,transparent)}
-  .w12-sun{position:absolute;width:14px;height:14px;border-radius:50%;margin:-7px 0 0 -7px;background:radial-gradient(circle,#fff 0%,#fef9c3 48%,#fde047 100%);box-shadow:0 0 8px 2px rgba(255,255,255,.92),0 0 22px 6px rgba(253,224,71,.55),0 0 48px 14px rgba(245,158,11,.22);display:none}
-  .w12-sun::after{content:"";position:absolute;left:50%;top:50%;width:52px;height:1.5px;transform:translate(-50%,-50%);background:linear-gradient(90deg,transparent,rgba(255,251,235,.55),transparent)}
-  .w12-moon{position:absolute;width:16px;height:16px;border-radius:50%;margin:-8px 0 0 -8px;background:radial-gradient(circle at 32% 32%,#fff 0%,#e2e8f0 58%,#64748b 100%);box-shadow:0 0 10px 2px rgba(226,232,240,.5),0 0 24px rgba(148,163,184,.25);display:none}
-  .w12-glow{position:absolute;inset:-60%;background:radial-gradient(circle at 50% 68%,rgba(56,189,248,.16),transparent 42%)}
-  .w12-earth{position:absolute;left:50%;bottom:-30%;transform:translateX(-50%);width:128vw;max-width:490px;aspect-ratio:1/1;border-radius:50%;overflow:hidden;border:1.5px solid rgba(186,230,253,.62);box-shadow:0 0 26px rgba(56,189,248,.68),0 0 70px rgba(37,99,235,.48),inset 14px 20px 44px rgba(186,230,253,.32),inset -28px -32px 68px rgba(2,6,23,.92);background:#041022}
+  .w12-stars{position:absolute;inset:0;animation:msTwinkle 6s ease-in-out infinite;background-image:
+    radial-gradient(1.2px 1.2px at 12% 14%,#fff,transparent),radial-gradient(1px 1px at 26% 24%,#bae6fd,transparent),
+    radial-gradient(1.5px 1.5px at 41% 10%,#fff,transparent),radial-gradient(1px 1px at 58% 22%,#e0f2fe,transparent),
+    radial-gradient(1.3px 1.3px at 72% 14%,#fff,transparent),radial-gradient(1px 1px at 86% 28%,#bae6fd,transparent),
+    radial-gradient(1.4px 1.4px at 18% 39%,#fff,transparent),radial-gradient(1px 1px at 82% 40%,#e0f2fe,transparent),
+    radial-gradient(1.2px 1.2px at 48% 36%,#fff,transparent),radial-gradient(1px 1px at 92% 16%,#fff,transparent)}
+  .w12-sun{position:absolute;width:16px;height:16px;border-radius:50%;margin:-8px 0 0 -8px;background:radial-gradient(circle,#fff 0%,#fef9c3 46%,#fde047 100%);box-shadow:0 0 10px 3px rgba(255,255,255,.95),0 0 26px 8px rgba(253,224,71,.62),0 0 58px 18px rgba(245,158,11,.28);display:none;z-index:1}
+  .w12-sun::after{content:"";position:absolute;left:50%;top:50%;width:58px;height:1.5px;transform:translate(-50%,-50%);background:linear-gradient(90deg,transparent,rgba(255,251,235,.65),transparent)}
+  .w12-moon{position:absolute;width:18px;height:18px;border-radius:50%;margin:-9px 0 0 -9px;background:radial-gradient(circle at 32% 32%,#fff 0%,#e2e8f0 58%,#64748b 100%);box-shadow:0 0 12px 3px rgba(226,232,240,.65),0 0 28px rgba(148,163,184,.3);display:none;z-index:1}
+  .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 22% 82%,rgba(56,189,248,.22),transparent 48%)}
+  /* EARTH DEFAULT BOTTOM-LEFT + SLOW SPIN ARRIVAL ON HARD REFRESH */
+  .w12-earth{position:absolute;left:-24%;bottom:-26%;width:118vw;max-width:450px;aspect-ratio:1/1;border-radius:50%;overflow:hidden;border:1.5px solid rgba(186,230,253,.62);box-shadow:0 0 28px rgba(56,189,248,.7),0 0 74px rgba(37,99,235,.48),inset 14px 20px 44px rgba(186,230,253,.32),inset -28px -32px 68px rgba(2,6,23,.92);background:#041022;transform-origin:50% 50%;will-change:transform}
+  .w12-earth.intro{animation:msEarthArrive 3.2s cubic-bezier(.16,.84,.24,1) forwards}
   .w12-earth-grid{position:absolute;display:grid;grid-template-columns:repeat(3,256px);grid-template-rows:repeat(3,256px);width:768px;height:768px;will-change:transform}
-  .w12-earth-grid img{width:256px;height:256px;display:block;filter:brightness(.78) contrast(1.22) saturate(1.16) hue-rotate(-6deg)}
-  .w12-earth-shade{position:absolute;inset:0;background:radial-gradient(circle at 50% 30%,rgba(186,230,253,.18) 0%,rgba(29,78,216,.2) 34%,rgba(2,8,23,.72) 72%,rgba(1,4,12,.95) 100%);pointer-events:none}
+  .w12-earth-grid img{width:256px;height:256px;display:block;filter:brightness(.8) contrast(1.22) saturate(1.16) hue-rotate(-6deg)}
+  .w12-earth-shade{position:absolute;inset:0;background:radial-gradient(circle at 46% 36%,rgba(186,230,253,.16) 0%,rgba(29,78,216,.18) 36%,rgba(2,8,23,.68) 74%,rgba(1,4,12,.94) 100%);pointer-events:none}
   .w12-earth-rim{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 18px 34px -8px rgba(125,211,252,.65),inset -10px 6px 24px rgba(56,189,248,.22);pointer-events:none}
-  .w12-earth-pin{position:absolute;left:50%;top:32%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#fbbf24;border:1.5px solid #fff;box-shadow:0 0 10px #fbbf24,0 0 20px rgba(251,191,36,.85);pointer-events:none}
+  .w12-earth-pin{position:absolute;left:48%;top:44%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fbbf24;border:1.5px solid #fff;box-shadow:0 0 10px #fbbf24,0 0 22px rgba(251,191,36,.9);pointer-events:none}
   .w12-earth-pin::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:1.5px solid #fbbf24;animation:msPulse 1.8s ease-out infinite}
-  .w12-logo{position:absolute;left:50%;top:48%;width:82%;max-width:320px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none}
+  .w12-logo{position:absolute;left:50%;top:48%;width:82%;max-width:320px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none;z-index:2}
   .w12-desk{position:relative;z-index:2;flex:1;overflow:hidden;touch-action:none}
   .w12-icons{position:absolute;inset:0;z-index:2}
+  /* BLUE GLASS PULL-TO-REFRESH SPINNER */
   .w12-ptr{position:fixed;left:50%;top:-62px;transform:translateX(-50%);width:42px;height:42px;border-radius:50%;background:rgba(14,165,233,.28);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1.5px solid rgba(186,230,253,.7);box-shadow:0 8px 24px rgba(2,132,199,.5),inset 0 1px 0 rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:130;pointer-events:none;transition:top .18s ease}
   .w12-ptr.on{top:18px}
   .w12-ptr i{width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(186,230,253,.3);border-top-color:#e0f2fe;border-right-color:#38bdf8;display:block;animation:msSpin .7s linear infinite}
-  .w12-wx{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.92);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,sans-serif}
-  .w12-wx.dragging{z-index:120!important;transition:none!important;transform:scale(1.06);filter:drop-shadow(0 0 12px rgba(56,189,248,.65))}
-  .w12-wx-row{display:flex;align-items:center;justify-content:center;gap:6px;width:100%}
-  .w12-wx-ico{font-size:30px;line-height:1}
-  .w12-wx-temp{font-size:30px;font-weight:400;line-height:1;color:#fff}
-  .w12-wx-desc{font-size:8.5px;color:#7dd3fc;font-weight:700}
-  .w12-wx-loc{font-size:7.6px;font-weight:700;color:#e0f2fe;max-width:100%;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-  .w12-aqi-wrap{width:64%;max-width:126px;margin:2px auto 0}
-  .w12-aqi-bar{position:relative;height:4.5px;border-radius:99px;background:linear-gradient(90deg,#22c55e 0%,#eab308 32%,#f97316 58%,#ef4444 80%,#a855f7 100%);box-shadow:0 0 6px rgba(0,0,0,.45)}
-  .w12-aqi-dot{position:absolute;top:50%;left:15%;width:8px;height:8px;border-radius:50%;background:#fff;border:1.5px solid #0f172a;transform:translate(-50%,-50%);box-shadow:0 0 6px #fff;transition:left .4s}
-  .w12-aqi-lbl{font-size:7.2px;font-weight:700;color:#86efac;margin-top:2px;white-space:nowrap}
-  .w12-wx-dt{display:flex;flex-direction:column;align-items:center;line-height:1.08;margin-top:3px;font-variant-numeric:tabular-nums}
-  .w12-wx-date{font-size:13px;font-weight:600;color:#e0f2fe}
-  .w12-wx-time{font-size:15px;font-weight:700;color:#fff;letter-spacing:.02em}
-  .w12-wx-day{font-size:11px;font-weight:600;color:#93c5fd;margin-top:1px}
+  /* SIMPLE & PROFESSIONAL WEATHER DECK */
+  .w12-wx{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:2px 4px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 1px 8px rgba(0,0,0,.78);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  .w12-wx.dragging{z-index:120!important;transition:none!important;transform:scale(1.05);filter:drop-shadow(0 0 10px rgba(56,189,248,.6))}
+  .w12-wx-row{display:flex;align-items:center;justify-content:center;gap:7px}
+  .w12-wx-ico{font-size:26px;line-height:1}
+  .w12-wx-temp{font-size:31px;font-weight:300;line-height:1;color:#fff;letter-spacing:-.02em}
+  .w12-wx-cond{font-size:9.5px;font-weight:600;color:#7dd3fc}
+  .w12-wx-loc{font-size:8.2px;font-weight:500;color:#e2e8f0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.92}
+  .w12-aqi-wrap{display:flex;align-items:center;justify-content:center;gap:6px;width:82%;max-width:154px;margin-top:1px}
+  .w12-aqi-bar{position:relative;flex:1;height:3px;border-radius:99px;background:linear-gradient(90deg,#22c55e,#eab308,#f97316,#ef4444,#a855f7)}
+  .w12-aqi-dot{position:absolute;top:50%;left:15%;width:7px;height:7px;border-radius:50%;background:#fff;border:1px solid #0f172a;transform:translate(-50%,-50%);transition:left .4s}
+  .w12-aqi-lbl{font-size:7.6px;font-weight:600;color:#86efac;white-space:nowrap}
+  .w12-wx-dt{display:flex;flex-direction:column;align-items:center;line-height:1.15;margin-top:4px;font-variant-numeric:tabular-nums}
+  .w12-wx-time{font-size:15px;font-weight:600;color:#fff;letter-spacing:.03em}
+  .w12-wx-date{font-size:9.2px;font-weight:500;color:#cbd5e1}
+  /* DESKTOP ICONS */
   .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:left .18s ease,top .18s ease,background .15s,transform .12s;user-select:none;-webkit-user-select:none;width:64px}
   .w12-desk .w12-ico{position:absolute;touch-action:none}
   .w12-ico.dragging{z-index:120!important;transition:none!important;transform:scale(1.12);opacity:.92;background:rgba(56,189,248,.22);border-color:rgba(125,211,252,.6);box-shadow:0 12px 28px rgba(0,0,0,.55)}
@@ -257,17 +261,15 @@
   <div id="mobShell">
     <div id="w12Ptr" class="w12-ptr"><i></i></div>
     <div class="w12-bg">
-      <div class="w12-scene" id="w12BgScene">
-        <div class="w12-stars"></div>
-        <div id="msSun" class="w12-sun"></div>
-        <div id="msMoon" class="w12-moon"></div>
-        <div class="w12-glow"></div>
-        <div class="w12-earth" id="msEarthBox" aria-hidden="true">
-          <div class="w12-earth-grid" id="msEarthGrid"></div>
-          <div class="w12-earth-shade"></div>
-          <div class="w12-earth-rim"></div>
-          <span class="w12-earth-pin"></span>
-        </div>
+      <div class="w12-stars"></div>
+      <div id="msSun" class="w12-sun"></div>
+      <div id="msMoon" class="w12-moon"></div>
+      <div class="w12-glow"></div>
+      <div class="w12-earth intro" id="msEarthBox" aria-hidden="true">
+        <div class="w12-earth-grid" id="msEarthGrid"></div>
+        <div class="w12-earth-shade"></div>
+        <div class="w12-earth-rim"></div>
+        <span class="w12-earth-pin"></span>
       </div>
       <img class="w12-logo" src="qmapsportal.png" alt="Q-MAPS">
     </div>
@@ -276,17 +278,16 @@
         <div class="w12-wx-row">
           <span class="w12-wx-ico" id="wxIco">⛅</span>
           <span class="w12-wx-temp" id="wxTemp">--°</span>
+          <span class="w12-wx-cond" id="wxDesc">...</span>
         </div>
-        <div class="w12-wx-desc" id="wxDesc">Memuat cuaca...</div>
-        <div class="w12-wx-loc" id="wxLoc">Kalimantan Selatan, Banjarmasin</div>
+        <div class="w12-wx-loc" id="wxLoc">Banjarmasin</div>
         <div class="w12-aqi-wrap">
           <div class="w12-aqi-bar"><span class="w12-aqi-dot" id="wxAqiDot"></span></div>
-          <div class="w12-aqi-lbl" id="wxAqi">Kualitas Udara (--)</div>
+          <span class="w12-aqi-lbl" id="wxAqi">AQI --</span>
         </div>
         <div class="w12-wx-dt">
-          <span class="w12-wx-date" id="wxDate">--/--/----</span>
           <span class="w12-wx-time" id="wxTime">--:--:--</span>
-          <span class="w12-wx-day" id="wxDay">-</span>
+          <span class="w12-wx-date" id="wxDate">-</span>
         </div>
       </div>
       <div class="w12-icons" id="winDeskIcons"></div>
@@ -406,7 +407,7 @@
       </div>
       <div class="w11-tb-right">
         <button type="button" id="msNetBtn" class="w11-tray-ico" title="Wi-Fi / Jaringan"></button>
-        <button type="button" id="msSyncBtn" class="w11-tray-ico" title="Sync In-Place">
+        <button type="button" id="msSyncBtn" class="w11-tray-ico" title="Hard Refresh">
           <svg id="msSyncIcon" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span id="msSyncBadge" class="w11-sbadge"></span>
         </button>
@@ -429,23 +430,26 @@
     return { lat: has ? la : -3.3194, lng: has ? ln : 114.5908, has };
   };
 
+  // Real-time Sun (06:00-18:00) & Moon (18:00-06:00) positioned visibly in open sky
   function updateSkyBodies() {
     const sunEl = $('msSun'), moonEl = $('msMoon'); if (!sunEl || !moonEl) return;
     const now = new Date(), hr = now.getHours() + now.getMinutes() / 60;
     const sunArc = (hr - 6) / 12;
-    if (sunArc >= -0.05 && sunArc <= 1.05) {
-      sunEl.style.left = (12 + sunArc * 76).toFixed(1) + '%';
-      sunEl.style.top = (54 - Math.sin(Math.max(0, Math.min(1, sunArc)) * Math.PI) * 38).toFixed(1) + '%';
+    if (sunArc >= 0 && sunArc <= 1) {
+      sunEl.style.left = (18 + sunArc * 64).toFixed(1) + '%';
+      sunEl.style.top = (42 - Math.sin(sunArc * Math.PI) * 26).toFixed(1) + '%';
       sunEl.style.display = 'block';
-    } else sunEl.style.display = 'none';
-    const moonArc = (((hr + 12) % 24) - 6) / 12;
-    if (moonArc >= -0.05 && moonArc <= 1.05) {
-      moonEl.style.left = (12 + moonArc * 76).toFixed(1) + '%';
-      moonEl.style.top = (50 - Math.sin(Math.max(0, Math.min(1, moonArc)) * Math.PI) * 34).toFixed(1) + '%';
+      moonEl.style.display = 'none';
+    } else {
+      const mHr = hr >= 18 ? hr - 18 : hr + 6, mArc = Math.max(0, Math.min(1, mHr / 12));
+      moonEl.style.left = (18 + mArc * 64).toFixed(1) + '%';
+      moonEl.style.top = (42 - Math.sin(mArc * Math.PI) * 24).toFixed(1) + '%';
       moonEl.style.display = 'block';
-    } else moonEl.style.display = 'none';
+      sunEl.style.display = 'none';
+    }
   }
 
+  // Exact Web Mercator 3x3 Earth aligned under pin (left:48%, top:44%)
   function updateEarthBg() {
     const box = $('msEarthBox'), grid = $('msEarthGrid'); if (!box || !grid) return;
     const { lat, lng, has } = getCoords(), z = has ? 7 : 5, n = Math.pow(2, z);
@@ -461,7 +465,7 @@
       grid.innerHTML = html;
     }
     const bw = box.clientWidth || 360, bh = box.clientHeight || 360;
-    grid.style.transform = `translate(${(bw * 0.5 - (256 + fx * 256)).toFixed(1)}px, ${(bh * 0.32 - (256 + fy * 256)).toFixed(1)}px)`;
+    grid.style.transform = `translate(${(bw * 0.48 - (256 + fx * 256)).toFixed(1)}px, ${(bh * 0.44 - (256 + fy * 256)).toFixed(1)}px)`;
   }
 
   const wxMeta = (c, prec) => {
@@ -493,18 +497,16 @@
       const aqi = Math.round(aj.current?.us_aqi ?? 0);
       if (aqi > 0) {
         const [lbl, col] = aqiMeta(aqi);
-        if ($('wxAqi')) { $('wxAqi').textContent = `Kualitas Udara (${lbl}) • ${aqi}`; $('wxAqi').style.color = col; }
+        if ($('wxAqi')) { $('wxAqi').textContent = `AQI ${aqi} · ${lbl}`; $('wxAqi').style.color = col; }
         if ($('wxAqiDot')) $('wxAqiDot').style.left = Math.max(4, Math.min(96, (aqi / 200) * 100)) + '%';
       }
     } catch {}
     try {
       const g = await rawFetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=id`);
       const ad = (await g.json()).address || {};
-      const prov = ad.state || '';
       const city = (ad.city || ad.town || ad.county || ad.municipality || '').replace(/^Kota\s+/i, '');
       const kec = ad.city_district || ad.district || ad.subdistrict || '';
-      const kel = ad.village || ad.suburb || ad.neighbourhood || ad.hamlet || '';
-      const parts = [prov, city, kec, kel].filter(Boolean);
+      const parts = [kec, city].filter(Boolean);
       if ($('wxLoc') && parts.length) $('wxLoc').textContent = parts.join(', ');
     } catch {}
   }
@@ -580,77 +582,26 @@
   }
   window.hardRefreshQmapsMobile = hardRefreshApp;
 
-  async function executeInPlaceSync() {
-    updateSyncTask(1);
-    try {
-      await clearBrowserCaches(); const tasks = [];
-      if (navigator.onLine) { tasks.push(syncAll(true)); tasks.push(loadStock(false)); }
-      window.startLiveGpsTracking?.(true); updateEarthBg(); updateWeather(true); updateNetIcon(); updateSkyBodies();
-      if (!$('msTab-maps')?.classList.contains('ms-hide')) updateMap();
-      if (typeof window.manualSyncAll === 'function') tasks.push(Promise.resolve(window.manualSyncAll()));
-      await Promise.allSettled(tasks); renderPerf(); renderRecs();
-      logMsg('Data berhasil disinkronisasi langsung!');
-    } catch (e) { logMsg('Sinkronisasi gagal: ' + (e?.message || e)); }
-    finally { setTimeout(() => updateSyncTask(-1), 250); }
-  }
-
-  function bindSkyPanoramaAndPull() {
-    const desk = $('winDesk'), scene = $('w12BgScene'), ptr = $('w12Ptr'); if (!desk || !scene) return;
-    let panX = 0, panY = 0, scale = 1, resetT = null, holdT = null, panArmed = false, pulling = false;
-    let pts = new Map(), sx = 0, sy = 0, bx = 0, by = 0, startDist = 0, baseScale = 1, pullY = 0, canPull = false;
-    const apply = (instant = false) => {
-      scene.classList.toggle('panning', instant);
-      scene.style.transform = `translate(${panX.toFixed(1)}px, ${panY.toFixed(1)}px) scale(${scale.toFixed(3)})`;
+  // Pull-to-refresh cepat saja (tanpa panorama/cubit/geser background)
+  function bindPullToRefresh() {
+    const desk = $('winDesk'), ptr = $('w12Ptr'); if (!desk) return;
+    let sy = 0, dy = 0, pulling = false;
+    desk.addEventListener('touchstart', e => {
+      if (e.touches.length !== 1 || e.target.closest('.w12-ico,.w12-wx') || !$('winApp')?.classList.contains('closed')) return;
+      sy = e.touches[0].clientY; dy = 0; pulling = sy < innerHeight * 0.6;
+    }, { passive: true });
+    desk.addEventListener('touchmove', e => {
+      if (!pulling) return;
+      dy = e.touches[0].clientY - sy;
+      if (dy > 18) ptr?.classList.add('on');
+    }, { passive: true });
+    const done = () => {
+      if (!pulling) return; pulling = false;
+      if (dy > 75) hardRefreshApp();
+      else ptr?.classList.remove('on');
+      dy = 0;
     };
-    const scheduleReset = () => {
-      clearTimeout(resetT);
-      resetT = setTimeout(() => { panX = 0; panY = 0; scale = 1; apply(false); }, 4000);
-    };
-    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-    desk.addEventListener('pointerdown', e => {
-      if (e.target.closest('.w12-ico,.w12-wx') || !$('winApp')?.classList.contains('closed')) return;
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      clearTimeout(resetT);
-      if (pts.size === 1) {
-        sx = e.clientX; sy = e.clientY; bx = panX; by = panY; pullY = 0; panArmed = false; pulling = false;
-        canPull = e.clientY < innerHeight * 0.55 && scale <= 1.02;
-        holdT = setTimeout(() => { if (pts.size === 1 && !pulling && pullY < 20) { panArmed = true; navigator.vibrate?.(12); } }, 400);
-      } else if (pts.size === 2) {
-        clearTimeout(holdT); panArmed = true; canPull = false; pulling = false; ptr?.classList.remove('on');
-        const [a, b] = [...pts.values()]; startDist = dist(a, b) || 1; baseScale = scale;
-      }
-    });
-    desk.addEventListener('pointermove', e => {
-      if (!pts.has(e.pointerId)) return;
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pts.size === 1) {
-        const dx = e.clientX - sx, dy = e.clientY - sy;
-        pullY = dy;
-        if (!panArmed) {
-          if (canPull && dy > 16 && Math.abs(dy) >= Math.abs(dx)) { pulling = true; clearTimeout(holdT); ptr?.classList.add('on'); }
-          else if (!pulling && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) clearTimeout(holdT);
-          return;
-        }
-        panX = Math.max(-220, Math.min(220, bx + dx));
-        panY = Math.max(-180, Math.min(180, by + dy));
-        apply(true);
-      } else if (pts.size === 2) {
-        const [a, b] = [...pts.values()];
-        scale = Math.max(0.75, Math.min(2.8, baseScale * (dist(a, b) / startDist)));
-        apply(true);
-      }
-    });
-    const end = e => {
-      clearTimeout(holdT);
-      if (!pts.has(e.pointerId)) return;
-      pts.delete(e.pointerId);
-      if (pts.size === 0) {
-        if (pulling && pullY > 75) { pulling = false; canPull = false; hardRefreshApp(); return; }
-        ptr?.classList.remove('on'); panArmed = false; pulling = false; canPull = false;
-        scheduleReset();
-      }
-    };
-    desk.addEventListener('pointerup', end); desk.addEventListener('pointercancel', end);
+    desk.addEventListener('touchend', done); desk.addEventListener('touchcancel', done);
   }
 
   function closePopups() {
@@ -842,12 +793,6 @@
     const arr = getDrafts(), r = arr.find(x => x.local_id === id); if (!r || r.synced) return false;
     try { const res = await fetch(API_INPUT, { method:'POST', headers:authH(), body:JSON.stringify(r) }); if (!res.ok) return false; r.synced = true; r.photo_base64 = ''; setDrafts(arr); renderHistory(); renderPerf(); return true; } catch { return false; }
   }
-  async function syncAll(quiet = false) {
-    if (!navigator.onLine) { if (!quiet) logMsg('Offline: draft aman tersimpan'); return; }
-    const p = getDrafts().filter(x => !x.synced); if (!p.length) { if (!quiet) logMsg('Semua draft sudah terkirim'); return; }
-    let ok = 0; for (const r of p) if (await syncOne(r.local_id)) ok++;
-    if (!quiet || ok > 0) logMsg(ok ? `${ok} data terkirim` : 'Gagal sync / endpoint belum siap');
-  }
   const renderHistory = () => { const el = $('msHistList'); if (!el) return; const a = getDrafts(); el.innerHTML = a.length ? a.slice(0,40).map(r => `<div class="ms-item"><div class="ms-row"><b>${esc(r.outlet_name)}</b><span class="ms-pill ${r.synced?'p-ok':'p-wait'}">${r.synced?'Terkirim':'Pending'}</span></div><div style="color:#94a3b8;margin-top:2px">${esc(r.report_type)} • ${esc(r.brand||'-')} • ${r.qty_pack||0} • ${esc(r.created_at)}</div>${r.note?`<div style="margin-top:2px">${esc(r.note)}</div>`:''}</div>`).join('') : 'Belum ada riwayat input.'; };
   function updateMap() {
     const img = $('msMapImg'), emp = $('msMapEmpty'), txt = $('msGpsTxt'); if (!txt) return;
@@ -880,7 +825,7 @@
       isMounted = true;
       const st = document.createElement('style'); st.id = 'qmapsMobShellCss'; st.textContent = CSS; document.head.appendChild(st);
       document.body.insertAdjacentHTML('beforeend', HTML);
-      installFetchHook(); buildIcons(); bindWeatherDrag(); renderNotifs(); renderRecs(); renderCalendar(); bindSkyPanoramaAndPull();
+      installFetchHook(); buildIcons(); bindWeatherDrag(); renderNotifs(); renderRecs(); renderCalendar(); bindPullToRefresh();
       updateEarthBg(); updateWeather(true); sampleSpeed(); updateSkyBodies();
       if (!earthTimer) earthTimer = setInterval(() => { updateEarthBg(); updateSkyBodies(); }, 8000);
       if (!wxTimer) wxTimer = setInterval(() => updateWeather(true), 180000);
@@ -889,9 +834,8 @@
 
       const updClks = () => {
         const n = new Date(), d = p2(n.getDate()), mo = p2(n.getMonth() + 1), y = n.getFullYear(), hm = `${p2(n.getHours())}:${p2(n.getMinutes())}:${p2(n.getSeconds())}`;
-        if ($('wxDate')) $('wxDate').textContent = `${d}/${mo}/${y}`;
         if ($('wxTime')) $('wxTime').textContent = hm;
-        if ($('wxDay')) $('wxDay').textContent = DAYS_ID[n.getDay()];
+        if ($('wxDate')) $('wxDate').textContent = `${DAYS_ID[n.getDay()]}, ${d}/${mo}/${y}`;
         if ($('winClkTime')) $('winClkTime').textContent = hm;
         if ($('winClkDate')) $('winClkDate').textContent = `${d}/${mo}/${y}`;
       };
@@ -920,7 +864,8 @@
         if (!startOpen && !notifOpen && !calOpen) return;
         if (!e.target.closest('#winStartMenu,#winStartBtn,#winNotifPop,#msBellBtn,#winCalPop,#winClkBtn')) closePopups();
       }, true);
-      $('msSyncBtn').onclick = executeInPlaceSync;
+      // Tombol spinner taskbar langsung Hard Refresh
+      $('msSyncBtn').onclick = hardRefreshApp;
       $('msCallPhoto').onchange = e => compressImg(e.target, 'msCallPrev', d => { photoCall = d; });
       $('msKppPhoto').onchange = e => compressImg(e.target, 'msKppPrev', d => { photoKpp = d; });
       $('msCallSave').onclick = async () => {
@@ -945,7 +890,7 @@
       $('msLogoutBtn').onclick = doLogout; $('winSmPower').onclick = doLogout; $('winSmRailOut').onclick = doLogout;
       const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
       c?.addEventListener?.('change', () => { updateNetIcon(); sampleSpeed(); });
-      window.addEventListener('online', () => { updateNetIcon(); executeInPlaceSync(); });
+      window.addEventListener('online', () => { updateNetIcon(); hardRefreshApp(); });
       window.addEventListener('offline', updateNetIcon);
       if (!mapTimer) mapTimer = setInterval(() => { if (!$('msTab-maps')?.classList.contains('ms-hide')) updateMap(); }, 2500);
     }

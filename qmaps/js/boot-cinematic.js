@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (FULL SLATE CRACKS BEHIND TRANSPARENT UI + OPTIMUS.MP3 1.03x AT 15%)
+// (FULL SLATE CRACKS + OPTIMUS.MP3 1.03x AT 15% + WELCOME.MP3 ON DASHBOARD)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -92,11 +92,11 @@
   const ensureAudioElements = () => {
     if (document.getElementById('bootWelcomeSfx')) return;
     document.body.insertAdjacentHTML('beforeend', `
-      <audio id="bootWelcomeSfx" preload="auto"><source src="assets/welcome.mp3" type="audio/mpeg"><source src="/assets/welcome.mp3" type="audio/mpeg"></audio>
-      <audio id="bootOptimusMp3" preload="auto"><source src="qmaps/optimus.mp3" type="audio/mpeg"><source src="/qmaps/optimus.mp3" type="audio/mpeg"><source src="optimus.mp3" type="audio/mpeg"></audio>
-      <audio id="bootTransformSfx" preload="auto"><source src="transform.mp3" type="audio/mpeg"><source src="/transform.mp3" type="audio/mpeg"><source src="qmaps/transform.mp3" type="audio/mpeg"></audio>
-      <audio id="bootWhooshSfx" preload="auto"><source src="boot-whoosh.mp3" type="audio/mpeg"><source src="/boot-whoosh.mp3" type="audio/mpeg"><source src="qmaps/boot-whoosh.mp3" type="audio/mpeg"></audio>
-      <audio id="bootHoloLoadSfx" preload="auto"><source src="assets/holo-load.mp3" type="audio/mpeg"><source src="/assets/holo-load.mp3" type="audio/mpeg"><source src="qmaps/assets/holo-load.mp3" type="audio/mpeg"></audio>
+      <audio id="bootWelcomeSfx" preload="auto" playsinline><source src="assets/welcome.mp3" type="audio/mpeg"><source src="/assets/welcome.mp3" type="audio/mpeg"></audio>
+      <audio id="bootOptimusMp3" preload="auto" playsinline><source src="qmaps/optimus.mp3" type="audio/mpeg"><source src="/qmaps/optimus.mp3" type="audio/mpeg"><source src="optimus.mp3" type="audio/mpeg"></audio>
+      <audio id="bootTransformSfx" preload="auto" playsinline><source src="transform.mp3" type="audio/mpeg"><source src="/transform.mp3" type="audio/mpeg"><source src="qmaps/transform.mp3" type="audio/mpeg"></audio>
+      <audio id="bootWhooshSfx" preload="auto" playsinline><source src="boot-whoosh.mp3" type="audio/mpeg"><source src="/boot-whoosh.mp3" type="audio/mpeg"><source src="qmaps/boot-whoosh.mp3" type="audio/mpeg"></audio>
+      <audio id="bootHoloLoadSfx" preload="auto" playsinline><source src="assets/holo-load.mp3" type="audio/mpeg"><source src="/assets/holo-load.mp3" type="audio/mpeg"><source src="qmaps/assets/holo-load.mp3" type="audio/mpeg"></audio>
     `);
   };
 
@@ -255,7 +255,6 @@
 
     const triggerElegantLogoEnergize = () => document.querySelectorAll('#qmapsBootOverlay .boot-real-logo').forEach(img => { img.classList.remove('is-energized'); void img.offsetWidth; img.classList.add('is-energized'); });
 
-    // Retakan batu slate penuh di belakang seluruh UI transparan (tanpa card/box/masking kotak)
     function startEarthquakeCracksSequence() {
       if (quakeStarted || bootDismissed) return;
       quakeStarted = true;
@@ -296,7 +295,6 @@
         if (c < cols && r < rows) {
           if (Math.random() > 0.32) pushCrack(grid[r][c], grid[r + 1][c + 1], 1.4 + Math.random() * 1.9, 6, 12, 220);
           else if (Math.random() > 0.45) pushCrack(grid[r][c + 1], grid[r + 1][c], 1.3 + Math.random() * 1.7, 6, 12, 220);
-          // Ranting retakan halus di dalam lempengan
           if (Math.random() > 0.25) {
             const pA = { x: (grid[r][c].x + grid[r][c + 1].x) * 0.5, y: (grid[r][c].y + grid[r][c + 1].y) * 0.5 };
             const pB = { x: pA.x + (Math.random() - 0.5) * cw * 0.65, y: pA.y + (0.3 + Math.random() * 0.55) * ch };
@@ -305,7 +303,6 @@
         }
       }
 
-      // Gelombang audio retakan deep beruntun dari kiri bawah -> kanan atas
       [
         { d: 0,    p: -0.85, i: 1.00 }, { d: 340,  p: -0.55, i: 0.90 },
         { d: 680,  p: -0.20, i: 0.85 }, { d: 1020, p:  0.18, i: 0.88 },
@@ -328,11 +325,8 @@
         for (const c of cracks) {
           const local = el - c.startMs; if (local < 0) continue;
           const frac = Math.min(1, local / c.dur);
-          // Bibir highlight batu slate/teal tipis (bevel 3D)
           ctx.globalAlpha = 0.28; ctx.strokeStyle = '#6ea8b0'; ctx.lineWidth = c.width + 2.2; trace(c.pts, frac, -1.1, -1.1);
-          // Sisi bayangan luar batu
           ctx.globalAlpha = 0.42; ctx.strokeStyle = '#1e2f38'; ctx.lineWidth = c.width + 1.4; trace(c.pts, frac, 1.0, 1.1);
-          // Celah retakan dalam hitam pekat
           ctx.globalAlpha = 0.96; ctx.strokeStyle = '#020406'; ctx.lineWidth = Math.max(0.75, c.width * 0.88); trace(c.pts, frac, 0, 0);
         }
         ctx.globalAlpha = 1;
@@ -498,6 +492,17 @@
   function speakOptimusLine(text) {
     try { if (!('speechSynthesis' in window)) return; window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.pitch = 0.16; u.rate = 0.90; u.volume = VOL.tts; window.speechSynthesis.speak(u); } catch (_) {}
   }
+  function playWelcomeMp3OrFallback() {
+    ensureAudioElements();
+    const w = document.getElementById('bootWelcomeSfx');
+    if (!w) return speakOptimusLine('Welcome to the Q-MAPS System.');
+    try {
+      w.pause(); w.currentTime = 0; w.volume = 0.004; w.ontimeupdate = null; w.onended = null;
+      const p = w.play();
+      if (p?.then) p.then(() => fadeAudioVolume(w, VOL.welcome, 320)).catch(() => speakOptimusLine('Welcome to the Q-MAPS System.'));
+      else fadeAudioVolume(w, VOL.welcome, 320);
+    } catch (_) { speakOptimusLine('Welcome to the Q-MAPS System.'); }
+  }
   function confirmAndCloseVerifyOverlay() {
     if (!verifyResult) return; clearAutoProgressTimer(); stopOtherVerifyAudio();
     const isValid = verifyResult === 'granted'; verifyResult = null;
@@ -505,7 +510,7 @@
     if (wrap) wrap.style.display = 'none';
     if (flash) { flash.classList.remove('is-flashing'); void flash.offsetWidth; flash.classList.add('is-flashing'); }
     overlay?.classList.remove('is-visible', 'is-granted', 'is-denied');
-    setTimeout(() => speakOptimusLine(isValid ? 'Welcome to the Q-MAPS System.' : 'Your credential is not valid.'), 280);
+    setTimeout(() => isValid ? playWelcomeMp3OrFallback() : speakOptimusLine('Your credential is not valid.'), 280);
     window.onQmapsOverlayOkConfirmed?.(isValid);
   }
   function updateProgressBarVisual(pct, fill, textEl, pctEl, logEl) {

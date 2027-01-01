@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (TAPERED CRACKS AVOID CLAWS + FAST/LOW OPTIMUS.MP3 AT 20% WELCOME)
+// (FULL SLATE CRACKS BEHIND TRANSPARENT UI + OPTIMUS.MP3 1.03x AT 15%)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -12,6 +12,7 @@
     #qmapsVerifyOverlay { display: none; opacity: 0; visibility: hidden; pointer-events: none; }
     #qmapsVerifyOverlay.is-visible { display: flex !important; opacity: 1 !important; visibility: visible !important; pointer-events: all !important; }
     #bootEarthCrackCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 2; }
+    #qmapsBootOverlay .boot-stage, #qmapsBootOverlay .boot-logo-left, #qmapsBootOverlay .boot-logo-right, #qmapsBootOverlay .boot-real-logo, #qmapsBootOverlay .boot-divider-morph, #qmapsBootOverlay .boot-hud-spinner-wrap, #qmapsBootOverlay .boot-subtitle, #qmapsBootOverlay .boot-ry-cube-wrap, #qmapsBootOverlay .boot-ry-cube-stage, #qmapsBootOverlay .boot-ry-cube-img, #qmapsBootOverlay .boot-ry-powered, #qmapsBootOverlay .boot-ry-title, #qmapsBootOverlay .boot-ry-sub { background: transparent !important; border: none !important; outline: none !important; }
     .boot-stage, .vboot-stage { display: flex; align-items: center; justify-content: center; gap: 36px; position: relative; padding: 28px 52px; overflow: visible; z-index: 6; }
     .boot-circle-supernova { position: absolute; left: 50%; top: 50%; width: 680px; height: 680px; border-radius: 50%; transform: translate(-50%, -50%) scale(0.05); background: radial-gradient(circle at 50% 50%, rgba(255,255,255,1) 0%, rgba(224,242,254,0.92) 16%, rgba(56,189,248,0.65) 34%, rgba(14,165,233,0.22) 52%, rgba(14,165,233,0) 68%); mix-blend-mode: screen; opacity: 0; pointer-events: none; z-index: 4; animation: circleGrowExplodeFade 2.15s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards; }
     .boot-shockwave { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; border-radius: 50%; transform: translate(-50%, -50%) scale(0.2); border: 2px solid rgba(224, 242, 254, 0.95); box-shadow: 0 0 28px rgba(56, 189, 248, 0.8), inset 0 0 18px rgba(56, 189, 248, 0.6); opacity: 0; pointer-events: none; z-index: 5; }
@@ -48,17 +49,17 @@
     .boot-hud-core, .vboot-core { width: 7px; height: 7px; border-radius: 50%; background: #e0f2fe; box-shadow: 0 0 10px #38bdf8, 0 0 18px rgba(255,255,255,0.85); animation: qPulseCore 1.05s ease-in-out infinite alternate; }
     #qmapsVerifyOverlay.is-granted .vboot-core { background: #34d399; box-shadow: 0 0 14px #10b981, 0 0 24px #a7f3d0; }
     #qmapsVerifyOverlay.is-denied .vboot-core { background: #f87171; box-shadow: 0 0 14px #ef4444, 0 0 24px #fecaca; }
-    .boot-subtitle, .vboot-status-text { margin-top: 15px; position: relative; z-index: 6; font-size: 11px; font-weight: 600; letter-spacing: 0.32em; text-transform: uppercase; color: #e0f2fe; text-shadow: 0 0 12px rgba(56,189,248,0.45); text-align: center; padding: 0 20px; }
+    .boot-subtitle, .vboot-status-text { margin-top: 15px; position: relative; z-index: 6; font-size: 11px; font-weight: 600; letter-spacing: 0.32em; text-transform: uppercase; color: #e0f2fe; text-shadow: 0 0 12px rgba(56,189,248,0.45), 0 2px 6px rgba(0,0,0,0.95); text-align: center; padding: 0 20px; }
     .vboot-status-text { font-size: 13px; font-weight: 800; letter-spacing: 0.25em; }
     .boot-swipe-bar, .vboot-swipe-bar { margin-top: 12px; position: relative; z-index: 6; width: 190px; height: 1.5px; background: rgba(56,189,248,0.15); border-radius: 9999px; overflow: hidden; }
     .boot-swipe-bar::after, .vboot-swipe-bar::after { content: ""; position: absolute; top: 0; left: -50%; width: 50%; height: 100%; background: linear-gradient(90deg, transparent, rgba(56,189,248,0.85), #ffffff, rgba(56,189,248,0.85), transparent); animation: qSwipeScan 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
     .boot-ry-cube-wrap { position: relative; z-index: 6; margin-top: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transform: scale(0.9); animation: bootCubeFadeIn 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards; }
-    .boot-ry-powered { margin-bottom: 6px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(7.5px, 0.85vw, 9px); font-weight: 700; letter-spacing: 0.28em; color: #7dd3fc; text-transform: uppercase; text-align: center; opacity: 0.88; text-shadow: 0 0 8px rgba(56, 189, 248, 0.5); }
+    .boot-ry-powered { margin-bottom: 6px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(7.5px, 0.85vw, 9px); font-weight: 700; letter-spacing: 0.28em; color: #7dd3fc; text-transform: uppercase; text-align: center; opacity: 0.88; text-shadow: 0 0 8px rgba(56, 189, 248, 0.5), 0 2px 5px rgba(0,0,0,0.95); }
     .boot-ry-cube-stage { position: relative; width: clamp(64px, 10vw, 88px); height: clamp(64px, 10vw, 88px); display: flex; align-items: center; justify-content: center; }
     .boot-ry-cube-img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.6)); animation: bootCubeGlow 2.4s ease-in-out infinite alternate; }
     #bootRyCubeElectricCanvas { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; transform: translate(-50%, -50%); pointer-events: none; z-index: 2; }
-    .boot-ry-title { margin-top: 8px; font-family: 'Orbitron', 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(11.5px, 1.3vw, 14px); font-weight: 800; letter-spacing: 0.22em; color: #f8fafc; text-transform: uppercase; text-align: center; line-height: 1.2; text-shadow: 0 0 12px rgba(56, 189, 248, 0.68), 0 0 4px rgba(255, 255, 255, 0.4); }
-    .boot-ry-sub { margin-top: 3px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(7.5px, 0.8vw, 9px); font-weight: 600; letter-spacing: 0.28em; color: #7dd3fc; text-transform: uppercase; text-align: center; opacity: 0.9; text-shadow: 0 0 8px rgba(56, 189, 248, 0.5); }
+    .boot-ry-title { margin-top: 8px; font-family: 'Orbitron', 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(11.5px, 1.3vw, 14px); font-weight: 800; letter-spacing: 0.22em; color: #f8fafc; text-transform: uppercase; text-align: center; line-height: 1.2; text-shadow: 0 0 12px rgba(56, 189, 248, 0.68), 0 2px 6px rgba(0,0,0,0.95); }
+    .boot-ry-sub { margin-top: 3px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(7.5px, 0.8vw, 9px); font-weight: 600; letter-spacing: 0.28em; color: #7dd3fc; text-transform: uppercase; text-align: center; opacity: 0.9; text-shadow: 0 0 8px rgba(56, 189, 248, 0.5), 0 2px 5px rgba(0,0,0,0.95); }
     .vboot-auto-progress-wrap { display: none; flex-direction: column; align-items: center; gap: 12px; margin-top: 32px; position: relative; z-index: 15; width: calc(100% - clamp(40px, 8vw, 140px)); padding: 8px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; overflow: visible; }
     .vboot-sec-header { width: 100%; display: flex; align-items: center; justify-content: space-between; font-size: clamp(10px, 1.1vw, 12.5px); font-weight: 700; letter-spacing: 0.24em; color: #6ee7b7; text-transform: uppercase; opacity: 0.92; }
     .vboot-sec-badge { padding: 2px 8px; border: 1px solid rgba(251, 191, 36, 0.55); color: #fde68a; border-radius: 2px; }
@@ -250,10 +251,11 @@
       `);
     }
 
-    let whooshStarted = false, transformStarted = false, voiceStarted = false, optimus20Started = false, quakeStarted = false, exitStarted = false, bootDismissed = false, exitTimer = null, fallbackDismissTimer = null, welcomeFadeOutStarted = false;
+    let whooshStarted = false, transformStarted = false, voiceStarted = false, optimus15Started = false, quakeStarted = false, exitStarted = false, bootDismissed = false, exitTimer = null, fallbackDismissTimer = null, welcomeFadeOutStarted = false;
 
     const triggerElegantLogoEnergize = () => document.querySelectorAll('#qmapsBootOverlay .boot-real-logo').forEach(img => { img.classList.remove('is-energized'); void img.offsetWidth; img.classList.add('is-energized'); });
 
+    // Retakan batu slate penuh di belakang seluruh UI transparan (tanpa card/box/masking kotak)
     function startEarthquakeCracksSequence() {
       if (quakeStarted || bootDismissed) return;
       quakeStarted = true;
@@ -262,84 +264,78 @@
       const w = window.innerWidth, h = window.innerHeight;
       cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const PAD = 24;
-      const masks = [...document.querySelectorAll('#qmapsBootOverlay .boot-stage, #qmapsBootOverlay .boot-real-logo, #qmapsBootOverlay .boot-divider-morph, #qmapsBootOverlay #bootClawGroup, #qmapsBootOverlay .boot-subtitle, #qmapsBootOverlay .boot-ry-cube-wrap, #qmapsBootOverlay .boot-hud-spinner-wrap, #qmapsBootOverlay .boot-swipe-bar')]
-        .map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
-      const hitsUI = (x, y) => masks.some(r => x > r.left - PAD && x < r.right + PAD && y > r.top - PAD && y < r.bottom + PAD);
+      const cols = Math.max(5, Math.round(w / 185)), rows = Math.max(3, Math.round(h / 165));
+      const cw = w / cols, ch = h / rows, grid = [];
+      for (let r = 0; r <= rows; r++) {
+        grid[r] = [];
+        for (let c = 0; c <= cols; c++) {
+          const edgeX = c === 0 || c === cols, edgeY = r === 0 || r === rows;
+          grid[r][c] = { x: c * cw + (edgeX ? 0 : (Math.random() - 0.5) * cw * 0.72), y: r * ch + (edgeY ? 0 : (Math.random() - 0.5) * ch * 0.72) };
+        }
+      }
 
-      const fissures = [];
-      const genPath = (x0, y0, ang, len, segs, jit) => {
-        const pts = [{ x: x0, y: y0 }]; let cx = x0, cy = y0, step = len / segs, a = ang;
-        for (let i = 1; i <= segs; i++) {
-          a += (Math.random() - 0.5) * 0.28;
-          const p = a + Math.PI / 2, off = (Math.random() - 0.5) * jit;
-          const nx = cx + Math.cos(a) * step + Math.cos(p) * off, ny = cy + Math.sin(a) * step + Math.sin(p) * off;
-          if (hitsUI(nx, ny)) break;
-          pts.push({ x: nx, y: ny }); cx = nx; cy = ny;
+      const diag = Math.hypot(w, h) || 1, cracks = [];
+      const makeJag = (p0, p1, segs = 6, amp = 11) => {
+        const dx = p1.x - p0.x, dy = p1.y - p0.y, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d;
+        const pts = [{ x: p0.x, y: p0.y }];
+        for (let i = 1; i < segs; i++) {
+          const t = i / segs, j = (Math.random() - 0.5) * amp * (1 - Math.abs(t - 0.5) * 0.6);
+          pts.push({ x: p0.x + dx * t + nx * j, y: p0.y + dy * t + ny * j });
         }
-        return pts;
+        pts.push({ x: p1.x, y: p1.y }); return pts;
       };
-      const addFissure = (x0, y0, ang, len, segs, jit, baseW, startMs) => {
-        if (hitsUI(x0, y0)) return [];
-        const pts = genPath(x0, y0, ang, len, segs, jit);
-        if (pts.length >= 2) fissures.push({ pts, baseW, startMs, drawDur: 230 + Math.random() * 140 });
-        return pts;
-      };
-      const drawTaper = (pts, endFrac, w0, ox, oy, fill) => {
-        const maxSeg = Math.max(0.05, Math.min(pts.length - 1, endFrac * (pts.length - 1)));
-        const full = Math.floor(maxSeg), frac = maxSeg - full, sub = pts.slice(0, full + 1);
-        if (full < pts.length - 1 && frac > 0.01) sub.push({ x: pts[full].x + (pts[full + 1].x - pts[full].x) * frac, y: pts[full].y + (pts[full + 1].y - pts[full].y) * frac });
-        if (sub.length < 2) return;
-        const left = [], right = [], denom = Math.max(1, sub.length - 1);
-        for (let i = 0; i < sub.length; i++) {
-          const prev = sub[Math.max(0, i - 1)], next = sub[Math.min(sub.length - 1, i + 1)];
-          const dx = next.x - prev.x, dy = next.y - prev.y, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d;
-          const hw = Math.pow(1 - i / denom, 1.35) * w0 * 0.5;
-          left.push([sub[i].x + ox + nx * hw, sub[i].y + oy + ny * hw]);
-          right.push([sub[i].x + ox - nx * hw, sub[i].y + oy - ny * hw]);
-        }
-        ctx.beginPath(); ctx.moveTo(left[0][0], left[0][1]);
-        for (let i = 1; i < left.length; i++) ctx.lineTo(left[i][0], left[i][1]);
-        for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
-        ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
-      };
-      const branch = (pts, parentAng, baseW, startMs) => {
-        if (pts.length < 5) return;
-        [Math.floor(pts.length * 0.36), Math.floor(pts.length * 0.66)].forEach((idx, k) => {
-          const p = pts[idx]; if (!p) return;
-          const bAng = parentAng + (k % 2 ? 0.58 : -0.58) + (Math.random() - 0.5) * 0.2;
-          const bPts = addFissure(p.x, p.y, bAng, Math.min(w, h) * (0.24 + Math.random() * 0.14), 7, 18, baseW * 0.62, startMs + 110 + k * 60);
-          if (bPts.length >= 4) { const mp = bPts[Math.floor(bPts.length * 0.5)]; addFissure(mp.x, mp.y, bAng + (k % 2 ? -0.52 : 0.52), Math.min(w, h) * 0.13, 5, 12, baseW * 0.38, startMs + 190 + k * 50); }
-        });
+      const pushCrack = (p0, p1, width, segs, amp, jitterMs = 160) => {
+        const mx = (p0.x + p1.x) * 0.5, my = (p0.y + p1.y) * 0.5;
+        const progress = Math.max(0, Math.min(1, Math.hypot(mx, h - my) / diag));
+        cracks.push({ pts: makeJag(p0, p1, segs, amp), width, startMs: progress * 1550 + Math.random() * jitterMs, dur: 220 + Math.random() * 140 });
       };
 
-      const diag = Math.hypot(w, h), diagAng = Math.atan2(-h, w);
+      for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
+        if (c < cols) pushCrack(grid[r][c], grid[r][c + 1], 2.2 + Math.random() * 2.4, 7, 14);
+        if (r < rows) pushCrack(grid[r][c], grid[r + 1][c], 2.2 + Math.random() * 2.4, 7, 14);
+        if (c < cols && r < rows) {
+          if (Math.random() > 0.32) pushCrack(grid[r][c], grid[r + 1][c + 1], 1.4 + Math.random() * 1.9, 6, 12, 220);
+          else if (Math.random() > 0.45) pushCrack(grid[r][c + 1], grid[r + 1][c], 1.3 + Math.random() * 1.7, 6, 12, 220);
+          // Ranting retakan halus di dalam lempengan
+          if (Math.random() > 0.25) {
+            const pA = { x: (grid[r][c].x + grid[r][c + 1].x) * 0.5, y: (grid[r][c].y + grid[r][c + 1].y) * 0.5 };
+            const pB = { x: pA.x + (Math.random() - 0.5) * cw * 0.65, y: pA.y + (0.3 + Math.random() * 0.55) * ch };
+            pushCrack(pA, pB, 0.7 + Math.random() * 0.9, 5, 8, 280);
+          }
+        }
+      }
+
+      // Gelombang audio retakan deep beruntun dari kiri bawah -> kanan atas
       [
-        { delay: 0,    pan: -0.85, int: 1.0,  x: 0,        y: h,        ang: diagAng - 0.24, len: diag * 0.36, bw: 4.8 },
-        { delay: 320,  pan: -0.60, int: 0.88, x: 0,        y: h * 0.42, ang: -0.18,          len: w * 0.34,    bw: 4.2 },
-        { delay: 640,  pan: -0.25, int: 0.82, x: w * 0.08, y: 0,        ang: 0.42,           len: diag * 0.28, bw: 4.0 },
-        { delay: 960,  pan:  0.22, int: 0.85, x: w * 0.62, y: 0,        ang: 2.38,           len: diag * 0.26, bw: 4.2 },
-        { delay: 1280, pan:  0.62, int: 0.90, x: w,        y: h * 0.22, ang: 2.95,           len: w * 0.32,    bw: 4.4 },
-        { delay: 1600, pan:  0.85, int: 0.92, x: w,        y: h * 0.92, ang: -2.42,          len: diag * 0.34, bw: 4.6 }
-      ].forEach(wv => {
-        branch(addFissure(wv.x, wv.y, wv.ang, wv.len, 11, 28, wv.bw, wv.delay), wv.ang, wv.bw, wv.delay);
-        setTimeout(() => { if (!bootDismissed) playDeepCrackBurst(wv.int, wv.pan); }, wv.delay);
-      });
+        { d: 0,    p: -0.85, i: 1.00 }, { d: 340,  p: -0.55, i: 0.90 },
+        { d: 680,  p: -0.20, i: 0.85 }, { d: 1020, p:  0.18, i: 0.88 },
+        { d: 1360, p:  0.55, i: 0.92 }, { d: 1700, p:  0.85, i: 0.95 }
+      ].forEach(wv => setTimeout(() => { if (!bootDismissed) playDeepCrackBurst(wv.i, wv.p); }, wv.d));
+
+      const trace = (pts, frac, ox, oy) => {
+        const m = Math.max(0.05, Math.min(pts.length - 1, frac * (pts.length - 1))), fi = Math.floor(m), f = m - fi;
+        ctx.beginPath(); ctx.moveTo(pts[0].x + ox, pts[0].y + oy);
+        for (let k = 1; k <= fi; k++) ctx.lineTo(pts[k].x + ox, pts[k].y + oy);
+        if (fi < pts.length - 1 && f > 0.01) ctx.lineTo(pts[fi].x + (pts[fi + 1].x - pts[fi].x) * f + ox, pts[fi].y + (pts[fi + 1].y - pts[fi].y) * f + oy);
+        ctx.stroke();
+      };
 
       const t0 = performance.now();
       function render(now) {
         if (bootDismissed || !document.getElementById('qmapsBootOverlay')) return ctx.clearRect(0, 0, w, h);
-        const elapsed = now - t0; ctx.clearRect(0, 0, w, h);
-        for (const f of fissures) {
-          const local = elapsed - f.startMs; if (local < 0) continue;
-          const prog = Math.min(1, local / f.drawDur);
-          ctx.save();
-          ctx.globalAlpha = 0.88; drawTaper(f.pts, prog, f.baseW + 3.0, 1.8, 2.0, 'rgba(0,0,0,0.92)');
-          ctx.globalAlpha = 0.50; drawTaper(f.pts, prog, f.baseW + 1.0, -0.8, -0.8, 'rgba(148,163,184,0.8)');
-          ctx.globalAlpha = 0.92; ctx.shadowColor = 'rgba(226,232,240,0.45)'; ctx.shadowBlur = 3;
-          drawTaper(f.pts, prog, f.baseW * 0.72, 0, 0, '#f8fafc');
-          ctx.restore();
+        const el = now - t0; ctx.clearRect(0, 0, w, h);
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        for (const c of cracks) {
+          const local = el - c.startMs; if (local < 0) continue;
+          const frac = Math.min(1, local / c.dur);
+          // Bibir highlight batu slate/teal tipis (bevel 3D)
+          ctx.globalAlpha = 0.28; ctx.strokeStyle = '#6ea8b0'; ctx.lineWidth = c.width + 2.2; trace(c.pts, frac, -1.1, -1.1);
+          // Sisi bayangan luar batu
+          ctx.globalAlpha = 0.42; ctx.strokeStyle = '#1e2f38'; ctx.lineWidth = c.width + 1.4; trace(c.pts, frac, 1.0, 1.1);
+          // Celah retakan dalam hitam pekat
+          ctx.globalAlpha = 0.96; ctx.strokeStyle = '#020406'; ctx.lineWidth = Math.max(0.75, c.width * 0.88); trace(c.pts, frac, 0, 0);
         }
+        ctx.globalAlpha = 1;
         requestAnimationFrame(render);
       }
       requestAnimationFrame(render);
@@ -409,11 +405,11 @@
     }
 
     const triggerOptimusBehindWelcome = () => {
-      if (optimus20Started || bootDismissed) return;
-      optimus20Started = true;
+      if (optimus15Started || bootDismissed) return;
+      optimus15Started = true;
       const oAudio = document.getElementById('bootOptimusMp3'); if (!oAudio) return;
       try {
-        oAudio.currentTime = 0; oAudio.volume = 0.004; oAudio.playbackRate = 1.18;
+        oAudio.currentTime = 0; oAudio.volume = 0.004; oAudio.playbackRate = 1.03;
         const p = oAudio.play();
         if (p?.then) p.then(() => fadeAudioVolume(oAudio, VOL.optimus, 320)).catch(() => {});
         else fadeAudioVolume(oAudio, VOL.optimus, 320);
@@ -461,17 +457,17 @@
         try {
           window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Welcome to the Q-MAPS System.');
           u.lang = 'en-US'; u.pitch = 0.16; u.rate = 0.90; u.volume = VOL.tts;
-          u.onstart = () => { duckAndResonance(); setTimeout(triggerOptimusBehindWelcome, 420); };
+          u.onstart = () => { duckAndResonance(); setTimeout(triggerOptimusBehindWelcome, 320); };
           u.onend = u.onerror = () => { fadeAudioVolume(aTransform, 0, 320); scheduleExitAfterWelcome(120); };
           window.speechSynthesis.speak(u);
         } catch (_) { scheduleExitAfterWelcome(600); }
       };
       if (wAudio) {
         try {
-          wAudio.currentTime = 0; wAudio.volume = 0.003; welcomeFadeOutStarted = false; optimus20Started = false;
+          wAudio.currentTime = 0; wAudio.volume = 0.003; welcomeFadeOutStarted = false; optimus15Started = false;
           wAudio.ontimeupdate = () => {
             if (!isFinite(wAudio.duration) || wAudio.duration <= 0.5) return;
-            if (!optimus20Started && (wAudio.currentTime / wAudio.duration) >= 0.20) triggerOptimusBehindWelcome();
+            if (!optimus15Started && (wAudio.currentTime / wAudio.duration) >= 0.15) triggerOptimusBehindWelcome();
             if (!welcomeFadeOutStarted && wAudio.duration > 0.8 && wAudio.currentTime >= wAudio.duration - 0.65) {
               welcomeFadeOutStarted = true;
               fadeAudioVolume(wAudio, 0, 520); fadeAudioVolume(aTransform, 0, 460); fadeAudioVolume(aWhoosh, 0, 460);

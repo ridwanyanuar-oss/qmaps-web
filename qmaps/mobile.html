@@ -8,16 +8,13 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;font-family:'Courier New',Courier,monospace!important}
 body{background:#020817;color:var(--txt);font-size:13.5px;overflow-x:hidden}
 body.in-app{background:var(--bg)}.hide{display:none!important}
-/* BOOT LOGO CENTER + PROPORSIONAL + RY-CUBE BOX DIPERKECIL + POWER BY DARI BOOT CINEMATIC */
 .boot-mob-row{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;width:96vw!important;max-width:96vw!important;margin:0 auto!important;padding:4px 8px!important;gap:8px!important;transform:none!important;left:auto!important;right:auto!important;position:relative!important;overflow:visible!important}
 .boot-mob-row img[src*="qmapsportal"]{max-width:68vw!important;max-height:40px!important;width:auto!important;height:auto!important;object-fit:contain!important;margin:0 auto!important;filter:drop-shadow(0 0 10px rgba(56,189,248,.45))!important}
 .boot-mob-row img[src*="logo-ktng"]{max-width:40vw!important;max-height:30px!important;width:auto!important;height:auto!important;object-fit:contain!important;margin:0 auto!important}
 .boot-mob-cube{width:74px!important;height:74px!important;max-width:74px!important;max-height:74px!important;object-fit:contain!important;display:block!important;margin:0 auto!important}
 .boot-mob-cube-wrap{transform:scale(.62)!important;transform-origin:center center!important;margin:-6px auto -12px!important}
 #qmapsBootOverlay .boot-ry-powered{display:block!important;text-align:center!important;font-size:9px!important;font-weight:700!important;letter-spacing:.26em!important;color:#7dd3fc!important;text-transform:uppercase!important;text-shadow:0 0 8px rgba(56,189,248,.55)!important;margin:0 auto 4px!important;position:relative!important;z-index:8!important}
-/* SEMBUNYIKAN LOCK-LOCATION & LAT/LONG DI LOGIN */
 #loginGpsStatusText,#qmapsLoginGpsOverlay,.login-gps-pill,body:not(.in-app) [data-gps-banner],body:not(.in-app) .hud-gps-bar{display:none!important}
-/* FACE AUTH: LINGKARAN BESAR, TENGAH, MIRROR, HIDE INTEL & AURA HUD */
 body.face-active #loginScreen .lg-top,body.face-active #loginScreen .lg-logos,body.face-active #loginScreen .lg-mid,body.face-active #loginScreen #loginGpsBox,body.face-active #loginCelebrationOverlay{visibility:hidden!important;opacity:0!important;pointer-events:none!important}
 body.face-active [id*="intel" i],body.face-active [id*="aura" i],body.face-active [class*="intel-hud" i],body.face-active [class*="aura-hud" i],.mob-hide-hud{display:none!important;visibility:hidden!important;pointer-events:none!important}
 #qmapsFaceAuthModal{position:fixed!important;inset:0!important;z-index:2147483645!important;width:100vw!important;height:100dvh!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;padding:12px!important;overflow:hidden!important}
@@ -28,7 +25,6 @@ body.face-active [id*="intel" i],body.face-active [id*="aura" i],body.face-activ
 #qmapsFaceAuthModal .close-btn,#qmapsFaceAuthModal [data-close],#qmapsFaceAuthModal button[aria-label*="close" i],#qmapsFaceAuthModal button[aria-label*="tutup" i],#qmapsFaceAuthModal button.face-close-btn{display:none!important;visibility:hidden!important;pointer-events:none!important}
 #mobFaceBackBtn{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:2147483647;display:none;align-items:center;gap:4px;padding:6px 12px;border-radius:99px;border:1px solid rgba(125,211,252,.6);background:rgba(2,8,23,.82);color:#e0f2fe;font-size:11px;font-weight:700;cursor:pointer;backdrop-filter:blur(6px)}
 body.face-active #mobFaceBackBtn{display:inline-flex}
-/* PERMISSION GATE */
 #qmapsPermGate{position:fixed;inset:0;z-index:2147483640;background:radial-gradient(circle at 50% 38%,rgba(14,165,233,.14) 0%,transparent 55%),#060d18;display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px;color:#e2e8f0;transition:opacity .5s,visibility .5s}
 #qmapsPermGate.is-hidden{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
 .perm-card{width:100%;max-width:400px;background:rgba(12,22,40,.94);border:1px solid rgba(56,189,248,.3);border-radius:18px;padding:22px 18px;text-align:center}
@@ -40,7 +36,6 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
 .perm-item.is-ok .perm-pill{background:rgba(16,185,129,.18);color:#34d399;border-color:#10b981}.perm-item.is-denied .perm-pill{background:rgba(239,68,68,.18);color:#f87171;border-color:#ef4444}
 .perm-err{display:none;font-size:11px;color:#fecaca;background:rgba(153,27,27,.38);border:1px solid #f87171;border-radius:10px;padding:9px;margin:8px 0;text-align:left}.perm-err.is-shown{display:block}
 .perm-btn{width:100%;padding:12px;border-radius:12px;border:1px solid #7dd3fc;background:linear-gradient(135deg,#0ea5e9,#0369a1);color:#fff;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;margin-top:6px}
-/* LOGIN SCREEN */
 #loginScreen{position:relative;min-height:100dvh;width:100%;display:flex;flex-direction:column;justify-content:space-between;background:#020817;color:#fff;overflow:hidden}
 .lg-bg{position:fixed;inset:0;z-index:0;background:url('rise-up-banner-mobile.jpeg?v=202701010405') center/cover no-repeat;pointer-events:none}
 .lg-dim{position:fixed;inset:0;z-index:0;background:linear-gradient(180deg,rgba(2,8,23,.58) 0%,rgba(2,8,23,.18) 50%,rgba(2,8,23,.55) 100%);pointer-events:none}
@@ -62,7 +57,6 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
 #togglePassVisibilityBtn{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:#fde68a;cursor:pointer;padding:4px}
 #loginErrorBox{text-align:center;font-weight:700;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 2px 8px #000}
 #loginSubmitBtn{width:100%;padding:13px;border-radius:10px;background:rgba(14,165,233,.35);border:2px solid #7dd3fc;color:#fff;font-weight:700;font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
-/* FOOTER: RY CUBE KIRI + REAL 3D EARTH GLOBE KANAN (TANPA TEKS LOCATION ACTIVE) */
 #loginGpsBox{position:relative;z-index:10;padding:8px 14px calc(8px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:space-between;gap:10px}
 .ry-wrap{position:relative;width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 #ryCubeElectricCanvas{position:absolute;width:76px;height:76px;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
@@ -70,7 +64,6 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
 .mob-globe-wrap{position:relative;width:38px;height:38px;flex-shrink:0;cursor:grab;touch-action:none;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:none;overflow:visible}
 .mob-globe-wrap:active{cursor:grabbing}
 #mobGlobeCanvas{width:100%;height:100%;display:block;border-radius:50%;filter:drop-shadow(0 0 7px rgba(56,189,248,.48))}
-/* TOAST */
 #toastBox{position:fixed;top:14px;left:50%;transform:translate(-50%,-16px);z-index:1100;width:92%;max-width:360px;opacity:0;pointer-events:none;transition:all .25s}
 #toastBox.show{opacity:1;transform:translate(-50%,0)}
 .toast-in{background:rgba(15,23,42,.95);color:#fff;font-size:11.5px;font-weight:700;padding:9px 12px;border-radius:14px;display:flex;align-items:center;gap:8px;box-shadow:0 10px 25px rgba(0,0,0,.35)}
@@ -94,6 +87,7 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
 
   <div id="toastBox"><div class="toast-in"><span id="toastIcon">✓</span><span id="toastMessage">Siap</span></div></div>
   <audio id="loginIntroAudio" preload="auto" playsinline><source src="assets/rise-up.mp3" type="audio/mpeg"></audio>
+  <audio id="bootWelcomeSfx" preload="auto" playsinline><source src="assets/welcome.mp3" type="audio/mpeg"><source src="/assets/welcome.mp3" type="audio/mpeg"></audio>
 
   <div id="loginScreen">
     <div class="lg-bg"></div><div class="lg-dim"></div>
@@ -134,13 +128,32 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
 
 <script>
 const APP_VER = '202701010405', K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DEV = 'qmaps_device_id';
-const VOL_RISE = 0.05, VOL_TTS = 0.12;
+const VOL_RISE = 0.05, VOL_WELCOME = 0.20, VOL_TTS = 0.12;
 const $ = id => document.getElementById(id);
 const setSafeText = (id, v) => { const el = $(id); if (el) el.textContent = v; }; window.setSafeText = setSafeText;
 window.loadExternalScriptOnce = src => { window.__extScripts = window.__extScripts || {}; return window.__extScripts[src] || (window.__extScripts[src] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => { delete window.__extScripts[src]; rej(new Error('Gagal memuat '+src)); }; document.head.appendChild(s); })); };
 const getDev = () => { let d = localStorage.getItem(K_DEV); if (!d) { d = Math.random().toString(16).slice(2,9); localStorage.setItem(K_DEV, d); } return d; };
 window.state = { lat:null, lng:null, prevLat:null, prevLng:null, heading:0, gpsLocked:false, deviceId:getDev(), currentUser:null, isWorking:true, elapsedSeconds:0, cameraStream:null, cameraFacingMode:'user', capturedBase64:'' };
-let toastT = null, autoNikT = null, lastNik = '';
+let toastT = null, autoNikT = null, lastNik = '', lastWelcomeMs = 0;
+
+// Paksa semua ucapan "Welcome to the Q-MAPS" memakai assets/welcome.mp3 (bukan suara sistem)
+const playMobWelcome = () => {
+  const now = Date.now(); if (now - lastWelcomeMs < 1500) return;
+  const w = $('bootWelcomeSfx'); if (!w) return;
+  try {
+    lastWelcomeMs = now; w.pause(); w.currentTime = 0; w.volume = VOL_WELCOME; w.ontimeupdate = null; w.onended = null;
+    try { speechSynthesis?.cancel(); } catch {}
+    w.play?.().catch(() => {});
+  } catch {}
+};
+if ('speechSynthesis' in window && typeof speechSynthesis.speak === 'function') {
+  const _origSpeak = speechSynthesis.speak.bind(speechSynthesis);
+  speechSynthesis.speak = u => {
+    const tx = String(u?.text || '').toLowerCase();
+    if (tx.includes('welcome') && tx.includes('q-maps')) return playMobWelcome();
+    return _origSpeak(u);
+  };
+}
 
 function showToast(msg, type = 'success') {
   const b = $('toastBox'), ic = $('toastIcon'); ic.textContent = ({success:'✓',warning:'!',error:'✕',info:'ℹ'})[type] || 'ℹ';
@@ -402,6 +415,7 @@ window.runQmapsLoginVerification = async e => {
 async function completeLogin(vu) {
   await Promise.all([window.loadExternalScriptOnce(`js/gps-tracker.js?v=${APP_VER}`), window.loadExternalScriptOnce(`js/boot-cinematic.js?v=${APP_VER}`)]);
   window.startQmapsVerificationOverlay?.();
+  window.loadExternalScriptOnce(`js/dashboard-shell-mobile.js?v=${APP_VER}`).catch(() => {});
   try {
     const r = await fetch('https://ktng.asia/api/login', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ userId:'', password:vu.nik, lat:state.lat!==null?String(state.lat):'', lng:state.lng!==null?String(state.lng):'', deviceId:state.deviceId }) });
     const d = await r.json();
@@ -414,7 +428,7 @@ window.onQmapsOverlayOkConfirmed = ok => {
   const sd = window._pendingValidSession; window._pendingValidSession = null; if (!ok || !sd?.user) return setHighlight('invalid');
   document.body.classList.remove('face-active'); window.stopLoginIntroCelebration?.();
   localStorage.setItem(K_USER, JSON.stringify(sd.user)); if (sd.sessionToken) localStorage.setItem(K_TOK, sd.sessionToken);
-  enterMobileApp(sd.user); showToast(`Selamat datang, ${sd.user.name}!`, 'success');
+  playMobWelcome(); enterMobileApp(sd.user); showToast(`Selamat datang, ${sd.user.name}!`, 'success');
 };
 
 async function enterMobileApp(u) {

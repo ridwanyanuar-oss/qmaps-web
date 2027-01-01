@@ -1,32 +1,79 @@
-// QMAPS MODULE: MOBILE USER INFO (FLOATING WINDOW CONTENT)
+// QMAPS MODULE: MOBILE USER INFO (WEB-STYLE + COMPACT + NO DESKTOP BTN)
 (function () {
   window.__QMAPS_MOB_USER_INFO_LOADED__ = true;
   const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token';
   const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  let mapZ = 16;
 
   const CSS = `
-    .mu-wrap{display:flex;flex-direction:column;gap:12px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#f8fafc}
-    .mu-wrap *{box-sizing:border-box;font-family:inherit!important}
-    .mu-hero{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 14px 16px;border-radius:14px;background:linear-gradient(155deg,rgba(30,58,138,.38) 0%,rgba(15,23,42,.68) 100%);border:1px solid rgba(125,211,252,.24);box-shadow:0 10px 24px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.1);overflow:hidden}
-    .mu-hero::before{content:"";position:absolute;top:-34px;left:50%;transform:translateX(-50%);width:150px;height:96px;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,.32),transparent 70%);pointer-events:none}
-    .mu-ava{position:relative;width:72px;height:72px;border-radius:50%;padding:2.5px;background:linear-gradient(135deg,#38bdf8,#6366f1);box-shadow:0 0 18px rgba(56,189,248,.45);margin-bottom:9px}
+    .mu-w{display:flex;flex-direction:column;gap:9px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#f8fafc}
+    .mu-w *{box-sizing:border-box;font-family:inherit!important}
+    .mu-hero{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 12px 14px;border-radius:14px;background:rgba(15,28,50,.65);border:1px solid rgba(56,189,248,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+    .mu-act{position:absolute;top:10px;right:10px;padding:3px 9px;border-radius:99px;font-size:8.5px;font-weight:800;letter-spacing:.08em;color:#34d399;background:rgba(16,185,129,.14);border:1px solid rgba(52,211,153,.5)}
+    .mu-ava{width:68px;height:68px;border-radius:50%;padding:2.5px;background:linear-gradient(135deg,#38bdf8,#3b82f6);box-shadow:0 0 18px rgba(56,189,248,.42);margin-bottom:8px}
     .mu-ava img,.mu-ava-ph{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;border:2px solid #0b162c}
-    .mu-ava-ph{background:#0f172a;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:800;color:#7dd3fc}
-    .mu-ver{position:absolute;right:1px;bottom:1px;width:18px;height:18px;border-radius:50%;background:#10b981;border:2px solid #0b162c;display:flex;align-items:center;justify-content:center;color:#fff;font-size:9.5px;font-weight:900}
-    .mu-name{font-size:15px;font-weight:800;color:#fff;letter-spacing:.03em;line-height:1.2}
-    .mu-role{display:inline-flex;align-items:center;gap:5px;margin-top:5px;padding:3px 10px;border-radius:99px;background:rgba(56,189,248,.16);border:1px solid rgba(125,211,252,.35);color:#bae6fd;font-size:9.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
-    .mu-nik{margin-top:5px;font-size:10.5px;color:#94a3b8;font-weight:600;letter-spacing:.06em}
+    .mu-ava-ph{background:#0f172a;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;color:#7dd3fc}
+    .mu-nm{font-size:13.5px;font-weight:800;color:#fff;letter-spacing:.04em;text-transform:uppercase;line-height:1.2}
+    .mu-pos{font-size:10px;font-weight:800;color:#fbbf24;letter-spacing:.06em;text-transform:uppercase;margin-top:2px}
+    .mu-ver{display:inline-flex;align-items:center;gap:4px;margin-top:7px;padding:3px 10px;border-radius:99px;background:rgba(16,185,129,.16);border:1px solid rgba(52,211,153,.45);color:#6ee7b7;font-size:9px;font-weight:700}
+    .mu-hbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;margin-top:12px}
+    .mu-btn{padding:8px 10px;border-radius:99px;font-size:10.5px;font-weight:700;cursor:pointer;transition:transform .12s,filter .15s;border:1px solid transparent}
+    .mu-btn:active{transform:scale(.97)}
+    .mu-btn.ph{background:linear-gradient(135deg,rgba(14,165,233,.48),rgba(2,132,199,.68));border-color:rgba(125,211,252,.65);color:#fff}
+    .mu-btn.so{background:rgba(159,18,57,.32);border-color:rgba(251,113,133,.55);color:#fecdd3}
+    .mu-cnt{display:flex;flex-direction:column;gap:8px;padding:11px 12px;border-radius:12px;background:rgba(15,28,50,.65);border:1px solid rgba(56,189,248,.18)}
+    .mu-crow{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:700;color:#e2e8f0;text-decoration:none;min-width:0}
+    .mu-crow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .mu-cic{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    .mu-cic.wa{background:rgba(16,185,129,.16);border:1px solid rgba(52,211,153,.45);color:#34d399}
+    .mu-cic.em{background:rgba(56,189,248,.16);border:1px solid rgba(125,211,252,.45);color:#7dd3fc}
+    .mu-cic svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2}
     .mu-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-    .mu-card{padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.045);border:1px solid rgba(148,163,184,.16);display:flex;flex-direction:column;gap:2px;min-width:0}
-    .mu-k{font-size:8.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#7dd3fc}
-    .mu-v{font-size:11px;font-weight:700;color:#f1f5f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .mu-acts{display:flex;flex-direction:column;gap:8px;margin-top:2px}
-    .mu-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:7px;padding:10px 14px;border-radius:9px;font-size:11px;font-weight:700;letter-spacing:.04em;cursor:pointer;border:1px solid transparent;transition:transform .12s,filter .15s}
-    .mu-btn:active{transform:scale(.98)}
-    .mu-btn.wa{background:linear-gradient(135deg,#16a34a,#15803d);border-color:rgba(134,239,172,.38);color:#fff}
-    .mu-btn.desk{background:rgba(30,41,59,.78);border-color:rgba(148,163,184,.3);color:#e2e8f0}
-    .mu-btn.out{background:rgba(239,68,68,.52);backdrop-filter:blur(10px);border-color:rgba(252,165,165,.72);color:#fff;box-shadow:0 0 12px rgba(239,68,68,.35)}
+    .mu-box{padding:9px 11px;border-radius:11px;background:rgba(15,28,50,.65);border:1px solid rgba(56,189,248,.18);min-width:0}
+    .mu-k{display:block;font-size:8px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:#7dd3fc;margin-bottom:2px}
+    .mu-v{display:block;font-size:10.5px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .mu-mapc{border-radius:12px;background:rgba(15,28,50,.65);border:1px solid rgba(56,189,248,.2);overflow:hidden}
+    .mu-maphd{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 10px}
+    .mu-maphd b{font-size:10px;color:#7dd3fc;font-weight:700}
+    .mu-coord{font-size:8.5px;font-weight:700;color:#fbbf24;padding:3px 8px;border-radius:99px;background:rgba(2,6,23,.65);border:1px solid rgba(56,189,248,.3)}
+    .mu-mapv{position:relative;height:210px;background:#09111e;overflow:hidden;border-top:1px solid rgba(56,189,248,.16)}
+    .mu-mapg{position:absolute;display:grid;grid-template-columns:repeat(3,256px);grid-template-rows:repeat(3,256px);width:768px;height:768px;pointer-events:none}
+    .mu-mapg img{width:256px;height:256px;display:block}
+    .mu-pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-88%);width:30px;height:36px;display:flex;align-items:flex-start;justify-content:center;pointer-events:none;z-index:4;filter:drop-shadow(0 3px 6px rgba(0,0,0,.7))}
+    .mu-pin-bg{position:absolute;inset:0;width:30px;height:36px}
+    .mu-pin-av{position:relative;margin-top:4px;width:20px;height:20px;border-radius:50%;overflow:hidden;background:#0f172a;border:1.5px solid #fff;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#7dd3fc}
+    .mu-pin-av img{width:100%;height:100%;object-fit:cover;display:block}
+    .mu-zm{position:absolute;left:8px;top:8px;display:flex;flex-direction:column;border-radius:7px;overflow:hidden;border:1px solid rgba(148,163,184,.35);z-index:5}
+    .mu-zm button{width:24px;height:24px;border:none;background:rgba(15,23,42,.88);color:#e2e8f0;font-size:14px;font-weight:700;cursor:pointer;line-height:1}
+    .mu-zm button:first-child{border-bottom:1px solid rgba(148,163,184,.28)}
+    .mu-rec{position:absolute;right:8px;bottom:8px;width:28px;height:28px;border-radius:7px;border:1px solid rgba(56,189,248,.48);background:rgba(15,23,42,.88);color:#7dd3fc;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:5}
+    .mu-rec svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2}
+    .mu-foot{display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 4px 2px;font-size:9.5px;font-weight:700;color:#93c5fd;letter-spacing:.03em}
+    .mu-foot img{width:20px;height:20px;object-fit:contain}
   `;
+
+  const getCoords = () => {
+    const la = Number(window.state?.lat), ln = Number(window.state?.lng);
+    const ok = Number.isFinite(la) && Number.isFinite(ln) && (la !== 0 || ln !== 0);
+    return { lat: ok ? la : -3.410452, lng: ok ? ln : 114.672451 };
+  };
+
+  const paintMap = box => {
+    const v = box.querySelector('#muMapV'), g = box.querySelector('#muMapG'), ct = box.querySelector('#muCoord');
+    if (!v || !g) return;
+    const { lat, lng } = getCoords(), n = Math.pow(2, mapZ);
+    const xf = ((lng + 180) / 360) * n, yf = ((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2) * n;
+    const tx = Math.floor(xf), ty = Math.floor(yf), fx = xf - tx, fy = yf - ty;
+    let html = '';
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const cx = ((tx + dx) % n + n) % n, cy = Math.max(0, Math.min(n - 1, ty + dy));
+      html += `<img src="https://a.basemaps.cartocdn.com/dark_all/${mapZ}/${cy}/${cx}.png" alt="">`;
+    }
+    g.innerHTML = html;
+    g.style.left = `${(v.clientWidth || 300) / 2 - (256 + fx * 256)}px`;
+    g.style.top = `${(v.clientHeight || 210) / 2 - (256 + fy * 256)}px`;
+    if (ct) ct.textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  };
 
   window.renderMobileUserInfo = function (container, user) {
     if (!container) return;
@@ -34,38 +81,74 @@
       const s = document.createElement('style'); s.id = 'qmMobUserCss'; s.textContent = CSS; document.head.appendChild(s);
     }
     const u = user || window.state?.currentUser || {};
-    const nm = String(u.name || u.nik || '-');
-    const ava = u.profileUrl ? `<img src="${esc(u.profileUrl)}" alt="${esc(nm)}">` : `<div class="mu-ava-ph">${esc(nm.trim().charAt(0).toUpperCase() || '?')}</div>`;
+    const nm = String(u.name || u.nik || '-'), pos = String(u.position || '-');
+    const wa = String(u.whatsapp || u.phone || '-'), em = String(u.email || '-');
+    const init = esc(nm.trim().charAt(0).toUpperCase() || '?');
+    const ava = u.profileUrl ? `<img src="${esc(u.profileUrl)}" alt="${esc(nm)}">` : `<div class="mu-ava-ph">${init}</div>`;
+    const pinAv = u.profileUrl ? `<img src="${esc(u.profileUrl)}" alt="">` : init;
+    const waClean = wa.replace(/\D+/g, '').replace(/^0/, '62');
+    const { lat, lng } = getCoords();
 
     container.innerHTML = `
-      <div class="mu-wrap">
+      <div class="mu-w">
         <div class="mu-hero">
-          <div class="mu-ava">${ava}<span class="mu-ver" title="Verified">✓</span></div>
-          <div class="mu-name">${esc(nm)}</div>
-          <div class="mu-role">● ${esc(u.position || '-')}</div>
-          <div class="mu-nik">NIK: ${esc(u.nik || '-')}</div>
+          <span class="mu-act">ACTIVE</span>
+          <div class="mu-ava">${ava}</div>
+          <div class="mu-nm">${esc(nm)}</div>
+          <div class="mu-pos">${esc(pos)}</div>
+          <div class="mu-ver">✓ Verified Profile</div>
+          <div class="mu-hbtns">
+            <button type="button" class="mu-btn ph" id="muPhotoBtn">Ganti Foto</button>
+            <button type="button" class="mu-btn so" id="muOutBtn">Sign-Out</button>
+          </div>
+        </div>
+        <div class="mu-cnt">
+          <a class="mu-crow" href="${waClean ? `https://wa.me/${waClean}` : '#'}" target="_blank" rel="noopener">
+            <span class="mu-cic wa"><svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/></svg></span>
+            <span>${esc(wa)}</span>
+          </a>
+          <a class="mu-crow" href="${em !== '-' ? `mailto:${esc(em)}` : '#'}">
+            <span class="mu-cic em"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="m3 7 9 6 9-6"/></svg></span>
+            <span>${esc(em)}</span>
+          </a>
         </div>
         <div class="mu-grid">
-          <div class="mu-card"><span class="mu-k">Region</span><span class="mu-v">${esc(u.region || '-')}</span></div>
-          <div class="mu-card"><span class="mu-k">Warehouse</span><span class="mu-v">${esc(u.wh || '-')}</span></div>
-          <div class="mu-card"><span class="mu-k">Unit Kerja</span><span class="mu-v">${esc(String(u.unit || 'MOTOR').toUpperCase())}</span></div>
-          <div class="mu-card"><span class="mu-k">Device ID</span><span class="mu-v">${esc(window.state?.deviceId || '-')}</span></div>
-          <div class="mu-card"><span class="mu-k">WhatsApp</span><span class="mu-v">${esc(u.whatsapp || '-')}</span></div>
-          <div class="mu-card"><span class="mu-k">Login Date</span><span class="mu-v">${esc(u.loginDate || '-')}</span></div>
+          <div class="mu-box"><span class="mu-k">NIK / EMP NO.</span><span class="mu-v">${esc(u.nik || '-')}</span></div>
+          <div class="mu-box"><span class="mu-k">REGION</span><span class="mu-v">${esc(u.region || '-')}</span></div>
+          <div class="mu-box"><span class="mu-k">UNIT</span><span class="mu-v">${esc(String(u.unit || pos).toUpperCase())}</span></div>
+          <div class="mu-box"><span class="mu-k">AMO</span><span class="mu-v">${esc(u.amo || u.region || '-')}</span></div>
+          <div class="mu-box"><span class="mu-k">WAREHOUSE</span><span class="mu-v">${esc(u.wh || '-')}</span></div>
+          <div class="mu-box"><span class="mu-k">LOGIN DATE</span><span class="mu-v">${esc(u.loginDate || '-')}</span></div>
         </div>
-        <div class="mu-acts">
-          <button type="button" class="mu-btn wa" id="muWaBtn">Buka WhatsApp</button>
-          <button type="button" class="mu-btn desk" id="muDeskBtn">Buka Versi Desktop</button>
-          <button type="button" class="mu-btn out" id="muOutBtn">Sign Out</button>
+        <div class="mu-mapc">
+          <div class="mu-maphd"><b>▸ My Location</b><span class="mu-coord" id="muCoord">${lat.toFixed(6)}, ${lng.toFixed(6)}</span></div>
+          <div class="mu-mapv" id="muMapV">
+            <div class="mu-mapg" id="muMapG"></div>
+            <div class="mu-pin">
+              <svg class="mu-pin-bg" viewBox="0 0 30 36"><path d="M15 0C6.7 0 0 6.7 0 15c0 10.5 15 21 15 21s15-10.5 15-21C30 6.7 23.3 0 15 0z" fill="#ea580c" stroke="#fff" stroke-width="1.6"/></svg>
+              <span class="mu-pin-av">${pinAv}</span>
+            </div>
+            <div class="mu-zm"><button type="button" id="muZIn">+</button><button type="button" id="muZOut">−</button></div>
+            <button type="button" class="mu-rec" id="muRec" title="Fokus Lokasi">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="8"/></svg>
+            </button>
+          </div>
         </div>
+        <div class="mu-foot"><img src="assets/ry-cube.png" alt="RY"><span>Enterprise Q-Maps Architecture</span></div>
       </div>
     `;
 
-    container.querySelector('#muWaBtn')?.addEventListener('click', () => window.openMobWin?.('whatsapp'));
-    container.querySelector('#muDeskBtn')?.addEventListener('click', () => { location.href = 'index.html?desktop=1'; });
+    container.querySelector('#muPhotoBtn')?.addEventListener('click', () => {
+      if (typeof window.openProfileCameraModal === 'function') window.openProfileCameraModal();
+      else window.loadExternalScriptOnce?.('js/profile-camera.js?v=20270102').then(() => window.openProfileCameraModal?.()).catch(() => {});
+    });
     container.querySelector('#muOutBtn')?.addEventListener('click', () => {
       if (!confirm('Sign out dari akun ini?')) return;
       localStorage.removeItem(K_USER); localStorage.removeItem(K_TOK); location.reload();
     });
+    container.querySelector('#muZIn')?.addEventListener('click', () => { mapZ = Math.min(18, mapZ + 1); paintMap(container); });
+    container.querySelector('#muZOut')?.addEventListener('click', () => { mapZ = Math.max(10, mapZ - 1); paintMap(container); });
+    container.querySelector('#muRec')?.addEventListener('click', () => { window.startLiveGpsTracking?.(true); mapZ = 16; paintMap(container); });
+    requestAnimationFrame(() => paintMap(container));
   };
 })();

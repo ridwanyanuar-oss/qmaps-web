@@ -1,4 +1,4 @@
-// QMAPS MODULE: MOBILE USER INFO (WEB-STYLE + COMPACT + NO DESKTOP BTN)
+// QMAPS MODULE: MOBILE USER INFO (WEB-STYLE + DARK OSM MAP + NO API KEY)
 (function () {
   window.__QMAPS_MOB_USER_INFO_LOADED__ = true;
   const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token';
@@ -37,7 +37,7 @@
     .mu-maphd b{font-size:10px;color:#7dd3fc;font-weight:700}
     .mu-coord{font-size:8.5px;font-weight:700;color:#fbbf24;padding:3px 8px;border-radius:99px;background:rgba(2,6,23,.65);border:1px solid rgba(56,189,248,.3)}
     .mu-mapv{position:relative;height:210px;background:#09111e;overflow:hidden;border-top:1px solid rgba(56,189,248,.16)}
-    .mu-mapg{position:absolute;display:grid;grid-template-columns:repeat(3,256px);grid-template-rows:repeat(3,256px);width:768px;height:768px;pointer-events:none}
+    .mu-mapg{position:absolute;display:grid;grid-template-columns:repeat(3,256px);grid-template-rows:repeat(3,256px);width:768px;height:768px;pointer-events:none;filter:invert(92%) hue-rotate(185deg) brightness(86%) contrast(96%)}
     .mu-mapg img{width:256px;height:256px;display:block}
     .mu-pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-88%);width:30px;height:36px;display:flex;align-items:flex-start;justify-content:center;pointer-events:none;z-index:4;filter:drop-shadow(0 3px 6px rgba(0,0,0,.7))}
     .mu-pin-bg{position:absolute;inset:0;width:30px;height:36px}
@@ -67,7 +67,7 @@
     let html = '';
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const cx = ((tx + dx) % n + n) % n, cy = Math.max(0, Math.min(n - 1, ty + dy));
-      html += `<img src="https://a.basemaps.cartocdn.com/dark_all/${mapZ}/${cy}/${cx}.png" alt="">`;
+      html += `<img src="https://tile.openstreetmap.org/${mapZ}/${cx}/${cy}.png" alt="">`;
     }
     g.innerHTML = html;
     g.style.left = `${(v.clientWidth || 300) / 2 - (256 + fx * 256)}px`;

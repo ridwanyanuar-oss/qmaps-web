@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - User Avatar Icon + Proper Greeting Deck + Realistic Random Aurora + Slow Mini Sat
+// QMAPS MOBILE SHELL - Clear Glass Taskbar & Flush Start Menu + Axis Globe Spin + Visible Aurora
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -50,11 +50,8 @@
   let deskLayout = loadLayout();
   let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null, clkTimer = null, earthTimer = null, spdTimer = null, cometTimer = null, auroraTimer = null;
   let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, calOpen = false, winMax = false, curExtKey = '', activeWinId = '';
-  let lastEarthKey = '', liveSpeed = '';
-  const notifs = [
-    { t:'Tahan lama ikon/sapaan untuk pindah posisi.', time:'Tips' },
-    { t:'Tarik dari atas ke bawah atau klik Spinner untuk Hard Refresh.', time:'Tips' }
-  ];
+  let lastEarthKey = '', liveSpeed = '', globeSpinDone = false;
+  const notifs = [];
 
   const logMsg = (m) => {
     const t = new Date().toTimeString().slice(0, 5);
@@ -82,9 +79,10 @@
   @keyframes msPulse{0%{transform:scale(1);opacity:.78}100%{transform:scale(3.1);opacity:0}}
   @keyframes msPinFadeIn{0%{opacity:0;transform:scale(.5)}100%{opacity:1;transform:scale(1)}}
   @keyframes msTwinkle{0%,100%{opacity:.4}50%{opacity:.9}}
-  @keyframes msEarthArrive{0%{transform:scale(.46) rotate(-410deg) translate(-16%,-20%);opacity:.65}78%{transform:scale(1.03) rotate(4deg) translate(0,0);opacity:1}100%{transform:scale(1) rotate(0deg) translate(0,0);opacity:1}}
+  @keyframes msEarthSoftZoom{0%{transform:scale(.92);opacity:.65}45%{transform:scale(1.03);opacity:1}100%{transform:scale(1);opacity:1}}
   @keyframes msSatOrbit{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
   @keyframes msSatCounter{from{transform:translate(-50%,-50%) rotate(0deg)}to{transform:translate(-50%,-50%) rotate(-360deg)}}
+  @keyframes msAuroraFlow{0%,100%{transform:translateX(-8%) skewX(-18deg) scaleY(.92);opacity:.38}50%{transform:translateX(8%) skewX(-12deg) scaleY(1.16);opacity:.68}}
   .ms-spin{animation:msSpin .75s linear infinite}
   #mobShell{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 55% 40%,#071428 0%,#030712 65%,#010206 100%);color:#eef2ff;font-family:'Courier New',Courier,monospace;z-index:50;overflow:hidden}
   #mobShell *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -95,23 +93,20 @@
     radial-gradient(1.3px 1.3px at 72% 14%,#fff,transparent),radial-gradient(1px 1px at 86% 28%,#bae6fd,transparent),
     radial-gradient(1.4px 1.4px at 18% 39%,#fff,transparent),radial-gradient(1px 1px at 82% 40%,#e0f2fe,transparent),
     radial-gradient(1.2px 1.2px at 48% 36%,#fff,transparent),radial-gradient(1px 1px at 92% 16%,#fff,transparent)}
-  /* REALISTIC SOFT-EDGE RANDOM AURORA */
-  .w12-aurora{position:absolute;width:130vw;max-width:560px;height:140px;border-radius:50%;filter:blur(28px);mix-blend-mode:screen;opacity:0;pointer-events:none;z-index:0}
+  .w12-aurora{position:absolute;left:-18%;right:-18%;top:10%;height:125px;border-radius:50%;filter:blur(18px);background:radial-gradient(ellipse at 32% 55%,rgba(16,185,129,.52) 0%,rgba(56,189,248,.42) 38%,rgba(139,92,246,.32) 66%,transparent 100%);opacity:.48;animation:msAuroraFlow 14s ease-in-out infinite;pointer-events:none;z-index:1;transition:top 3s ease,background 2s ease}
   .w12-comet{position:absolute;width:44px;height:1.3px;border-radius:99px;background:linear-gradient(90deg,rgba(255,255,255,.95),rgba(186,230,253,.45),transparent);box-shadow:0 0 6px rgba(186,230,253,.75);opacity:0;z-index:1;pointer-events:none}
   .w12-sun{position:absolute;width:13px;height:13px;border-radius:50%;margin:-6.5px 0 0 -6.5px;background:radial-gradient(circle,rgba(255,253,242,.98) 0%,rgba(253,224,71,.82) 50%,rgba(245,158,11,0) 100%);box-shadow:0 0 14px 4px rgba(254,240,138,.48),0 0 34px 11px rgba(245,158,11,.22);opacity:.78;display:none;z-index:1}
   .w12-moon{position:absolute;width:14px;height:14px;border-radius:50%;margin:-7px 0 0 -7px;background:radial-gradient(circle at 34% 34%,rgba(248,250,252,.9) 0%,rgba(203,213,225,.65) 60%,rgba(100,116,139,.4) 100%);box-shadow:0 0 10px 2px rgba(226,232,240,.3);opacity:.72;display:none;z-index:1}
   .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 22% 76%,rgba(56,189,248,.18),transparent 48%)}
-  /* EARTH RAISED HIGHER (LEFT-BOTTOM) + MULTI-SPIN SLOW SMOOTH INTRO */
-  .w12-earth-wrap{position:absolute;left:-24%;bottom:-14%;width:118vw;max-width:450px;aspect-ratio:1/1;transform-origin:50% 50%;will-change:transform;z-index:1}
-  .w12-earth-wrap.intro{animation:msEarthArrive 7.2s cubic-bezier(.12,.78,.2,1) forwards}
+  .w12-earth-wrap{position:absolute;left:-24%;bottom:-14%;width:118vw;max-width:450px;aspect-ratio:1/1;transform-origin:50% 50%;will-change:transform,opacity;z-index:1}
+  .w12-earth-wrap.intro{animation:msEarthSoftZoom 5.6s cubic-bezier(.2,.75,.25,1) forwards}
   .w12-earth{position:absolute;inset:0;border-radius:50%;overflow:hidden;border:1.5px solid rgba(186,230,253,.62);box-shadow:0 0 28px rgba(56,189,248,.62),0 0 70px rgba(37,99,235,.42),inset 14px 20px 44px rgba(186,230,253,.28),inset -28px -32px 68px rgba(2,6,23,.9);background:#041022}
   .w12-earth-grid{position:absolute;display:grid;grid-template-columns:repeat(3,256px);grid-template-rows:repeat(3,256px);width:768px;height:768px;will-change:transform}
   .w12-earth-grid img{width:256px;height:256px;display:block;filter:brightness(.8) contrast(1.22) saturate(1.16) hue-rotate(-6deg)}
   .w12-earth-shade{position:absolute;inset:0;background:radial-gradient(circle at 46% 36%,rgba(186,230,253,.16) 0%,rgba(29,78,216,.18) 36%,rgba(2,8,23,.68) 74%,rgba(1,4,12,.94) 100%);pointer-events:none}
   .w12-earth-rim{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 18px 34px -8px rgba(125,211,252,.62),inset -10px 6px 24px rgba(56,189,248,.2);pointer-events:none}
-  .w12-earth-pin{position:absolute;left:48%;top:38%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 10px rgba(66,133,244,.95),0 0 22px rgba(26,115,232,.75);opacity:0;animation:msPinFadeIn 1.8s ease 5.8s forwards;pointer-events:none}
-  .w12-earth-pin::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:rgba(66,133,244,.42);border:1px solid rgba(138,180,248,.85);animation:msPulse 2.2s ease-out 6.4s infinite}
-  /* SMALLER & SLOWER ORBITING SATELLITE */
+  .w12-earth-pin{position:absolute;left:48%;top:38%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 10px rgba(66,133,244,.95),0 0 22px rgba(26,115,232,.75);opacity:0;animation:msPinFadeIn 1.6s ease 4.8s forwards;pointer-events:none}
+  .w12-earth-pin::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:rgba(66,133,244,.42);border:1px solid rgba(138,180,248,.85);animation:msPulse 2.2s ease-out 5.2s infinite}
   .w12-sat-orbit{position:absolute;inset:-14px;border-radius:50%;animation:msSatOrbit 60s linear infinite;pointer-events:none}
   .w12-sat{position:absolute;top:0;left:50%;width:14px;height:9px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 3px rgba(186,230,253,.8));animation:msSatCounter 60s linear infinite}
   .w12-logo{position:absolute;left:50%;top:48%;width:82%;max-width:320px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none;z-index:2}
@@ -120,13 +115,11 @@
   .w12-ptr{position:fixed;left:50%;top:-62px;transform:translateX(-50%);width:42px;height:42px;border-radius:50%;background:rgba(14,165,233,.28);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1.5px solid rgba(186,230,253,.7);box-shadow:0 8px 24px rgba(2,132,199,.5),inset 0 1px 0 rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:130;pointer-events:none;transition:top .18s ease}
   .w12-ptr.on{top:18px}
   .w12-ptr i{width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(186,230,253,.3);border-top-color:#e0f2fe;border-right-color:#38bdf8;display:block;animation:msSpin .7s linear infinite}
-  /* PROPER STYLE GREETING DECK (DAY WHITE TOP -> GREETING -> USER NAME) */
   .w12-greet{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:4px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.92);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
   .w12-greet.dragging{z-index:120!important;transition:none!important;transform:scale(1.05);filter:drop-shadow(0 0 10px rgba(56,189,248,.6))}
   .w12-greet-day{font-size:21px;font-weight:700;color:#fff;letter-spacing:.02em;line-height:1.1}
   .w12-greet-hi{font-size:14px;font-weight:500;color:#bae6fd;letter-spacing:.02em;margin-top:2px}
   .w12-greet-nm{font-size:17px;font-weight:700;color:#fff;max-width:100%;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-  /* DESKTOP ICONS + USER AVATAR RING */
   .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:left .18s ease,top .18s ease,background .15s,transform .12s;user-select:none;-webkit-user-select:none;width:64px}
   .w12-desk .w12-ico{position:absolute;touch-action:none}
   .w12-ico.dragging{z-index:120!important;transition:none!important;transform:scale(1.12);opacity:.92;background:rgba(56,189,248,.22);border-color:rgba(125,211,252,.6);box-shadow:0 12px 28px rgba(0,0,0,.55)}
@@ -186,8 +179,8 @@
   .ms-map img{width:100%;height:100%;object-fit:cover;display:block}
   .ms-pin{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 12px rgba(66,133,244,.95)}
   .ms-pin::after{content:"";position:absolute;inset:-6px;border-radius:50%;background:rgba(66,133,244,.38);animation:msPulse 2s ease-out infinite}
-  /* WINDOWS 11 TASKBAR */
-  .w11-tb{position:fixed;left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));height:46px;padding:0 7px;border-radius:99px;background:rgba(255,255,255,.11);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.24);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.28);display:flex;align-items:center;justify-content:space-between;gap:3px;z-index:90}
+  /* WINDOWS 11 TASKBAR — CLEAR TRANSPARENT GLASS */
+  .w11-tb{position:fixed;left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));height:46px;padding:0 7px;border-radius:99px;background:rgba(255,255,255,.04);backdrop-filter:blur(18px) saturate(145%);-webkit-backdrop-filter:blur(18px) saturate(145%);border:1px solid rgba(255,255,255,.16);box-shadow:0 8px 26px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.18);display:flex;align-items:center;justify-content:space-between;gap:3px;z-index:90}
   .w11-tb-left{display:flex;align-items:center;gap:4px;min-width:0}
   .w11-tb-right{display:flex;align-items:center;gap:3px;flex-shrink:0}
   .w11-tb-btn{position:relative;width:32px;height:32px;border-radius:8px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:background .15s,transform .15s}
@@ -221,10 +214,10 @@
   .w11-tray svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2}
   .w11-sbadge{display:none;position:absolute;top:-2px;right:-3px;min-width:12px;height:12px;padding:0 2px;border-radius:99px;background:#f59e0b;color:#fff;font-size:7px;font-weight:900;align-items:center;justify-content:center}
   .w11-sbadge.on{display:inline-flex}
-  /* WINDOWS 10 HALF-SCREEN CLEAR GLASS START MENU */
-  .w10-sm{position:fixed;left:6px;top:max(8px,env(safe-area-inset-top));bottom:calc(58px + env(safe-area-inset-bottom));width:50vw;min-width:196px;max-width:240px;border-radius:14px;background:rgba(12,22,48,.28);backdrop-filter:blur(24px) saturate(165%);-webkit-backdrop-filter:blur(24px) saturate(165%);border:1px solid rgba(186,230,253,.28);box-shadow:0 20px 48px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.22);display:none;overflow:hidden;z-index:95}
+  /* WINDOWS 10 START MENU — FLUSH TOP/LEFT & CLEAR TRANSPARENT GLASS */
+  .w10-sm{position:fixed;left:0;top:0;bottom:calc(54px + env(safe-area-inset-bottom));width:50vw;min-width:196px;max-width:240px;border-radius:0 14px 14px 0;background:rgba(8,18,40,.14);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);border:1px solid rgba(186,230,253,.18);border-left:none;border-top:none;box-shadow:10px 0 36px rgba(0,0,0,.42),inset -1px 0 0 rgba(255,255,255,.12);display:none;overflow:hidden;z-index:95}
   .w10-sm.open{display:flex}
-  .w10-rail{width:38px;background:rgba(255,255,255,.06);border-right:1px solid rgba(255,255,255,.14);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px 0;flex-shrink:0}
+  .w10-rail{width:38px;background:rgba(255,255,255,.03);border-right:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px 0;flex-shrink:0}
   .w10-rbtn{width:30px;height:30px;border-radius:8px;border:none;background:transparent;color:#e2e8f0;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
   .w10-rbtn:hover{background:rgba(255,255,255,.16)}
   .w10-rbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.1}
@@ -435,7 +428,7 @@
         <button type="button" id="winClkBtn" class="w11-tclk" title="Kalender"><b id="winClkTime">--:--:--</b><span id="winClkDate">--/--/----</span></button>
         <button type="button" id="msBellBtn" class="w11-tray" title="Notifikasi">
           <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0"/></svg>
-          <span id="msBellDot" style="position:absolute;top:5px;right:4px;width:5.5px;height:5.5px;border-radius:50%;background:#fb7185"></span>
+          <span id="msBellDot" style="display:none;position:absolute;top:5px;right:4px;width:5.5px;height:5.5px;border-radius:50%;background:#fb7185"></span>
         </button>
       </div>
     </footer>
@@ -455,26 +448,17 @@
     if ($('greetName')) $('greetName').textContent = curUser?.name || curUser?.nik || '-';
   }
 
-  // Random realistic soft-edge aurora sweep across the sky
-  function launchRandomAurora() {
+  function cycleAurora() {
     const el = $('msAurora'); if (!el) return;
     const palettes = [
-      'linear-gradient(90deg,transparent 0%,rgba(16,185,129,.34) 24%,rgba(56,189,248,.38) 54%,rgba(139,92,246,.28) 78%,transparent 100%)',
-      'linear-gradient(90deg,transparent 0%,rgba(56,189,248,.34) 26%,rgba(34,197,94,.32) 56%,rgba(45,212,191,.28) 80%,transparent 100%)',
-      'linear-gradient(90deg,transparent 0%,rgba(139,92,246,.32) 25%,rgba(56,189,248,.36) 55%,rgba(16,185,129,.26) 82%,transparent 100%)'
+      'radial-gradient(ellipse at 30% 55%,rgba(16,185,129,.58) 0%,rgba(56,189,248,.45) 38%,rgba(139,92,246,.34) 68%,transparent 100%)',
+      'radial-gradient(ellipse at 65% 50%,rgba(56,189,248,.56) 0%,rgba(34,197,94,.46) 40%,rgba(45,212,191,.34) 70%,transparent 100%)',
+      'radial-gradient(ellipse at 45% 55%,rgba(139,92,246,.52) 0%,rgba(56,189,248,.48) 38%,rgba(16,185,129,.38) 70%,transparent 100%)'
     ];
     el.style.background = palettes[Math.floor(Math.random() * palettes.length)];
-    el.style.top = (3 + Math.random() * 28).toFixed(1) + '%';
-    el.style.left = (-35 + Math.random() * 20).toFixed(1) + '%';
-    const ang = -14 + Math.random() * 24, drift = 18 + Math.random() * 22, dur = 11000 + Math.random() * 7000;
-    el.animate([
-      { transform:`translateX(-${drift}%) rotate(${ang}deg) scaleY(.85)`, opacity:0 },
-      { transform:`translateX(0%) rotate(${ang + 3}deg) scaleY(1.15)`, opacity:.72, offset:.35 },
-      { transform:`translateX(${drift}%) rotate(${ang - 2}deg) scaleY(.95)`, opacity:.48, offset:.7 },
-      { transform:`translateX(${drift * 1.4}%) rotate(${ang}deg) scaleY(.8)`, opacity:0 }
-    ], { duration: dur, easing:'ease-in-out', fill:'none' });
+    el.style.top = (6 + Math.random() * 24).toFixed(1) + '%';
     clearTimeout(auroraTimer);
-    auroraTimer = setTimeout(launchRandomAurora, dur + 3000 + Math.random() * 6000);
+    auroraTimer = setTimeout(cycleAurora, 14000);
   }
 
   function launchRandomComet() {
@@ -525,7 +509,17 @@
       grid.innerHTML = html;
     }
     const bw = box.clientWidth || 360, bh = box.clientHeight || 360;
-    grid.style.transform = `translate(${(bw * 0.48 - (256 + fx * 256)).toFixed(1)}px, ${(bh * 0.38 - (256 + fy * 256)).toFixed(1)}px)`;
+    const endX = +(bw * 0.48 - (256 + fx * 256)).toFixed(1);
+    const endY = +(bh * 0.38 - (256 + fy * 256)).toFixed(1);
+    if (!globeSpinDone) {
+      globeSpinDone = true;
+      grid.animate([
+        { transform:`translate(${endX - 240}px, ${endY}px)` },
+        { transform:`translate(${endX}px, ${endY}px)` }
+      ], { duration: 5400, easing:'cubic-bezier(.16,.84,.28,1)', fill:'forwards' });
+    } else {
+      grid.style.transform = `translate(${endX}px, ${endY}px)`;
+    }
   }
 
   async function sampleSpeed() {
@@ -658,7 +652,6 @@
   const getCell = (id, idx) => deskLayout.cell[id] || DEF_CELL[id] || [idx % COLS, Math.floor(idx / COLS)];
   const inGreet = (c, r, gc, gr) => c >= gc && c < gc + G_COLS && r >= gr && r < gr + G_ROWS;
 
-  // Slightly lowered greeting deck (+24px offset)
   function placeGreet() {
     const gr = $('w12Greet'); if (!gr) return;
     const cw = cellW(), [gc, grw] = deskLayout.greet || DEF_G;
@@ -784,7 +777,11 @@
       return `<div class="ms-fcard">${isImg ? `<img src="${url}" alt="">` : `<div style="height:78px;border-radius:5px;background:rgba(56,189,248,.16);display:flex;align-items:center;justify-content:center;font-size:24px;margin-bottom:5px">📄</div>`}<b>${esc(f.name)}</b><span style="color:#94a3b8;font-size:8.5px">${fmtB(f.size)}</span></div>`;
     }).join('') + `</div>`;
   }
-  const renderNotifs = () => { if ($('winNotifPop')) $('winNotifPop').innerHTML = `<div style="font-size:9px;font-weight:700;color:#93c5fd;margin-bottom:4px">NOTIFIKASI &amp; LOG</div>` + notifs.map(n => `<div class="w12-notif-it">${esc(n.t)}<small>${esc(n.time)}</small></div>`).join(''); };
+  const renderNotifs = () => {
+    const el = $('winNotifPop'); if (!el) return;
+    el.innerHTML = `<div style="font-size:9px;font-weight:700;color:#93c5fd;margin-bottom:4px">NOTIFIKASI &amp; LOG</div>` +
+      (notifs.length ? notifs.map(n => `<div class="w12-notif-it">${esc(n.t)}<small>${esc(n.time)}</small></div>`).join('') : `<div style="font-size:9px;color:#94a3b8;padding:6px 2px">Belum ada notifikasi.</div>`);
+  };
   const getDrafts = () => { try { return JSON.parse(localStorage.getItem(K_DRAFTS) || '[]'); } catch { return []; } };
   const setDrafts = a => { localStorage.setItem(K_DRAFTS, JSON.stringify(a)); renderRecs(); };
   function renderRecs() {
@@ -850,7 +847,7 @@
       document.body.insertAdjacentHTML('beforeend', HTML);
       installFetchHook(); buildIcons(); bindGreetDrag(); renderNotifs(); renderRecs(); renderCalendar(); bindPullToRefresh();
       updateEarthBg(); sampleSpeed(); updateSkyBodies();
-      auroraTimer = setTimeout(launchRandomAurora, 600);
+      auroraTimer = setTimeout(cycleAurora, 14000);
       cometTimer = setTimeout(launchRandomComet, 2200);
       if (!earthTimer) earthTimer = setInterval(() => { updateEarthBg(); updateSkyBodies(); updateGreeting(); }, 8000);
       if (!spdTimer) spdTimer = setInterval(sampleSpeed, 3000);

@@ -46,10 +46,10 @@
     .ry-cube-powered{font-family:'Inter','Segoe UI',system-ui,sans-serif;font-size:7px;font-weight:700;letter-spacing:.28em;text-transform:uppercase;color:#7dd3fc;opacity:.9;white-space:nowrap}
     .ry-cube-brand{font-family:'Orbitron','Inter','Segoe UI',system-ui,sans-serif;font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#f8fafc;text-shadow:0 0 10px rgba(56,189,248,.65);white-space:nowrap}
     .ry-cube-tag{font-family:'Inter','Segoe UI',system-ui,sans-serif;font-size:6.5px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:#cbd5e1;opacity:.85;white-space:nowrap}
-    /* TRANSPARENT 3D GLOBE (EXACT RY-CUBE SIZE, NO CARD/RECTANGLE/TEXT) */
+    /* REAL 3D EARTH GLOBE (EXACT RY-CUBE SIZE, NO CARD/RECTANGLE/TEXT) */
     .login-globe-wrap{position:relative;width:38px;height:38px;flex-shrink:0;cursor:grab;touch-action:none;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:none;overflow:visible}
     .login-globe-wrap:active{cursor:grabbing}
-    #loginGlobeCanvas{width:100%;height:100%;display:block;filter:drop-shadow(0 0 8px rgba(56,189,248,.55))}
+    #loginGlobeCanvas{width:100%;height:100%;display:block;border-radius:50%;filter:drop-shadow(0 0 7px rgba(56,189,248,.48))}
     @media (min-width:640px){.ry-cube-bottom-slot{padding:4px 32px 10px}}
     @media (min-width:768px){.ry-cube-wrap,.login-globe-wrap{width:48px;height:48px}.ry-cube-powered{font-size:8px}.ry-cube-brand{font-size:12.5px}.ry-cube-tag{font-size:7.5px}}
   </style>
@@ -130,8 +130,8 @@
         <span class="ry-cube-wrap"><canvas id="ryCubeElectricCanvas" class="ry-cube-electric-canvas" aria-hidden="true"></canvas><img id="ryCubeSpinner" src="assets/ry-cube.png" alt="RY-CUBE" class="ry-cube-spinner" /></span>
         <div class="ry-cube-text-group"><span class="ry-cube-powered">POWERED BY</span><span class="ry-cube-brand">RY CUBE&trade;</span><span class="ry-cube-tag">ARCHITECTING FUTURE SYSTEMS</span></div>
       </div>
-      <div class="login-globe-wrap" id="loginMiniMapWrap" title="Geser untuk memutar globe • Klik 2x untuk refresh GPS">
-        <canvas id="loginGlobeCanvas" aria-label="3D Globe Lokasi Terkini"></canvas>
+      <div class="login-globe-wrap" id="loginMiniMapWrap" title="Geser untuk memutar globe • Klik 2x untuk fokus lokasi GPS">
+        <canvas id="loginGlobeCanvas" aria-label="3D Globe Bumi Nyata"></canvas>
       </div>
     </div>
 
@@ -185,70 +185,109 @@
     const setSafeText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
     window.showToast = showToast; window.setSafeText = setSafeText;
 
-    // 3D Transparent Interactive Globe seukuran RY Cube (tanpa card/rectangle/HERE)
-    (function setupLogin3DGlobe() {
+    // Real 3D Satellite Earth Globe (statis di lokasi user, bisa diputar manual, seukuran RY Cube)
+    (function setupLoginReal3DGlobe() {
       const DEF_LAT = -3.410452, DEF_LNG = 114.672451, RAD = Math.PI / 180;
-      let yaw = -DEF_LNG * RAD, pitch = DEF_LAT * RAD, drag = false, lx = 0, ly = 0;
-      const proj = (lat, lng, R, cx, cy) => {
-        const φ = lat * RAD, λ = lng * RAD + yaw;
-        const x = Math.cos(φ) * Math.sin(λ), y0 = Math.sin(φ), z0 = Math.cos(φ) * Math.cos(λ);
-        const y = y0 * Math.cos(pitch) - z0 * Math.sin(pitch), z = y0 * Math.sin(pitch) + z0 * Math.cos(pitch);
-        return { x: cx + x * R, y: cy - y * R, z };
+      const TILE_Z = 2, GRID = 1 << TILE_Z, TEX_SZ = GRID * 256;
+      let yaw = -DEF_LNG * RAD, pitch = DEF_LAT * RAD, drag = false, lx = 0, ly = 0, userDragged = false, lastLocKey = '';
+      let texData = null;
+
+      function loadEarthTexture() {
+        const off = document.createElement('canvas'); off.width = TEX_SZ; off.height = TEX_SZ;
+        const octx = off.getContext('2d'); let done = 0;
+        const total = GRID * GRID;
+        for (let ty = 0; ty < GRID; ty++) for (let tx = 0; tx < GRID; tx++) {
+          const im = new Image(); im.crossOrigin = 'anonymous';
+          im.onload = () => {
+            octx.drawImage(im, tx * 256, ty * 256, 256, 256);
+            if (++done === total) { try { texData = octx.getImageData(0, 0, TEX_SZ, TEX_SZ).data; } catch (_) {} }
+          };
+          im.onerror = () => { if (++done === total && !texData) { try { texData = octx.getImageData(0, 0, TEX_SZ, TEX_SZ).data; } catch (_) {} } };
+          im.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${TILE_Z}/${ty}/${tx}`;
+        }
+      }
+
+      const curCoords = () => {
+        const la = Number(state.lat), ln = Number(state.lng);
+        const ok = Number.isFinite(la) && Number.isFinite(ln) && (la !== 0 || ln !== 0);
+        return { lat: ok ? la : DEF_LAT, lng: ok ? ln : DEF_LNG };
       };
+
       function init() {
         const wrap = document.getElementById('loginMiniMapWrap'), cv = document.getElementById('loginGlobeCanvas');
         if (!wrap || !cv) return;
+        loadEarthTexture();
         const ctx = cv.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, 2);
-        const size = () => { const s = wrap.clientWidth || 48; cv.width = s * dpr; cv.height = s * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return s; };
-        let S = size(); window.addEventListener('resize', () => (S = size()));
-        wrap.addEventListener('pointerdown', e => { drag = true; lx = e.clientX; ly = e.clientY; wrap.setPointerCapture?.(e.pointerId); });
-        wrap.addEventListener('pointermove', e => { if (!drag) return; yaw += (e.clientX - lx) * 0.03; pitch = Math.max(-1.2, Math.min(1.2, pitch + (e.clientY - ly) * 0.025)); lx = e.clientX; ly = e.clientY; });
+        const offSphere = document.createElement('canvas');
+        let S = wrap.clientWidth || 48, W = Math.round(S * dpr), imgBuf = null;
+        const resize = () => { S = wrap.clientWidth || 48; W = Math.round(S * dpr); cv.width = W; cv.height = W; offSphere.width = W; offSphere.height = W; imgBuf = offSphere.getContext('2d').createImageData(W, W); };
+        resize(); window.addEventListener('resize', resize);
+
+        wrap.addEventListener('pointerdown', e => { drag = true; userDragged = true; lx = e.clientX; ly = e.clientY; wrap.setPointerCapture?.(e.pointerId); });
+        wrap.addEventListener('pointermove', e => { if (!drag) return; yaw += (e.clientX - lx) * 0.032; pitch = Math.max(-1.25, Math.min(1.25, pitch + (e.clientY - ly) * 0.028)); lx = e.clientX; ly = e.clientY; });
         ['pointerup','pointercancel'].forEach(ev => wrap.addEventListener(ev, () => (drag = false)));
-        wrap.addEventListener('dblclick', () => { window.startLiveGpsTracking?.(true); showToast('Memperbarui lokasi GPS...', 'info'); });
+        wrap.addEventListener('dblclick', () => { userDragged = false; const c = curCoords(); yaw = -c.lng * RAD; pitch = c.lat * RAD; window.startLiveGpsTracking?.(true); showToast('Fokus kembali ke lokasi terkini...', 'info'); });
+
         const draw = now => {
           const sc = document.getElementById('loginScreen');
           if (!sc || sc.classList.contains('hidden')) return;
           if (!document.hidden) {
-            if (!drag) yaw += 0.0065;
-            const cx = S / 2, cy = S / 2, R = S * 0.43;
-            ctx.clearRect(0, 0, S, S);
-            // Transparan glowing sphere rim
-            const g = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.3, R * 0.1, cx, cy, R);
-            g.addColorStop(0, 'rgba(56,189,248,.22)'); g.addColorStop(0.75, 'rgba(14,165,233,.08)'); g.addColorStop(1, 'rgba(56,189,248,.42)');
-            ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
-            ctx.strokeStyle = 'rgba(125,211,252,.65)'; ctx.lineWidth = 1; ctx.stroke();
-            // Latitude & longitude wireframe lines
-            ctx.strokeStyle = 'rgba(125,211,252,.35)'; ctx.lineWidth = 0.65;
-            [-60,-30,0,30,60].forEach(lat => {
-              ctx.beginPath(); let on = false;
-              for (let lng = -180; lng <= 180; lng += 12) { const p = proj(lat, lng, R, cx, cy); if (p.z > 0) { on ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); on = true; } else on = false; }
-              ctx.stroke();
-            });
-            for (let lng = -180; lng < 180; lng += 30) {
-              ctx.beginPath(); let on = false;
-              for (let lat = -90; lat <= 90; lat += 10) { const p = proj(lat, lng, R, cx, cy); if (p.z > 0) { on ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); on = true; } else on = false; }
-              ctx.stroke();
+            const c = curCoords(), key = `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`;
+            if (!userDragged && lastLocKey !== key) { lastLocKey = key; yaw = -c.lng * RAD; pitch = c.lat * RAD; }
+
+            ctx.clearRect(0, 0, W, W);
+            const cx = W / 2, cy = W / 2, R = W * 0.46;
+            const cP = Math.cos(pitch), sP = Math.sin(pitch), px = imgBuf.data;
+
+            for (let py = 0; py < W; py++) {
+              const ny = -(py - cy) / R;
+              for (let pxx = 0; pxx < W; pxx++) {
+                const idx = (py * W + pxx) * 4, nx = (pxx - cx) / R, d2 = nx * nx + ny * ny;
+                if (d2 > 1) { px[idx + 3] = 0; continue; }
+                const nz = Math.sqrt(1 - d2);
+                const y0 = ny * cP + nz * sP, z0 = -ny * sP + nz * cP;
+                const lat = Math.asin(Math.max(-1, Math.min(1, y0)));
+                let lng = Math.atan2(nx, z0) - yaw;
+                lng = ((lng + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+                // Web Mercator UV lookup
+                const u = ((lng + Math.PI) / (Math.PI * 2)) * (TEX_SZ - 1);
+                const mLat = Math.max(-1.4844, Math.min(1.4844, lat));
+                const v = ((1 - Math.log(Math.tan(Math.PI / 4 + mLat / 2)) / Math.PI) * 0.5) * (TEX_SZ - 1);
+                const shade = 0.42 + 0.65 * Math.max(0, nx * -0.35 + ny * 0.35 + nz * 0.87);
+                const rim = Math.pow(1 - nz, 3.2) * 0.55;
+                if (texData) {
+                  const ti = ((Math.round(v) * TEX_SZ) + Math.round(u)) * 4;
+                  px[idx]     = Math.min(255, texData[ti]     * shade + 40 * rim);
+                  px[idx + 1] = Math.min(255, texData[ti + 1] * shade + 145 * rim);
+                  px[idx + 2] = Math.min(255, texData[ti + 2] * shade + 245 * rim);
+                } else {
+                  px[idx]     = Math.min(255, 14 * shade + 40 * rim);
+                  px[idx + 1] = Math.min(255, 58 * shade + 145 * rim);
+                  px[idx + 2] = Math.min(255, 118 * shade + 245 * rim);
+                }
+                px[idx + 3] = 255;
+              }
             }
-            // User current location dot + radar pulse
-            const la = Number(state.lat), ln = Number(state.lng);
-            const ok = Number.isFinite(la) && Number.isFinite(ln) && (la !== 0 || ln !== 0);
-            const u = proj(ok ? la : DEF_LAT, ok ? ln : DEF_LNG, R, cx, cy);
-            if (u.z > -0.1) {
-              const pulse = (now % 1600) / 1600;
-              ctx.beginPath(); ctx.arc(u.x, u.y, 2 + pulse * 6.5, 0, Math.PI * 2);
-              ctx.strokeStyle = `rgba(56,189,248,${(1 - pulse).toFixed(2)})`; ctx.lineWidth = 1; ctx.stroke();
-              ctx.beginPath(); ctx.arc(u.x, u.y, 2.4, 0, Math.PI * 2); ctx.fillStyle = '#38bdf8'; ctx.fill();
-              ctx.beginPath(); ctx.arc(u.x, u.y, 1.1, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+            offSphere.getContext('2d').putImageData(imgBuf, 0, 0);
+            ctx.drawImage(offSphere, 0, 0);
+
+            // Titik lokasi terkini user + radar pulse biru
+            const φ = c.lat * RAD, λ = c.lng * RAD + yaw;
+            const ux = Math.cos(φ) * Math.sin(λ), uy0 = Math.sin(φ), uz0 = Math.cos(φ) * Math.cos(λ);
+            const uy = uy0 * cP - uz0 * sP, uz = uy0 * sP + uz0 * cP;
+            if (uz > 0) {
+              const sx = cx + ux * R, sy = cy - uy * R, pulse = (now % 1600) / 1600;
+              ctx.beginPath(); ctx.arc(sx, sy, (2.2 + pulse * 6.5) * dpr, 0, Math.PI * 2);
+              ctx.strokeStyle = `rgba(56,189,248,${(1 - pulse).toFixed(2)})`; ctx.lineWidth = 1.2 * dpr; ctx.stroke();
+              ctx.beginPath(); ctx.arc(sx, sy, 2.7 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#1a73e8'; ctx.fill();
+              ctx.beginPath(); ctx.arc(sx, sy, 1.15 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
             }
           }
           requestAnimationFrame(draw);
         };
         requestAnimationFrame(draw);
       }
-      window.updateLoginMiniMap = () => {
-        const la = Number(state.lat), ln = Number(state.lng);
-        if (Number.isFinite(la) && Number.isFinite(ln) && (la !== 0 || ln !== 0)) { yaw = -ln * RAD; pitch = la * RAD; }
-      };
+      window.updateLoginMiniMap = () => { userDragged = false; const c = curCoords(); yaw = -c.lng * RAD; pitch = c.lat * RAD; };
       document.addEventListener('DOMContentLoaded', init);
     })();
 

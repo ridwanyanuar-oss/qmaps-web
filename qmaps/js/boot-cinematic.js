@@ -1,10 +1,10 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (SMOOTH FADE IN/OUT WELCOME.MP3 + HARMONIZED LOW VOLUME + STATIC RY-CUBE)
+// (SPATIAL L->R->L SPREAD WELCOME.MP3 + ULTRA-SMOOTH LOW VOL + STATIC RY-CUBE)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
-  const VOL = { welcome: 0.30, whoosh: 0.10, whooshExit: 0.12, transform: 0.14, duckWhoosh: 0.015, duckTransform: 0.025, holoLoad: 0.22, tts: 0.16, sub: 0.06, rasp: 0.03 };
+  const VOL = { welcome: 0.20, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, tts: 0.12, sub: 0.035, rasp: 0.018 };
 
   const CINEMATIC_CSS = `
     #qmapsBootOverlay, #qmapsVerifyOverlay { position: fixed; inset: 0; z-index: 2147483647; background: radial-gradient(circle at 50% 46%, #112236 0%, #070f1b 60%, #03060c 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.85s ease; }
@@ -104,7 +104,7 @@
     `);
   }
 
-  function fadeAudioVolume(audioEl, targetVol, durationMs = 450, onDone = null) {
+  function fadeAudioVolume(audioEl, targetVol, durationMs = 480, onDone = null) {
     if (!audioEl) { onDone?.(); return; }
     if (audioEl.__fadeRaf) { cancelAnimationFrame(audioEl.__fadeRaf); audioEl.__fadeRaf = null; }
     const startVol = audioEl.volume, t0 = performance.now();
@@ -116,6 +116,40 @@
       else { audioEl.__fadeRaf = null; onDone?.(); }
     };
     audioEl.__fadeRaf = requestAnimationFrame(step);
+  }
+
+  // Routing Web Audio stereo sweep (Kiri -> Kanan -> Kiri -> Menyebar) untuk welcome.mp3
+  let welcomeSpatial = null;
+  function attachWelcomeSpatial(el) {
+    if (welcomeSpatial || !el) return welcomeSpatial;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      const ctx = new AC(), src = ctx.createMediaElementSource(el), pan = ctx.createStereoPanner();
+      const dL = ctx.createDelay(0.5), dR = ctx.createDelay(0.5), lp = ctx.createBiquadFilter(), spreadG = ctx.createGain();
+      const pL = ctx.createStereoPanner(), pR = ctx.createStereoPanner();
+      dL.delayTime.value = 0.045; dR.delayTime.value = 0.075; lp.type = 'lowpass'; lp.frequency.value = 2600;
+      pL.pan.value = -0.85; pR.pan.value = 0.85; spreadG.gain.value = 0.001;
+      src.connect(pan); pan.connect(ctx.destination);
+      src.connect(lp); lp.connect(dL); lp.connect(dR); dL.connect(pL); dR.connect(pR); pL.connect(spreadG); pR.connect(spreadG); spreadG.connect(ctx.destination);
+      return (welcomeSpatial = { ctx, pan, spreadG });
+    } catch (_) { return null; }
+  }
+  function runWelcomeSpatialSweep(el) {
+    const sp = attachWelcomeSpatial(el); if (!sp) return;
+    try {
+      if (sp.ctx.state === 'suspended') sp.ctx.resume();
+      const dur = isFinite(el.duration) && el.duration > 0.6 ? el.duration : 2.8;
+      const t = sp.ctx.currentTime, p = sp.pan.pan, s = sp.spreadG.gain;
+      p.cancelScheduledValues(t); s.cancelScheduledValues(t);
+      p.setValueAtTime(-0.88, t);
+      p.linearRampToValueAtTime(0.88, t + dur * 0.34);   // Kiri -> Kanan
+      p.linearRampToValueAtTime(-0.72, t + dur * 0.64);  // Kanan -> Kiri
+      p.linearRampToValueAtTime(0, t + dur * 0.88);      // Kembali tengah & menyebar
+      s.setValueAtTime(0.001, t);
+      s.linearRampToValueAtTime(0.14, t + dur * 0.45);
+      s.linearRampToValueAtTime(0.32, t + dur * 0.78);   // Efek menyebar halus di akhir
+      s.linearRampToValueAtTime(0.001, t + dur + 0.15);
+    } catch (_) {}
   }
 
   const stopAudioId = id => {
@@ -131,22 +165,22 @@
 
   function playSynthFallback(mode) {
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext; if (!AudioCtx) return;
-      const ctx = new AudioCtx(); if (ctx.state === 'suspended') ctx.resume();
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      const ctx = new AC(); if (ctx.state === 'suspended') ctx.resume();
       const now = ctx.currentTime;
       if (mode === 'whoosh') {
         const dur = 0.85, buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate), data = buf.getChannelData(0);
         for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.sin((i / data.length) * Math.PI);
         const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
         src.buffer = buf; bp.type = 'bandpass'; bp.frequency.setValueAtTime(240, now); bp.frequency.exponentialRampToValueAtTime(1850, now + dur * 0.55); bp.frequency.exponentialRampToValueAtTime(180, now + dur); bp.Q.value = 1.6;
-        g.gain.setValueAtTime(0.001, now); g.gain.exponentialRampToValueAtTime(VOL.whoosh, now + 0.14); g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        g.gain.setValueAtTime(0.001, now); g.gain.exponentialRampToValueAtTime(VOL.whoosh, now + 0.16); g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
         src.connect(bp); bp.connect(g); g.connect(ctx.destination); src.start(now);
       } else {
-        [[0,.13,.06],[.145,.13,.06],[.29,.13,.07],[.435,.13,.06],[.58,.13,.08],[.725,.13,.07],[.87,.14,.08],[1.015,.22,.10]].forEach(([t, d, gain], i) => {
+        [[0,.13,.035],[.145,.13,.035],[.29,.13,.04],[.435,.13,.035],[.58,.13,.045],[.725,.13,.04],[.87,.14,.045],[1.015,.22,.055]].forEach(([t, d, gain], i) => {
           const osc = ctx.createOscillator(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
           osc.type = 'sawtooth'; osc.frequency.setValueAtTime(i % 2 ? 320 : 880, now + t); osc.frequency.exponentialRampToValueAtTime(i === 7 ? 135 : 240, now + t + d);
           bp.type = 'bandpass'; bp.frequency.setValueAtTime(560, now + t); bp.Q.value = 6.0;
-          g.gain.setValueAtTime(0.001, now + t); g.gain.exponentialRampToValueAtTime(gain, now + t + 0.018); g.gain.exponentialRampToValueAtTime(0.0001, now + t + d);
+          g.gain.setValueAtTime(0.001, now + t); g.gain.exponentialRampToValueAtTime(gain, now + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, now + t + d);
           osc.connect(bp); bp.connect(g); g.connect(ctx.destination); osc.start(now + t); osc.stop(now + t + d + 0.02);
         });
       }
@@ -158,9 +192,9 @@
     const aWhoosh = document.getElementById('bootWhooshSfx');
     if (aWhoosh && aWhoosh.readyState >= 2) {
       try {
-        aWhoosh.pause(); aWhoosh.currentTime = 0; aWhoosh.volume = 0.005; aWhoosh.playbackRate = 1.12;
+        aWhoosh.pause(); aWhoosh.currentTime = 0; aWhoosh.volume = 0.003; aWhoosh.playbackRate = 1.1;
         aWhoosh.play().then(() => {
-          fadeAudioVolume(aWhoosh, VOL.whooshExit, 180, () => setTimeout(() => fadeAudioVolume(aWhoosh, 0, 520), 140));
+          fadeAudioVolume(aWhoosh, VOL.whooshExit, 200, () => setTimeout(() => fadeAudioVolume(aWhoosh, 0, 550), 140));
         }).catch(() => playSynthFallback('whoosh'));
         return;
       } catch (_) {}
@@ -170,19 +204,19 @@
 
   function triggerOptimusCyberneticResonance(durationSec = 1.6) {
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext; if (!AudioCtx) return;
-      const ctx = new AudioCtx(); if (ctx.state === 'suspended') ctx.resume();
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      const ctx = new AC(); if (ctx.state === 'suspended') ctx.resume();
       const now = ctx.currentTime;
       const sub = ctx.createOscillator(), subG = ctx.createGain();
       sub.type = 'sine'; sub.frequency.setValueAtTime(44, now); sub.frequency.linearRampToValueAtTime(36, now + durationSec);
-      subG.gain.setValueAtTime(0.001, now); subG.gain.exponentialRampToValueAtTime(VOL.sub, now + 0.25); subG.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+      subG.gain.setValueAtTime(0.001, now); subG.gain.exponentialRampToValueAtTime(VOL.sub, now + 0.28); subG.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
       sub.connect(subG); subG.connect(ctx.destination); sub.start(now); sub.stop(now + durationSec + 0.05);
 
       const rasp = ctx.createOscillator(), raspFilter = ctx.createBiquadFilter(), raspG = ctx.createGain(), lfo = ctx.createOscillator(), lfoGain = ctx.createGain();
       rasp.type = 'sawtooth'; rasp.frequency.setValueAtTime(64, now); rasp.frequency.linearRampToValueAtTime(55, now + durationSec);
       lfo.frequency.setValueAtTime(28, now); lfoGain.gain.setValueAtTime(8, now); lfo.connect(lfoGain); lfoGain.connect(rasp.frequency);
       raspFilter.type = 'bandpass'; raspFilter.frequency.setValueAtTime(175, now); raspFilter.Q.value = 4.2;
-      raspG.gain.setValueAtTime(0.001, now); raspG.gain.exponentialRampToValueAtTime(VOL.rasp, now + 0.22); raspG.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+      raspG.gain.setValueAtTime(0.001, now); raspG.gain.exponentialRampToValueAtTime(VOL.rasp, now + 0.25); raspG.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
       rasp.connect(raspFilter); raspFilter.connect(raspG); raspG.connect(ctx.destination);
       lfo.start(now); rasp.start(now); lfo.stop(now + durationSec + 0.05); rasp.stop(now + durationSec + 0.05);
     } catch (_) {}
@@ -285,7 +319,7 @@
       if (bootDismissed) return; bootDismissed = true;
       clearTimeout(fallbackDismissTimer); clearTimeout(exitTimer);
       const wAudio = document.getElementById('bootWelcomeSfx');
-      if (wAudio && !wAudio.paused) fadeAudioVolume(wAudio, 0, 420, () => stopAudioId('bootWelcomeSfx'));
+      if (wAudio && !wAudio.paused) fadeAudioVolume(wAudio, 0, 480, () => stopAudioId('bootWelcomeSfx'));
       const el = document.getElementById('qmapsBootOverlay');
       if (!el) return window.onQmapsBootComplete?.(true);
       triggerElegantLogoEnergize(); playPortalExitWhoosh(); triggerVisualFlash('exit');
@@ -297,9 +331,9 @@
       if (whooshStarted) return;
       const aWhoosh = document.getElementById('bootWhooshSfx');
       if (aWhoosh) {
-        aWhoosh.volume = 0.005; aWhoosh.playbackRate = 1.14;
+        aWhoosh.volume = 0.003; aWhoosh.playbackRate = 1.12;
         const p = aWhoosh.play();
-        if (p?.then) return p.then(() => { whooshStarted = true; fadeAudioVolume(aWhoosh, VOL.whoosh, 240); }).catch(() => { if (!whooshStarted) { whooshStarted = true; playSynthFallback('whoosh'); } });
+        if (p?.then) return p.then(() => { whooshStarted = true; fadeAudioVolume(aWhoosh, VOL.whoosh, 260); }).catch(() => { if (!whooshStarted) { whooshStarted = true; playSynthFallback('whoosh'); } });
       }
       whooshStarted = true; playSynthFallback('whoosh');
     }
@@ -307,9 +341,9 @@
       triggerVisualFlash('impact'); if (transformStarted) return;
       const aTransform = document.getElementById('bootTransformSfx');
       if (aTransform) {
-        aTransform.volume = 0.005; aTransform.playbackRate = 0.94;
+        aTransform.volume = 0.003; aTransform.playbackRate = 0.94;
         const p = aTransform.play();
-        if (p?.then) return p.then(() => { transformStarted = true; fadeAudioVolume(aTransform, VOL.transform, 180); }).catch(() => { if (!transformStarted) { transformStarted = true; playSynthFallback('transform'); } });
+        if (p?.then) return p.then(() => { transformStarted = true; fadeAudioVolume(aTransform, VOL.transform, 200); }).catch(() => { if (!transformStarted) { transformStarted = true; playSynthFallback('transform'); } });
       }
       transformStarted = true; playSynthFallback('transform');
     }
@@ -319,8 +353,8 @@
       const aWhoosh = document.getElementById('bootWhooshSfx'), aTransform = document.getElementById('bootTransformSfx'), wAudio = document.getElementById('bootWelcomeSfx');
       const duckAndResonance = () => {
         voiceStarted = true;
-        fadeAudioVolume(aWhoosh, VOL.duckWhoosh, 450);
-        fadeAudioVolume(aTransform, VOL.duckTransform, 450);
+        fadeAudioVolume(aWhoosh, VOL.duckWhoosh, 480);
+        fadeAudioVolume(aTransform, VOL.duckTransform, 480);
         triggerOptimusCyberneticResonance(1.5);
       };
       const fallbackTts = () => {
@@ -328,31 +362,31 @@
         try {
           window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Welcome to the Q-MAPS System.');
           u.lang = 'en-US'; u.pitch = 0.16; u.rate = 0.90; u.volume = VOL.tts;
-          u.onstart = duckAndResonance; u.onend = u.onerror = () => { fadeAudioVolume(aTransform, 0, 400); scheduleExitAfterWelcome(260); };
+          u.onstart = duckAndResonance; u.onend = u.onerror = () => { fadeAudioVolume(aTransform, 0, 420); scheduleExitAfterWelcome(260); };
           window.speechSynthesis.speak(u);
         } catch (_) { scheduleExitAfterWelcome(600); }
       };
       if (wAudio) {
         try {
-          wAudio.currentTime = 0; wAudio.volume = 0.005; welcomeFadeOutStarted = false;
+          wAudio.currentTime = 0; wAudio.volume = 0.003; welcomeFadeOutStarted = false;
           wAudio.ontimeupdate = () => {
-            if (!welcomeFadeOutStarted && isFinite(wAudio.duration) && wAudio.duration > 0.8 && wAudio.currentTime >= wAudio.duration - 0.65) {
+            if (!welcomeFadeOutStarted && isFinite(wAudio.duration) && wAudio.duration > 0.8 && wAudio.currentTime >= wAudio.duration - 0.7) {
               welcomeFadeOutStarted = true;
-              fadeAudioVolume(wAudio, 0, 550);
-              fadeAudioVolume(aTransform, 0, 500);
-              fadeAudioVolume(aWhoosh, 0, 500);
+              fadeAudioVolume(wAudio, 0, 620);
+              fadeAudioVolume(aTransform, 0, 520);
+              fadeAudioVolume(aWhoosh, 0, 520);
             }
           };
           wAudio.onended = () => {
             wAudio.ontimeupdate = null;
-            fadeAudioVolume(aTransform, 0, 350);
-            fadeAudioVolume(aWhoosh, 0, 350);
-            scheduleExitAfterWelcome(240);
+            fadeAudioVolume(aTransform, 0, 380);
+            fadeAudioVolume(aWhoosh, 0, 380);
+            scheduleExitAfterWelcome(260);
           };
           wAudio.onerror = fallbackTts;
           const p = wAudio.play();
-          if (p?.then) p.then(() => { duckAndResonance(); fadeAudioVolume(wAudio, VOL.welcome, 700); }).catch(fallbackTts);
-          else { duckAndResonance(); fadeAudioVolume(wAudio, VOL.welcome, 700); }
+          if (p?.then) p.then(() => { duckAndResonance(); runWelcomeSpatialSweep(wAudio); fadeAudioVolume(wAudio, VOL.welcome, 720); }).catch(fallbackTts);
+          else { duckAndResonance(); runWelcomeSpatialSweep(wAudio); fadeAudioVolume(wAudio, VOL.welcome, 720); }
           return;
         } catch (_) {}
       }
@@ -401,10 +435,10 @@
     const finishNow = () => { if (finished) return; finished = true; updateProgressBarVisual(100, fill, textEl, pctEl, logEl); clearAutoProgressTimer(); confirmAndCloseVerifyOverlay(); };
     if (holoAudio) {
       try {
-        holoAudio.currentTime = 0; holoAudio.volume = 0.005; holoAudio.onended = finishNow;
+        holoAudio.currentTime = 0; holoAudio.volume = 0.003; holoAudio.onended = finishNow;
         const p = holoAudio.play();
-        if (p?.then) p.then(() => { usingAudioClock = true; fadeAudioVolume(holoAudio, VOL.holoLoad, 280); }).catch(() => { usingAudioClock = false; });
-        else { usingAudioClock = true; fadeAudioVolume(holoAudio, VOL.holoLoad, 280); }
+        if (p?.then) p.then(() => { usingAudioClock = true; fadeAudioVolume(holoAudio, VOL.holoLoad, 320); }).catch(() => { usingAudioClock = false; });
+        else { usingAudioClock = true; fadeAudioVolume(holoAudio, VOL.holoLoad, 320); }
       } catch (_) {}
     }
     autoProgressTimer = setInterval(() => {

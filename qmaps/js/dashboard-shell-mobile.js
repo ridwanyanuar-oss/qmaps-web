@@ -1,10 +1,10 @@
-// QMAPS MOBILE SHELL - Consistent z=5 Globe + Ultra-Glass Calendar + Fixed Greeting Time
+// QMAPS MOBILE SHELL - Floating mobile-user-info.js + z=5 Globe + Ultra-Glass Cal + Fixed Greeting
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
   const API_INPUT = `${API_BASE}/api/mobile/input`, API_STOCK = `${API_BASE}/api/dep_stock_status`, API_PROD = `${API_BASE}/api/product_detail`;
   const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DRAFTS = 'qm_mob_drafts', K_STOCK = 'qm_mob_stock_cache', K_LAY = 'qm_mob_desk_layout_v5', K_UPD = 'qm_mob_last_check';
-  const QMAPS_VER = '2027.01.01 (Build 0405)';
+  const QMAPS_VER = '2027.01.02 (Build 0408)';
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   const p2 = n => String(n).padStart(2, '0');
@@ -416,12 +416,7 @@
           <div class="ms-iframe-bar"><span id="msExtInfo">Jika diblokir browser, tekan →</span><button type="button" id="msExtOpenBtn">Buka Aplikasi</button></div>
           <iframe id="msExtFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-top-navigation-by-user-activation allow-downloads" referrerpolicy="no-referrer-when-downgrade" src="about:blank"></iframe>
         </section>
-        <section id="msTab-user" class="ms-hide">
-          <div id="msUserDetail" style="font-size:11px;line-height:1.8;color:#e2e8f0;margin-bottom:12px">-</div>
-          <button type="button" class="ms-btn ms-wa" onclick="openMobWin('whatsapp')">💬 Buka WhatsApp</button>
-          <button type="button" class="ms-btn ms-out" onclick="location.href='index.html?desktop=1'">Buka Versi Desktop</button>
-          <button type="button" class="ms-btn ms-err" id="msLogoutBtn">Sign Out</button>
-        </section>
+        <section id="msTab-user" class="ms-hide"></section>
         <section id="msTab-update" class="ms-hide">
           <div class="wu-hero">
             <div class="wu-hero-l">
@@ -444,7 +439,7 @@
             <span style="color:#94a3b8;font-size:14px">›</span>
           </div>
           <div id="wuHistPanel" class="wu-subpanel">
-            <b>• ${QMAPS_VER}</b> — Fixed midnight greeting logic (GOOD NIGHT 00:00–04:59), consistent z=5 globe, ultra-transparent glass calendar, enlarged taskbar tray icons.<br>
+            <b>• ${QMAPS_VER}</b> — Modular floating User Info (js/mobile-user-info.js), midnight greeting fix, consistent z=5 globe.<br>
             <b>• 2026.12.28 (Build 0390)</b> — Real 3D Satellite Globe &amp; Face Auth mirror optimization.
           </div>
           <div class="wu-card clk" id="wuAdvBtn">
@@ -761,6 +756,11 @@
     if (id === 'maps') { window.startLiveGpsTracking?.(); updateMap(); }
     if (id === 'program' && !stockCache.length && navigator.onLine) loadStock(false);
     if (id === 'update') refreshUpdateInfo();
+    if (id === 'user') {
+      const box = $('msTab-user');
+      if (typeof window.renderMobileUserInfo === 'function') window.renderMobileUserInfo(box, curUser);
+      else window.loadExternalScriptOnce?.(`js/mobile-user-info.js?v=20270102`).then(() => window.renderMobileUserInfo?.(box, curUser)).catch(() => { if (box) box.textContent = 'Gagal memuat User Info.'; });
+    }
   };
   window.switchMobileTab = window.openMobWin;
   const hideWin = () => { $('winApp')?.classList.add('closed'); $('winBody')?.classList.remove('is-frame'); $('msExtFrame').src = 'about:blank'; activeWinId = ''; curExtKey = ''; updateActivePill(null); };
@@ -1009,16 +1009,15 @@
       $('msGpsRefBtn').onclick = () => { window.startLiveGpsTracking?.(true); updateMap(); updateEarthBg(); logMsg('Memperbarui GPS...'); };
       $('msGpsExtBtn').onclick = () => { const { lat, lng, has } = getCoords(); if (!has) return logMsg('GPS belum aktif'); window.open(`https://maps.google.com/?q=${lat},${lng}`, '_blank'); };
       const doLogout = () => { if (!confirm('Sign out dari akun ini?')) return; localStorage.removeItem(K_USER); localStorage.removeItem(K_TOK); location.reload(); };
-      $('msLogoutBtn').onclick = doLogout; $('winSmPower').onclick = doLogout; $('winSmRailOut').onclick = doLogout;
+      $('winSmPower').onclick = doLogout; $('winSmRailOut').onclick = doLogout;
       navigator.connection?.addEventListener?.('change', () => { updateNetIcon(); sampleSpeed(); });
       window.addEventListener('online', () => { updateNetIcon(); hardRefreshApp(); });
       window.addEventListener('offline', updateNetIcon);
       if (!mapTimer) mapTimer = setInterval(() => { if (!$('msTab-maps')?.classList.contains('ms-hide')) updateMap(); }, 2500);
     }
-    const nm = curUser.name || curUser.nik || '-', wh = curUser.wh || '-', reg = curUser.region || '-';
+    const nm = curUser.name || curUser.nik || '-', wh = curUser.wh || '-';
     $('msWhLbl').textContent = wh; $('msHomeName').textContent = nm; $('msHomeNik').textContent = curUser.nik || '-'; $('msHomeWh').textContent = wh;
     $('msHomeAva').innerHTML = userAvatarHtml(true);
-    $('msUserDetail').innerHTML = `<b>NIK:</b> ${esc(curUser.nik||'-')}<br><b>Nama:</b> ${esc(nm)}<br><b>Jabatan:</b> ${esc(curUser.position||'-')}<br><b>Region:</b> ${esc(reg)}<br><b>Warehouse:</b> ${esc(wh)}<br><b>Device:</b> ${esc(window.state?.deviceId||'-')}`;
     buildIcons(); updateGreeting(); requestAnimationFrame(placeLogo);
     try { stockCache = JSON.parse(localStorage.getItem(K_STOCK) || '[]'); } catch { stockCache = []; }
     fillBrands(); renderStock(); renderHistory(); renderPerf();

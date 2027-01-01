@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Full Harmonized Boot (.boot-go: Sound + Logo + Earth Spin/Zoom/Radar + Start FX + Icons)
+// QMAPS MOBILE SHELL - Full Harmonized Boot (.boot-go + Compact Greet + Blue Glass SVG PTR)
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -35,16 +35,11 @@
     { id:'user',      name:'User Info',      short:'User',      bg:'linear-gradient(135deg,#38bdf8,#2563eb)', d:'M12 12a4 4 0 100-8 4 4 0 000 8z M4 20a8 8 0 0116 0' }
   ];
 
-  const DEF_CELL = {
-    user:[0,0], program:[1,0], outlook:[2,0], callsheet:[3,0], darwinbox:[4,0],
-    maps:[0,1], gmail:[4,1], kpp:[0,2], whatsapp:[4,2], home:[0,3], files:[4,3]
-  };
+  const DEF_CELL = { user:[0,0], program:[1,0], outlook:[2,0], callsheet:[3,0], darwinbox:[4,0], maps:[0,1], gmail:[4,1], kpp:[0,2], whatsapp:[4,2], home:[0,3], files:[4,3] };
   const COLS = 5, PAD_X = 8, PAD_Y = 12, ROW_H = 74, G_COLS = 3, G_ROWS = 2, DEF_G = [1, 1];
   const loadLayout = () => {
-    try {
-      const v = JSON.parse(localStorage.getItem(K_LAY) || '{}');
-      return { hidden: Array.isArray(v.hidden) ? v.hidden : [], cell: v.cell && typeof v.cell === 'object' ? v.cell : {}, greet: Array.isArray(v.greet) ? v.greet : DEF_G, logoY: Number.isFinite(v.logoY) ? v.logoY : null };
-    } catch { return { hidden:[], cell:{}, greet:DEF_G, logoY:null }; }
+    try { const v = JSON.parse(localStorage.getItem(K_LAY) || '{}'); return { hidden: Array.isArray(v.hidden) ? v.hidden : [], cell: v.cell && typeof v.cell === 'object' ? v.cell : {}, greet: Array.isArray(v.greet) ? v.greet : DEF_G, logoY: Number.isFinite(v.logoY) ? v.logoY : null }; }
+    catch { return { hidden:[], cell:{}, greet:DEF_G, logoY:null }; }
   };
   const saveLayout = () => { try { localStorage.setItem(K_LAY, JSON.stringify(deskLayout)); } catch {} };
   let deskLayout = loadLayout();
@@ -53,26 +48,22 @@
   let lastEarthKey = '', liveSpeed = '', earthEnd = { x:0, y:0 }, introPlayed = false, bootFxStarted = false;
   const notifs = [];
 
-  const logMsg = (m) => {
-    const t = new Date().toTimeString().slice(0, 5);
-    notifs.unshift({ t: String(m || ''), time: t });
+  // Guard: sembunyikan pop-up/toast "Selamat datang, <nama>!" di mobile shell
+  if (typeof window.showToast === 'function' && !window.showToast.__qmNoWelcome) {
+    const _origToast = window.showToast;
+    const _wrapToast = (msg, type) => { if (/^\s*selamat\s+datang/i.test(String(msg || ''))) return; return _origToast(msg, type); };
+    _wrapToast.__qmNoWelcome = true;
+    window.showToast = _wrapToast;
+  }
+
+  const logMsg = m => {
+    notifs.unshift({ t: String(m || ''), time: new Date().toTimeString().slice(0, 5) });
     if (notifs.length > 8) notifs.pop();
     if ($('msBellDot')) $('msBellDot').style.display = 'block';
     renderNotifs();
   };
 
-  const SAT_SVG = `<svg viewBox="0 0 64 40" width="14" height="9" aria-hidden="true">
-    <g stroke="#0f172a" stroke-width=".6">
-      <polygon points="2,11 22,17 19,26 0,20" fill="#1e3a8a"/><line x1="6" y1="12.5" x2="4" y2="21" stroke="#60a5fa"/><line x1="12" y1="14.2" x2="10" y2="23" stroke="#60a5fa"/><line x1="17" y1="15.8" x2="15" y2="24.5" stroke="#60a5fa"/>
-      <polygon points="41,22 61,28 58,36 38,30" fill="#1e3a8a"/><line x1="46" y1="23.5" x2="44" y2="31.5" stroke="#60a5fa"/><line x1="51" y1="25" x2="49" y2="33" stroke="#60a5fa"/><line x1="56" y1="26.5" x2="54" y2="34.5" stroke="#60a5fa"/>
-    </g>
-    <g transform="rotate(-24 32 20)">
-      <rect x="21" y="15" width="22" height="10" rx="2.5" fill="#e2e8f0" stroke="#475569" stroke-width=".7"/>
-      <rect x="21" y="15" width="8" height="10" rx="1.5" fill="#94a3b8"/>
-      <ellipse cx="43" cy="20" rx="2.2" ry="5" fill="#f8fafc" stroke="#475569" stroke-width=".6"/>
-      <line x1="33" y1="15" x2="33" y2="9" stroke="#e2e8f0" stroke-width=".9"/><circle cx="33" cy="8.5" r="1.4" fill="#f8fafc"/>
-    </g>
-  </svg>`;
+  const SAT_SVG = `<svg viewBox="0 0 64 40" width="14" height="9" aria-hidden="true"><g stroke="#0f172a" stroke-width=".6"><polygon points="2,11 22,17 19,26 0,20" fill="#1e3a8a"/><line x1="6" y1="12.5" x2="4" y2="21" stroke="#60a5fa"/><line x1="12" y1="14.2" x2="10" y2="23" stroke="#60a5fa"/><line x1="17" y1="15.8" x2="15" y2="24.5" stroke="#60a5fa"/><polygon points="41,22 61,28 58,36 38,30" fill="#1e3a8a"/><line x1="46" y1="23.5" x2="44" y2="31.5" stroke="#60a5fa"/><line x1="51" y1="25" x2="49" y2="33" stroke="#60a5fa"/><line x1="56" y1="26.5" x2="54" y2="34.5" stroke="#60a5fa"/></g><g transform="rotate(-24 32 20)"><rect x="21" y="15" width="22" height="10" rx="2.5" fill="#e2e8f0" stroke="#475569" stroke-width=".7"/><rect x="21" y="15" width="8" height="10" rx="1.5" fill="#94a3b8"/><ellipse cx="43" cy="20" rx="2.2" ry="5" fill="#f8fafc" stroke="#475569" stroke-width=".6"/><line x1="33" y1="15" x2="33" y2="9" stroke="#e2e8f0" stroke-width=".9"/><circle cx="33" cy="8.5" r="1.4" fill="#f8fafc"/></g></svg>`;
 
   const CSS = `
   @keyframes msSpin{to{transform:rotate(360deg)}}
@@ -92,18 +83,12 @@
   #mobShell{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 55% 40%,#071428 0%,#030712 65%,#010206 100%);color:#eef2ff;font-family:'Courier New',Courier,monospace;z-index:50;overflow:hidden}
   #mobShell *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   .w12-bg{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-  .w12-stars{position:absolute;inset:0;animation:msTwinkle 6s ease-in-out infinite;background-image:
-    radial-gradient(1.2px 1.2px at 12% 14%,#fff,transparent),radial-gradient(1px 1px at 26% 24%,#bae6fd,transparent),
-    radial-gradient(1.5px 1.5px at 41% 10%,#fff,transparent),radial-gradient(1px 1px at 58% 22%,#e0f2fe,transparent),
-    radial-gradient(1.3px 1.3px at 72% 14%,#fff,transparent),radial-gradient(1px 1px at 86% 28%,#bae6fd,transparent),
-    radial-gradient(1.4px 1.4px at 18% 39%,#fff,transparent),radial-gradient(1px 1px at 82% 40%,#e0f2fe,transparent),
-    radial-gradient(1.2px 1.2px at 48% 36%,#fff,transparent),radial-gradient(1px 1px at 92% 16%,#fff,transparent)}
+  .w12-stars{position:absolute;inset:0;animation:msTwinkle 6s ease-in-out infinite;background-image:radial-gradient(1.2px 1.2px at 12% 14%,#fff,transparent),radial-gradient(1px 1px at 26% 24%,#bae6fd,transparent),radial-gradient(1.5px 1.5px at 41% 10%,#fff,transparent),radial-gradient(1px 1px at 58% 22%,#e0f2fe,transparent),radial-gradient(1.3px 1.3px at 72% 14%,#fff,transparent),radial-gradient(1px 1px at 86% 28%,#bae6fd,transparent),radial-gradient(1.4px 1.4px at 18% 39%,#fff,transparent),radial-gradient(1px 1px at 82% 40%,#e0f2fe,transparent),radial-gradient(1.2px 1.2px at 48% 36%,#fff,transparent),radial-gradient(1px 1px at 92% 16%,#fff,transparent)}
   .w12-aurora{position:absolute;left:-18%;right:-18%;top:10%;height:125px;border-radius:50%;filter:blur(18px);background:radial-gradient(ellipse at 32% 55%,rgba(16,185,129,.52) 0%,rgba(56,189,248,.42) 38%,rgba(139,92,246,.32) 66%,transparent 100%);opacity:.48;animation:msAuroraFlow 14s ease-in-out infinite;pointer-events:none;z-index:1;transition:top 3s ease,background 2s ease}
   .w12-comet{position:absolute;width:44px;height:1.3px;border-radius:99px;background:linear-gradient(90deg,rgba(255,255,255,.95),rgba(186,230,253,.45),transparent);box-shadow:0 0 6px rgba(186,230,253,.75);opacity:0;z-index:1;pointer-events:none}
   .w12-sun{position:absolute;width:13px;height:13px;border-radius:50%;margin:-6.5px 0 0 -6.5px;background:radial-gradient(circle,rgba(255,253,242,.98) 0%,rgba(253,224,71,.82) 50%,rgba(245,158,11,0) 100%);box-shadow:0 0 14px 4px rgba(254,240,138,.48),0 0 34px 11px rgba(245,158,11,.22);opacity:.78;display:none;z-index:1}
   .w12-moon{position:absolute;width:14px;height:14px;border-radius:50%;margin:-7px 0 0 -7px;background:radial-gradient(circle at 34% 34%,rgba(248,250,252,.9) 0%,rgba(203,213,225,.65) 60%,rgba(100,116,139,.4) 100%);box-shadow:0 0 10px 2px rgba(226,232,240,.3);opacity:.72;display:none;z-index:1}
   .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 22% 76%,rgba(56,189,248,.16),transparent 52%)}
-  /* EARTH — HARMONIZED WITH .boot-go (ZOOM/FADE 0-2.8s, SPIN 0-2.8s, RADAR FADE-IN 2.6s) */
   .w12-earth-wrap{position:absolute;left:-24%;bottom:-14%;width:118vw;max-width:450px;aspect-ratio:1/1;transform-origin:50% 50%;will-change:transform,opacity;z-index:1;opacity:0}
   #mobShell.boot-go .w12-earth-wrap{animation:msEarthSoftZoom 2.8s cubic-bezier(.16,.84,.24,1) 0s forwards}
   .w12-earth-atmo{position:absolute;inset:-18px;border-radius:50%;background:radial-gradient(circle,transparent 58%,rgba(56,189,248,.22) 67%,rgba(96,165,250,.36) 71%,rgba(29,78,216,.14) 78%,transparent 86%);filter:blur(12px);pointer-events:none}
@@ -118,7 +103,6 @@
   #mobShell.boot-go .w12-earth-pin::after{animation:msPulse 2.2s ease-out 3.1s infinite}
   .w12-sat-orbit{position:absolute;inset:-14px;border-radius:50%;animation:msSatOrbit 60s linear infinite;pointer-events:none}
   .w12-sat{position:absolute;top:0;left:50%;width:14px;height:9px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 3px rgba(186,230,253,.8));animation:msSatCounter 60s linear infinite}
-  /* SYNCHRONIZED LOGO + S-GLINT */
   .w12-logo-wrap{position:absolute;left:50%;top:41%;width:78%;max-width:300px;transform:translate(-50%,-50%);z-index:3;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;transition:top .18s ease,transform .15s}
   .w12-logo-wrap.dragging{z-index:120!important;transition:none!important;transform:translate(-50%,-50%) scale(1.04);filter:drop-shadow(0 0 14px rgba(56,189,248,.65))}
   .w12-logo{display:block;width:100%;height:auto;object-fit:contain;pointer-events:none;opacity:0}
@@ -126,18 +110,20 @@
   .w12-s-glint{position:absolute;left:91%;top:28%;width:28px;height:28px;pointer-events:none;opacity:0}
   #mobShell.boot-go .w12-s-glint{animation:msStarGlint 1.1s ease-out 2.15s 1 forwards}
   .w12-s-glint::before,.w12-s-glint::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:99px;background:linear-gradient(90deg,transparent,#fff,transparent);box-shadow:0 0 8px #fff,0 0 16px #7dd3fc}
-  .w12-s-glint::before{width:28px;height:1.8px}
-  .w12-s-glint::after{width:1.8px;height:28px;background:linear-gradient(180deg,transparent,#fff,transparent)}
+  .w12-s-glint::before{width:28px;height:1.8px}.w12-s-glint::after{width:1.8px;height:28px;background:linear-gradient(180deg,transparent,#fff,transparent)}
   .w12-desk{position:relative;z-index:2;flex:1;overflow:hidden;touch-action:none}
   .w12-icons{position:absolute;inset:0;z-index:2}
-  .w12-ptr{position:fixed;left:50%;top:-62px;transform:translateX(-50%);width:42px;height:42px;border-radius:50%;background:rgba(14,165,233,.28);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1.5px solid rgba(186,230,253,.7);box-shadow:0 8px 24px rgba(2,132,199,.5),inset 0 1px 0 rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:130;pointer-events:none;transition:top .18s ease}
+  /* PULL TO REFRESH: BLUE GLASS TRANSPARENT SVG BUTTON + SPINNER RING */
+  .w12-ptr{position:fixed;left:50%;top:-62px;transform:translateX(-50%);width:42px;height:42px;border-radius:50%;background:rgba(14,165,233,.08);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(125,211,252,.28);box-shadow:0 4px 18px rgba(14,165,233,.28),inset 0 1px 0 rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;z-index:130;pointer-events:none;transition:top .18s ease}
   .w12-ptr.on{top:18px}
-  .w12-ptr i{width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(186,230,253,.3);border-top-color:#e0f2fe;border-right-color:#38bdf8;display:block;animation:msSpin .7s linear infinite}
-  .w12-greet{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px 4px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.92);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  .w12-ptr-ring{position:absolute;inset:-2px;border-radius:50%;border:2px solid rgba(56,189,248,.16);border-top-color:#7dd3fc;border-right-color:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,.45);animation:msSpin .75s linear infinite}
+  .w12-ptr svg{position:relative;z-index:1;width:18px;height:18px;stroke:#e0f2fe;fill:none;stroke-width:2.2;filter:drop-shadow(0 0 6px rgba(56,189,248,.75))}
+  /* COMPACT GREET DECK */
+  .w12-greet{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:1px 4px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.92);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
   .w12-greet.dragging{z-index:120!important;transition:none!important;transform:scale(1.05);filter:drop-shadow(0 0 10px rgba(56,189,248,.6))}
-  .w12-greet-day{position:relative;top:-3px;font-size:17px;font-weight:700;color:#fff;letter-spacing:.02em;line-height:1.1}
-  .w12-greet-hi{position:relative;top:-1px;font-size:11.5px;font-weight:500;color:#bae6fd;letter-spacing:.02em}
-  .w12-greet-nm{font-size:14px;font-weight:700;color:#fff;max-width:100%;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .w12-greet-day{position:relative;top:-1px;font-size:12.5px;font-weight:700;color:#fff;letter-spacing:.03em;line-height:1.05}
+  .w12-greet-hi{position:relative;font-size:9.5px;font-weight:500;color:#bae6fd;letter-spacing:.02em;line-height:1.08}
+  .w12-greet-nm{font-size:11px;font-weight:700;color:#fff;max-width:100%;line-height:1.1;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:left .18s ease,top .18s ease,background .15s,transform .12s;user-select:none;-webkit-user-select:none;width:64px}
   .w12-desk .w12-ico{position:absolute;touch-action:none}
   .w12-desk .w12-ico.intro-rl{opacity:0}
@@ -152,7 +138,6 @@
   .w12-ico span.lbl{font-size:7.8px;font-weight:700;text-align:center;text-shadow:0 1px 4px rgba(0,0,0,.95);line-height:1.1;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   .w12-drop-hint{position:fixed;left:50%;bottom:calc(64px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:5px 12px;border-radius:99px;background:rgba(2,132,199,.92);border:1px solid #bae6fd;color:#fff;font-size:9.5px;font-weight:700;z-index:115;pointer-events:none;display:none;white-space:nowrap}
   .w12-drop-hint.on{display:block}
-  /* APP WINDOW */
   .w12-win{position:fixed;left:8px;right:8px;top:max(10px,env(safe-area-inset-top));bottom:62px;max-width:560px;margin:0 auto;display:flex;flex-direction:column;border-radius:12px;background:rgba(9,13,28,.88);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid rgba(186,230,253,.28);box-shadow:0 20px 50px rgba(0,0,0,.72);z-index:60;overflow:hidden}
   .w12-win.closed{display:none!important}
   .w12-win.max{left:0;right:0;top:0;bottom:54px;border-radius:0;border-left:none;border-right:none;max-width:none}
@@ -199,10 +184,8 @@
   .ms-map img{width:100%;height:100%;object-fit:cover;display:block}
   .ms-pin{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 12px rgba(66,133,244,.95)}
   .ms-pin::after{content:"";position:absolute;inset:-6px;border-radius:50%;background:rgba(66,133,244,.38);animation:msPulse 2s ease-out infinite}
-  /* BOTTOM TASKBAR — ROUNDED SQUARE (14px) & ULTRA CLEAR GLASS */
   .w11-tb{position:fixed;left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));height:46px;padding:0 7px;border-radius:14px;background:rgba(255,255,255,.01);backdrop-filter:blur(8px) saturate(120%);-webkit-backdrop-filter:blur(8px) saturate(120%);border:1px solid rgba(255,255,255,.1);box-shadow:0 6px 20px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.09);display:flex;align-items:center;justify-content:space-between;gap:3px;z-index:90}
-  .w11-tb-left{display:flex;align-items:center;gap:4px;min-width:0}
-  .w11-tb-right{display:flex;align-items:center;gap:3px;flex-shrink:0}
+  .w11-tb-left{display:flex;align-items:center;gap:4px;min-width:0}.w11-tb-right{display:flex;align-items:center;gap:3px;flex-shrink:0}
   .w11-tb-btn{position:relative;width:32px;height:32px;border-radius:8px;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:background .15s,transform .15s}
   .w11-tb-btn:hover,.w11-tb-btn:active,.w11-tb-btn.act{background:rgba(255,255,255,.12)}
   .w11-tb-btn.act::after{content:"";position:absolute;bottom:2px;width:12px;height:2.5px;border-radius:99px;background:#38bdf8}
@@ -225,27 +208,22 @@
   .w11-tray-ico svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2}
   .w11-tray-ico.off{color:#fb7185}
   .w11-cell{display:flex;flex-direction:column;align-items:center;line-height:.95;font-family:system-ui,-apple-system,sans-serif}
-  .w11-cell b{font-size:8.6px;font-weight:800;color:#fff}
-  .w11-cell small{font-size:6.2px;color:#bae6fd;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .w11-cell b{font-size:8.6px;font-weight:800;color:#fff}.w11-cell small{font-size:6.2px;color:#bae6fd;white-space:nowrap;font-variant-numeric:tabular-nums}
   .w11-bat{width:24px;height:11px;border:1.2px solid #e2e8f0;border-radius:2.5px;position:relative;overflow:hidden;background:rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center}
   .w11-bat-fill{position:absolute;left:0;top:0;bottom:0;width:85%;background:#16a34a;transition:width .3s,background .3s}
   .w11-bat-txt{position:relative;z-index:2;font-size:6.6px;font-weight:800;color:#fff;font-family:system-ui,-apple-system,sans-serif;text-shadow:0 1px 2px rgba(0,0,0,.95);letter-spacing:-.04em}
   .w11-bat-cap{width:1.8px;height:5px;background:#e2e8f0;border-radius:0 1px 1px 0;margin-left:1px}
   .w11-tclk{text-align:right;line-height:1.12;font-size:6.8px;color:#e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;padding:2px 4px;border-radius:6px;border:none;background:transparent;cursor:pointer;font-family:system-ui,-apple-system,sans-serif}
-  .w11-tclk:hover,.w11-tclk.act{background:rgba(255,255,255,.12)}
-  .w11-tclk b{display:block;font-size:8.2px;font-weight:700;color:#fff}
+  .w11-tclk:hover,.w11-tclk.act{background:rgba(255,255,255,.12)}.w11-tclk b{display:block;font-size:8.2px;font-weight:700;color:#fff}
   .w11-tray{position:relative;width:24px;height:26px;border-radius:50%;border:none;background:transparent;color:#f1f5f9;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
-  .w11-tray:hover{background:rgba(255,255,255,.12)}
-  .w11-tray svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2}
+  .w11-tray:hover{background:rgba(255,255,255,.12)}.w11-tray svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2}
   .w11-sbadge{display:none;position:absolute;top:-2px;right:-3px;min-width:12px;height:12px;padding:0 2px;border-radius:99px;background:#f59e0b;color:#fff;font-size:7px;font-weight:900;align-items:center;justify-content:center}
   .w11-sbadge.on{display:inline-flex}
-  /* SIDE TASKBAR — SPACED TOP/BOTTOM & ULTRA CLEAR GLASS (14px) */
   .w10-sm{position:fixed;left:0;top:max(22px,env(safe-area-inset-top));bottom:calc(64px + env(safe-area-inset-bottom));width:50vw;min-width:196px;max-width:240px;border-radius:0 14px 14px 0;background:rgba(255,255,255,.01);backdrop-filter:blur(10px) saturate(125%);-webkit-backdrop-filter:blur(10px) saturate(125%);border:1px solid rgba(186,230,253,.11);border-left:none;box-shadow:8px 0 24px rgba(0,0,0,.22),inset -1px 0 0 rgba(255,255,255,.06);display:none;overflow:hidden;z-index:95}
   .w10-sm.open{display:flex}
   .w10-rail{width:38px;background:rgba(255,255,255,.01);border-right:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px 0;flex-shrink:0}
   .w10-rbtn{width:30px;height:30px;border-radius:8px;border:none;background:transparent;color:#e2e8f0;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
-  .w10-rbtn:hover{background:rgba(255,255,255,.12)}
-  .w10-rbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.1}
+  .w10-rbtn:hover{background:rgba(255,255,255,.12)}.w10-rbtn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.1}
   .w10-uava{width:26px;height:26px;border-radius:50%;overflow:hidden;border:1.5px solid #60a5fa;background:rgba(15,23,42,.65);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:10px;color:#7dd3fc}
   .w10-uava img{width:100%;height:100%;object-fit:cover;display:block}
   .w10-main{flex:1;display:flex;flex-direction:column;padding:9px 7px;overflow-y:auto;scrollbar-width:none;gap:7px;min-width:0}
@@ -254,12 +232,10 @@
   .w10-user-hd b{display:block;font-size:9.5px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .w10-user-hd small{display:block;font-size:7px;color:#bae6fd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .w10-list{display:flex;flex-direction:column;gap:2px}
-  .w10-row{display:flex;align-items:center;gap:7px;padding:5px 5px;border-radius:7px;border:none;background:transparent;color:#f1f5f9;font-size:8.8px;font-weight:700;cursor:pointer;font-family:inherit;text-align:left;width:100%;min-width:0}
-  .w10-row:hover{background:rgba(56,189,248,.16)}
-  .w10-row span.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .w10-row{display:flex;align-items:center;gap:7px;padding:5px;border-radius:7px;border:none;background:transparent;color:#f1f5f9;font-size:8.8px;font-weight:700;cursor:pointer;font-family:inherit;text-align:left;width:100%;min-width:0}
+  .w10-row:hover{background:rgba(56,189,248,.16)}.w10-row span.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .w10-ri{width:22px;height:22px;border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden}
-  .w10-ri.uava{border-radius:50%;padding:1.5px;background:linear-gradient(135deg,#38bdf8,#2563eb)}
-  .w10-ri.uava img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+  .w10-ri.uava{border-radius:50%;padding:1.5px;background:linear-gradient(135deg,#38bdf8,#2563eb)}.w10-ri.uava img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
   .w10-ri svg{width:12px;height:12px;stroke:#fff;fill:none;stroke-width:2}
   .w10-pin-lbl{margin-left:auto;font-size:7px;padding:2px 5px;border-radius:99px;background:#0284c7;color:#fff;border:none;cursor:pointer;flex-shrink:0}
   .w10-signout{margin-top:auto;padding:6px 8px;border-radius:7px;border:1px solid rgba(251,113,133,.32);background:rgba(225,29,72,.14);color:#fecdd3;font-size:9px;font-weight:700;cursor:pointer;font-family:inherit}
@@ -269,10 +245,8 @@
   .w12-cal-hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.14)}
   .w12-cal-hd b{font-size:12px;color:#fff}.w12-cal-hd span{font-size:8.5px;color:#93c5fd}
   .w12-cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;font-size:9px;font-family:system-ui,-apple-system,sans-serif}
-  .w12-cal-d{color:#93c5fd;font-weight:700;font-size:7.6px;padding-bottom:3px}
-  .w12-cal-n{padding:4px 0;border-radius:6px;color:#e2e8f0}
-  .w12-cal-n.now{background:#0284c7;color:#fff;font-weight:800;box-shadow:0 0 10px rgba(56,189,248,.6)}
-  .w12-cal-n.dim{opacity:.28}
+  .w12-cal-d{color:#93c5fd;font-weight:700;font-size:7.6px;padding-bottom:3px}.w12-cal-n{padding:4px 0;border-radius:6px;color:#e2e8f0}
+  .w12-cal-n.now{background:#0284c7;color:#fff;font-weight:800;box-shadow:0 0 10px rgba(56,189,248,.6)}.w12-cal-n.dim{opacity:.28}
   .w12-pop{position:fixed;right:8px;bottom:calc(62px + env(safe-area-inset-bottom));width:min(260px,calc(100vw - 16px));padding:10px;border-radius:14px;background:rgba(15,23,48,.78);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);border:1px solid rgba(255,255,255,.22);box-shadow:0 18px 42px rgba(0,0,0,.55);display:none;z-index:95}
   .w12-pop.open{display:block}
   .w12-notif-it{font-size:9.5px;padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.12);color:#e2e8f0}.w12-notif-it:last-child{border-bottom:none}
@@ -286,66 +260,42 @@
     return url ? `<img src="${esc(url)}" alt="">` : (sizeSm ? esc(String(nm).trim().charAt(0).toUpperCase() || '?') : `<b>${esc(String(nm).trim().charAt(0).toUpperCase() || '?')}</b>`);
   };
 
-  // Satu pemicu boot: Sound + Logo + Start Shockwave/Comet + Earth Zoom/Spin/Radar + S-Glint + Icons
   function startHarmonizedBoot() {
     if (bootFxStarted) return;
     bootFxStarted = true;
-    const shell = $('mobShell'), grid = $('msEarthGrid');
-    const snd = new Audio('assets/windows11.mp3');
+    const shell = $('mobShell'), grid = $('msEarthGrid'), snd = new Audio('assets/windows11.mp3');
     snd.volume = 0.85;
     const fire = () => {
-      shell?.classList.remove('boot-go');
-      void shell?.offsetWidth;
-      shell?.classList.add('boot-go');
-      if (grid) {
-        grid.animate([
-          { transform:`translate(${earthEnd.x - 190}px, ${earthEnd.y}px)` },
-          { transform:`translate(${earthEnd.x}px, ${earthEnd.y}px)` }
-        ], { duration: 2800, easing:'cubic-bezier(.16,.84,.24,1)', fill:'forwards' });
-      }
+      shell?.classList.remove('boot-go'); void shell?.offsetWidth; shell?.classList.add('boot-go');
+      grid?.animate([{ transform:`translate(${earthEnd.x - 190}px, ${earthEnd.y}px)` }, { transform:`translate(${earthEnd.x}px, ${earthEnd.y}px)` }], { duration: 2800, easing:'cubic-bezier(.16,.84,.24,1)', fill:'forwards' });
     };
     snd.play().then(fire).catch(() => {
       fire();
-      const unlock = () => {
-        snd.currentTime = 0;
-        snd.play().then(fire).catch(() => {});
-        document.removeEventListener('pointerdown', unlock, true);
-        document.removeEventListener('touchstart', unlock, true);
-      };
-      document.addEventListener('pointerdown', unlock, true);
-      document.addEventListener('touchstart', unlock, true);
+      const unlock = () => { snd.currentTime = 0; snd.play().then(fire).catch(() => {}); document.removeEventListener('pointerdown', unlock, true); document.removeEventListener('touchstart', unlock, true); };
+      document.addEventListener('pointerdown', unlock, true); document.addEventListener('touchstart', unlock, true);
     });
   }
 
-  const launchNativeExt = (key) => {
+  const launchNativeExt = key => {
     const a = EXT_APPS[key]; if (!a) return;
-    if (/Android/i.test(navigator.userAgent || '') && key !== 'whatsapp') {
-      location.href = `intent://#Intent;package=${a.pkg};S.browser_fallback_url=${encodeURIComponent(a.web)};end`;
-    } else if (key === 'whatsapp') {
-      const w = window.open(a.scheme, '_blank'); if (!w) window.open(a.web, '_blank');
-    } else { window.open(a.web, '_blank'); }
+    if (/Android/i.test(navigator.userAgent || '') && key !== 'whatsapp') location.href = `intent://#Intent;package=${a.pkg};S.browser_fallback_url=${encodeURIComponent(a.web)};end`;
+    else if (key === 'whatsapp') { const w = window.open(a.scheme, '_blank'); if (!w) window.open(a.web, '_blank'); }
+    else window.open(a.web, '_blank');
   };
   window.openQmapsExtApp = key => window.openMobWin(key);
   window.openQmapsWhatsApp = () => window.openMobWin('whatsapp');
 
   const HTML = `
   <div id="mobShell">
-    <div id="w12Ptr" class="w12-ptr"><i></i></div>
+    <div id="w12Ptr" class="w12-ptr" aria-hidden="true">
+      <span class="w12-ptr-ring"></span>
+      <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+    </div>
     <div class="w12-bg">
-      <div class="w12-stars"></div>
-      <div id="msAurora" class="w12-aurora"></div>
-      <div id="msComet" class="w12-comet"></div>
-      <div id="msSun" class="w12-sun"></div>
-      <div id="msMoon" class="w12-moon"></div>
-      <div class="w12-glow"></div>
+      <div class="w12-stars"></div><div id="msAurora" class="w12-aurora"></div><div id="msComet" class="w12-comet"></div><div id="msSun" class="w12-sun"></div><div id="msMoon" class="w12-moon"></div><div class="w12-glow"></div>
       <div class="w12-earth-wrap" id="msEarthWrap" aria-hidden="true">
         <div class="w12-earth-atmo"></div>
-        <div class="w12-earth" id="msEarthBox">
-          <div class="w12-earth-grid" id="msEarthGrid"></div>
-          <div class="w12-earth-shade"></div>
-          <div class="w12-earth-rim"></div>
-          <span class="w12-earth-pin"></span>
-        </div>
+        <div class="w12-earth" id="msEarthBox"><div class="w12-earth-grid" id="msEarthGrid"></div><div class="w12-earth-shade"></div><div class="w12-earth-rim"></div><span class="w12-earth-pin"></span></div>
         <div class="w12-sat-orbit"><span class="w12-sat">${SAT_SVG}</span></div>
       </div>
     </div>
@@ -355,10 +305,7 @@
         <div class="w12-greet-hi" id="greetHi">Good Morning</div>
         <div class="w12-greet-nm" id="greetName">-</div>
       </div>
-      <div class="w12-logo-wrap" id="msLogoWrap">
-        <img id="msMainLogo" class="w12-logo" src="qmapsportal.png" alt="Q-MAPS">
-        <span class="w12-s-glint" aria-hidden="true"></span>
-      </div>
+      <div class="w12-logo-wrap" id="msLogoWrap"><img id="msMainLogo" class="w12-logo" src="qmapsportal.png" alt="Q-MAPS"><span class="w12-s-glint" aria-hidden="true"></span></div>
       <div class="w12-icons" id="winDeskIcons"></div>
     </div>
     <div id="w12DropHint" class="w12-drop-hint">Jatuhkan ke tombol Windows untuk menyembunyikan</div>
@@ -366,20 +313,12 @@
     <div id="winApp" class="w12-win closed">
       <div class="w12-tbar">
         <div class="w12-title"><span id="winTitleIco" class="w12-tico"></span><span id="winTitleTxt">Performance</span></div>
-        <div>
-          <button type="button" class="w12-cbtn" id="winMinBtn" title="Minimize">─</button>
-          <button type="button" class="w12-cbtn" id="winMaxBtn" title="Maximize">□</button>
-          <button type="button" class="w12-cbtn x" id="winCloseBtn" title="Close">✕</button>
-        </div>
+        <div><button type="button" class="w12-cbtn" id="winMinBtn" title="Minimize">─</button><button type="button" class="w12-cbtn" id="winMaxBtn" title="Maximize">□</button><button type="button" class="w12-cbtn x" id="winCloseBtn" title="Close">✕</button></div>
       </div>
       <div class="w12-body" id="winBody">
         <section id="msTab-home">
           <div class="ms-row" style="font-size:9.5px;margin-bottom:8px;color:#93c5fd"><b>PERFORMANCE OVERVIEW</b><span id="msPerfScope">SCOPE: -</span></div>
-          <div class="ms-donut-row" id="msDonutBox"></div>
-          <div class="ms-rings" id="msRingsBox"></div>
-          <div id="msWaveBox" style="margin-top:10px"></div>
-          <div id="msBarBox" style="margin-top:10px"></div>
-          <div class="ms-bars" id="msProgBars"></div>
+          <div class="ms-donut-row" id="msDonutBox"></div><div class="ms-rings" id="msRingsBox"></div><div id="msWaveBox" style="margin-top:10px"></div><div id="msBarBox" style="margin-top:10px"></div><div class="ms-bars" id="msProgBars"></div>
         </section>
         <section id="msTab-callsheet" class="ms-hide">
           <label class="ms-lbl">Tipe</label><select id="msCallType" class="ms-in"><option value="VISIT">VISIT</option><option value="ORDER">ORDER</option><option value="STOCK">CEK STOK</option><option value="NOO">NOO</option></select>
@@ -440,19 +379,12 @@
       <div class="w10-rail">
         <button type="button" class="w10-rbtn" title="User Info" onclick="openMobWin('user')"><span class="w10-uava" id="msHomeAva">?</span></button>
         <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
-          <button type="button" class="w10-rbtn" title="Folder HP" style="color:#fbbf24" onclick="openMobWin('files')">
-            <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>
-          </button>
-          <button type="button" class="w10-rbtn" id="winSmRailOut" title="Sign Out" style="color:#fda4af">
-            <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v9m5.657-4.657a8 8 0 11-11.314 0"/></svg>
-          </button>
+          <button type="button" class="w10-rbtn" title="Folder HP" style="color:#fbbf24" onclick="openMobWin('files')"><svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg></button>
+          <button type="button" class="w10-rbtn" id="winSmRailOut" title="Sign Out" style="color:#fda4af"><svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v9m5.657-4.657a8 8 0 11-11.314 0"/></svg></button>
         </div>
       </div>
       <div class="w10-main">
-        <div class="w10-user-hd">
-          <b id="msHomeName">-</b>
-          <small><span id="msHomeNik">-</span> • <span id="msHomeWh">-</span></small>
-        </div>
+        <div class="w10-user-hd"><b id="msHomeName">-</b><small><span id="msHomeNik">-</span> • <span id="msHomeWh">-</span></small></div>
         <div style="font-size:8px;font-weight:700;color:#93c5fd;letter-spacing:.06em">ALL APPS</div>
         <div class="w10-list" id="winStartIcons"></div>
         <div style="font-size:8px;font-weight:700;color:#93c5fd;letter-spacing:.06em;margin-top:2px">RECENT</div>
@@ -467,8 +399,7 @@
     <footer class="w11-tb" id="winTaskbar">
       <div class="w11-tb-left">
         <button type="button" id="winStartBtn" class="w11-tb-btn start" aria-label="Start" title="Start">
-          <span class="w11-win-shock" aria-hidden="true"></span>
-          <span class="w11-win-comet" aria-hidden="true"></span>
+          <span class="w11-win-shock" aria-hidden="true"></span><span class="w11-win-comet" aria-hidden="true"></span>
           <svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.2"/><rect x="13" y="3" width="8" height="8" rx="1.2"/><rect x="3" y="13" width="8" height="8" rx="1.2"/><rect x="13" y="13" width="8" height="8" rx="1.2"/></svg>
         </button>
         <button type="button" id="winHomeBtn" class="w11-tb-btn w11-home-bg" aria-label="Home" title="Home Desktop">
@@ -482,15 +413,9 @@
           <svg id="msSyncIcon" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span id="msSyncBadge" class="w11-sbadge"></span>
         </button>
-        <div style="display:flex;align-items:center;flex-shrink:0" title="Baterai">
-          <span class="w11-bat"><span id="msBatFill" class="w11-bat-fill"></span><span id="msBatPct" class="w11-bat-txt">85%</span></span>
-          <span class="w11-bat-cap"></span>
-        </div>
+        <div style="display:flex;align-items:center;flex-shrink:0" title="Baterai"><span class="w11-bat"><span id="msBatFill" class="w11-bat-fill"></span><span id="msBatPct" class="w11-bat-txt">85%</span></span><span class="w11-bat-cap"></span></div>
         <button type="button" id="winClkBtn" class="w11-tclk" title="Kalender"><b id="winClkTime">--:--:--</b><span id="winClkDate">--/--/----</span></button>
-        <button type="button" id="msBellBtn" class="w11-tray" title="Notifikasi">
-          <svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0"/></svg>
-          <span id="msBellDot" style="display:none;position:absolute;top:5px;right:4px;width:5.5px;height:5.5px;border-radius:50%;background:#fb7185"></span>
-        </button>
+        <button type="button" id="msBellBtn" class="w11-tray" title="Notifikasi"><svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0"/></svg><span id="msBellDot" style="display:none;position:absolute;top:5px;right:4px;width:5.5px;height:5.5px;border-radius:50%;background:#fb7185"></span></button>
       </div>
     </footer>
   </div>`;
@@ -502,20 +427,12 @@
   };
 
   function getLogoBounds(lw) {
-    const halfH = (lw.offsetHeight || 76) / 2;
-    const tbTop = ($('winTaskbar')?.getBoundingClientRect().top) || (innerHeight - 52);
-    const minLogoL = innerWidth * 0.5 - (lw.offsetWidth || 280) / 2;
-    const maxLogoR = innerWidth * 0.5 + (lw.offsetWidth || 280) / 2;
+    const halfH = (lw.offsetHeight || 76) / 2, tbTop = ($('winTaskbar')?.getBoundingClientRect().top) || (innerHeight - 52);
+    const minLogoL = innerWidth * 0.5 - (lw.offsetWidth || 280) / 2, maxLogoR = innerWidth * 0.5 + (lw.offsetWidth || 280) / 2;
     let minY = 12 + halfH, maxY = tbTop - 10 - halfH;
     const g = $('w12Greet');
-    if (g) {
-      const r = g.getBoundingClientRect();
-      if (r.right > minLogoL && r.left < maxLogoR) minY = Math.max(minY, r.bottom + 8 + halfH);
-    }
-    const icons = [...document.querySelectorAll('#winDeskIcons .w12-ico')].filter(el => {
-      const r = el.getBoundingClientRect(); return r.right > minLogoL + 6 && r.left < maxLogoR - 6;
-    });
-    icons.forEach(el => {
+    if (g) { const r = g.getBoundingClientRect(); if (r.right > minLogoL && r.left < maxLogoR) minY = Math.max(minY, r.bottom + 8 + halfH); }
+    [...document.querySelectorAll('#winDeskIcons .w12-ico')].filter(el => { const r = el.getBoundingClientRect(); return r.right > minLogoL + 6 && r.left < maxLogoR - 6; }).forEach(el => {
       const r = el.getBoundingClientRect();
       if (r.bottom <= (deskLayout.logoY ?? innerHeight * 0.41)) minY = Math.max(minY, r.bottom + 6 + halfH);
       else if (r.top >= (deskLayout.logoY ?? innerHeight * 0.41)) maxY = Math.min(maxY, r.top - 6 - halfH);
@@ -527,10 +444,7 @@
     const lw = $('msLogoWrap'), nm = $('greetName'), er = $('msEarthWrap');
     if (!lw || !nm || !er) return;
     let y = deskLayout.logoY;
-    if (!Number.isFinite(y)) {
-      const topY = nm.getBoundingClientRect().bottom, botY = er.offsetTop;
-      y = botY > topY + 20 ? (topY + botY) / 2 : innerHeight * 0.41;
-    }
+    if (!Number.isFinite(y)) { const topY = nm.getBoundingClientRect().bottom, botY = er.offsetTop; y = botY > topY + 20 ? (topY + botY) / 2 : innerHeight * 0.41; }
     const b = getLogoBounds(lw);
     lw.style.top = Math.max(b.minY, Math.min(b.maxY, y)).toFixed(1) + 'px';
   }
@@ -540,22 +454,18 @@
     let down = false, armed = false, moved = false, sy = 0, oy = 0, holdT = null;
     lw.addEventListener('pointerdown', e => {
       if (e.button && e.button !== 0) return;
-      down = true; armed = false; moved = false; sy = e.clientY;
-      oy = parseFloat(lw.style.top) || innerHeight * 0.41;
+      down = true; armed = false; moved = false; sy = e.clientY; oy = parseFloat(lw.style.top) || innerHeight * 0.41;
       holdT = setTimeout(() => { if (!down) return; armed = true; lw.classList.add('dragging'); lw.setPointerCapture?.(e.pointerId); navigator.vibrate?.(18); }, 450);
     });
     lw.addEventListener('pointermove', e => {
-      if (!down) return;
-      const dy = e.clientY - sy;
+      if (!down) return; const dy = e.clientY - sy;
       if (!armed) { if (Math.abs(dy) > 10) { clearTimeout(holdT); down = false; } return; }
-      moved = true;
-      const b = getLogoBounds(lw);
+      moved = true; const b = getLogoBounds(lw);
       lw.style.top = Math.max(b.minY, Math.min(b.maxY, oy + dy)).toFixed(1) + 'px';
     });
     const end = () => {
       clearTimeout(holdT); if (!down) return; down = false; lw.classList.remove('dragging');
-      if (!armed) return;
-      armed = false;
+      if (!armed) return; armed = false;
       if (moved) { deskLayout.logoY = Math.round(parseFloat(lw.style.top) || innerHeight * 0.41); saveLayout(); }
       placeLogo();
     };
@@ -580,48 +490,39 @@
     ];
     el.style.background = palettes[Math.floor(Math.random() * palettes.length)];
     el.style.top = (6 + Math.random() * 24).toFixed(1) + '%';
-    clearTimeout(auroraTimer);
-    auroraTimer = setTimeout(cycleAurora, 14000);
+    clearTimeout(auroraTimer); auroraTimer = setTimeout(cycleAurora, 14000);
   }
 
   function launchRandomComet() {
     const el = $('msComet'); if (!el) return;
-    const x = 18 + Math.random() * 76, y = 4 + Math.random() * 34;
-    const ang = -18 - Math.random() * 28, dx = -(120 + Math.random() * 140), dy = 70 + Math.random() * 90;
-    const dur = 1100 + Math.random() * 700;
+    const x = 18 + Math.random() * 76, y = 4 + Math.random() * 34, ang = -18 - Math.random() * 28;
+    const dx = -(120 + Math.random() * 140), dy = 70 + Math.random() * 90, dur = 1100 + Math.random() * 700;
     el.style.left = x + '%'; el.style.top = y + '%';
     el.animate([
       { transform:`translate(0,0) rotate(${ang}deg)`, opacity:0 },
       { transform:`translate(${dx*0.15}px,${dy*0.15}px) rotate(${ang}deg)`, opacity:.9, offset:.15 },
       { transform:`translate(${dx}px,${dy}px) rotate(${ang}deg)`, opacity:0 }
     ], { duration: dur, easing:'ease-out', fill:'none' });
-    clearTimeout(cometTimer);
-    cometTimer = setTimeout(launchRandomComet, 7000 + Math.random() * 12000);
+    clearTimeout(cometTimer); cometTimer = setTimeout(launchRandomComet, 7000 + Math.random() * 12000);
   }
 
   function updateSkyBodies() {
     const sunEl = $('msSun'), moonEl = $('msMoon'); if (!sunEl || !moonEl) return;
-    const now = new Date(), hr = now.getHours() + now.getMinutes() / 60;
-    const sunArc = (hr - 6) / 12;
+    const now = new Date(), hr = now.getHours() + now.getMinutes() / 60, sunArc = (hr - 6) / 12;
     if (sunArc >= 0 && sunArc <= 1) {
-      sunEl.style.left = (16 + sunArc * 68).toFixed(1) + '%';
-      sunEl.style.top = (44 - Math.sin(sunArc * Math.PI) * 28).toFixed(1) + '%';
-      sunEl.style.display = 'block';
-      moonEl.style.display = 'none';
+      sunEl.style.left = (16 + sunArc * 68).toFixed(1) + '%'; sunEl.style.top = (44 - Math.sin(sunArc * Math.PI) * 28).toFixed(1) + '%';
+      sunEl.style.display = 'block'; moonEl.style.display = 'none';
     } else {
-      const mHr = hr >= 18 ? hr - 18 : hr + 6, mArc = Math.max(0, Math.min(1, mHr / 12));
-      moonEl.style.left = (16 + mArc * 68).toFixed(1) + '%';
-      moonEl.style.top = (44 - Math.sin(mArc * Math.PI) * 26).toFixed(1) + '%';
-      moonEl.style.display = 'block';
-      sunEl.style.display = 'none';
+      const mArc = Math.max(0, Math.min(1, (hr >= 18 ? hr - 18 : hr + 6) / 12));
+      moonEl.style.left = (16 + mArc * 68).toFixed(1) + '%'; moonEl.style.top = (44 - Math.sin(mArc * Math.PI) * 26).toFixed(1) + '%';
+      moonEl.style.display = 'block'; sunEl.style.display = 'none';
     }
   }
 
   function updateEarthBg() {
     const box = $('msEarthBox'), grid = $('msEarthGrid'); if (!box || !grid) return;
     const { lat, lng, has } = getCoords(), z = has ? 7 : 5, n = Math.pow(2, z);
-    const xf = ((lng + 180) / 360) * n;
-    const yf = ((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2) * n;
+    const xf = ((lng + 180) / 360) * n, yf = ((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2) * n;
     const tx = Math.floor(xf), ty = Math.floor(yf), fx = xf - tx, fy = yf - ty, key = `${z}/${tx}/${ty}`;
     if (lastEarthKey !== key) {
       lastEarthKey = key; let html = '';
@@ -640,12 +541,9 @@
   async function sampleSpeed() {
     if (!navigator.onLine) { liveSpeed = '0 Kbps'; updateNetIcon(); return; }
     try {
-      const t0 = performance.now();
-      const r = await rawFetch(`${API_BASE}/favicon.ico?_sp=${Date.now()}`, { cache:'no-store' }).catch(() => null);
-      const dt = Math.max(25, performance.now() - t0);
-      const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-      const baseMbps = Number(c?.downlink || 4.2);
-      const est = r ? Math.max(0.1, Math.min(99, baseMbps * (120 / dt))) : baseMbps * (0.8 + Math.random() * 0.4);
+      const t0 = performance.now(), r = await rawFetch(`${API_BASE}/favicon.ico?_sp=${Date.now()}`, { cache:'no-store' }).catch(() => null);
+      const dt = Math.max(25, performance.now() - t0), c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      const baseMbps = Number(c?.downlink || 4.2), est = r ? Math.max(0.1, Math.min(99, baseMbps * (120 / dt))) : baseMbps * (0.8 + Math.random() * 0.4);
       liveSpeed = est >= 1 ? `${est.toFixed(1)}Mbps` : `${Math.round(est * 1000)}Kbps`;
     } catch {}
     updateNetIcon();
@@ -655,13 +553,8 @@
     const on = navigator.onLine; btn.classList.toggle('off', !on);
     const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
     if (!on) { btn.innerHTML = `<span class="w11-cell"><b style="color:#fda4af">OFF</b><small>0 Kbps</small></span>`; return; }
-    if (c && c.type === 'wifi') {
-      btn.innerHTML = `<svg viewBox="0 0 24 24"><path stroke-linecap="round" d="M2 8.5a15 15 0 0120 0M5.5 12a10 10 0 0113 0M9 15.5a5 5 0 016 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg>`;
-    } else {
-      const net = (c?.effectiveType || '4g').toUpperCase();
-      const spd = liveSpeed || (c?.downlink ? `${Number(c.downlink).toFixed(1)}Mbps` : '--Mbps');
-      btn.innerHTML = `<span class="w11-cell"><b>${esc(net)}</b><small>${esc(spd)}</small></span>`;
-    }
+    if (c && c.type === 'wifi') btn.innerHTML = `<svg viewBox="0 0 24 24"><path stroke-linecap="round" d="M2 8.5a15 15 0 0120 0M5.5 12a10 10 0 0113 0M9 15.5a5 5 0 016 0"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg>`;
+    else btn.innerHTML = `<span class="w11-cell"><b>${esc((c?.effectiveType || '4g').toUpperCase())}</b><small>${esc(liveSpeed || (c?.downlink ? `${Number(c.downlink).toFixed(1)}Mbps` : '--Mbps'))}</small></span>`;
   }
 
   function renderCalendar() {
@@ -673,8 +566,7 @@
     let cells = days.map(d => `<div class="w12-cal-d">${d}</div>`).join('');
     for (let i = first - 1; i >= 0; i--) cells += `<div class="w12-cal-n dim">${prevLast - i}</div>`;
     for (let d = 1; d <= last; d++) cells += `<div class="w12-cal-n ${d === today ? 'now' : ''}">${d}</div>`;
-    const tail = (7 - ((first + last) % 7)) % 7;
-    for (let i = 1; i <= tail; i++) cells += `<div class="w12-cal-n dim">${i}</div>`;
+    for (let i = 1; i <= (7 - ((first + last) % 7)) % 7; i++) cells += `<div class="w12-cal-n dim">${i}</div>`;
     el.innerHTML = `<div class="w12-cal-hd"><b>${mons[m]} ${y}</b><span>${days[now.getDay()]}, ${today}</span></div><div class="w12-cal-g">${cells}</div>`;
   }
 
@@ -693,18 +585,12 @@
   }
   async function clearBrowserCaches() { if ('caches' in window) try { await Promise.all((await caches.keys()).map(k => caches.delete(k))); } catch {} }
   async function hardRefreshApp() {
-    $('w12Ptr')?.classList.add('on');
-    updateSyncTask(1);
+    $('w12Ptr')?.classList.add('on'); updateSyncTask(1);
     try {
       await clearBrowserCaches(); localStorage.removeItem(K_STOCK);
-      if (navigator.serviceWorker?.getRegistrations) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.allSettled(regs.map(r => r.update()));
-      }
+      if (navigator.serviceWorker?.getRegistrations) await Promise.allSettled((await navigator.serviceWorker.getRegistrations()).map(r => r.update()));
     } catch {}
-    setTimeout(() => {
-      const u = new URL(location.href); u.searchParams.set('_hr', String(Date.now())); location.replace(u.toString());
-    }, 320);
+    setTimeout(() => { const u = new URL(location.href); u.searchParams.set('_hr', String(Date.now())); location.replace(u.toString()); }, 320);
   }
   window.hardRefreshQmapsMobile = hardRefreshApp;
 
@@ -715,25 +601,15 @@
       if (e.touches.length !== 1 || e.target.closest('.w12-ico,.w12-greet,.w12-logo-wrap') || !$('winApp')?.classList.contains('closed')) return;
       sy = e.touches[0].clientY; dy = 0; pulling = sy < innerHeight * 0.6;
     }, { passive: true });
-    desk.addEventListener('touchmove', e => {
-      if (!pulling) return;
-      dy = e.touches[0].clientY - sy;
-      if (dy > 18) ptr?.classList.add('on');
-    }, { passive: true });
-    const done = () => {
-      if (!pulling) return; pulling = false;
-      if (dy > 75) hardRefreshApp();
-      else ptr?.classList.remove('on');
-      dy = 0;
-    };
+    desk.addEventListener('touchmove', e => { if (!pulling) return; dy = e.touches[0].clientY - sy; if (dy > 18) ptr?.classList.add('on'); }, { passive: true });
+    const done = () => { if (!pulling) return; pulling = false; dy > 75 ? hardRefreshApp() : ptr?.classList.remove('on'); dy = 0; };
     desk.addEventListener('touchend', done); desk.addEventListener('touchcancel', done);
   }
 
   function closePopups() {
     startOpen = notifOpen = calOpen = false;
     $('winStartMenu')?.classList.remove('open'); $('winStartBtn')?.classList.remove('act');
-    $('winNotifPop')?.classList.remove('open');
-    $('winCalPop')?.classList.remove('open'); $('winClkBtn')?.classList.remove('act');
+    $('winNotifPop')?.classList.remove('open'); $('winCalPop')?.classList.remove('open'); $('winClkBtn')?.classList.remove('act');
   }
   function updateActivePill(app) {
     const p = $('winActivePill'); if (!p) return;
@@ -756,10 +632,7 @@
     if (id === 'program' && !stockCache.length && navigator.onLine) loadStock(false);
   };
   window.switchMobileTab = window.openMobWin;
-  const hideWin = () => {
-    $('winApp')?.classList.add('closed'); $('winBody')?.classList.remove('is-frame');
-    $('msExtFrame').src = 'about:blank'; activeWinId = ''; curExtKey = ''; updateActivePill(null);
-  };
+  const hideWin = () => { $('winApp')?.classList.add('closed'); $('winBody')?.classList.remove('is-frame'); $('msExtFrame').src = 'about:blank'; activeWinId = ''; curExtKey = ''; updateActivePill(null); };
 
   const cellW = () => (innerWidth - PAD_X * 2) / COLS;
   const cellXY = (c, r) => ({ x: PAD_X + c * cellW() + (cellW() - 64) / 2, y: PAD_Y + r * ROW_H });
@@ -770,8 +643,8 @@
   function placeGreet() {
     const gr = $('w12Greet'); if (!gr) return;
     const cw = cellW(), [gc, grw] = deskLayout.greet || DEF_G;
-    gr.style.width = (cw * G_COLS - 4) + 'px'; gr.style.height = (ROW_H * G_ROWS - 12) + 'px';
-    gr.style.left = (PAD_X + gc * cw + 2) + 'px'; gr.style.top = Math.max(6, PAD_Y + grw * ROW_H - 6) + 'px';
+    gr.style.width = (cw * G_COLS - 12) + 'px'; gr.style.height = Math.max(48, ROW_H * G_ROWS - 62) + 'px';
+    gr.style.left = (PAD_X + gc * cw + 6) + 'px'; gr.style.top = Math.max(6, PAD_Y + grw * ROW_H + 10) + 'px';
     requestAnimationFrame(placeLogo);
   }
   function bindGreetDrag() {
@@ -779,13 +652,11 @@
     let down = false, armed = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0, holdT = null;
     gr.addEventListener('pointerdown', e => {
       if (e.button && e.button !== 0) return;
-      down = true; armed = false; moved = false; sx = e.clientX; sy = e.clientY;
-      ox = parseFloat(gr.style.left) || 0; oy = parseFloat(gr.style.top) || 0;
+      down = true; armed = false; moved = false; sx = e.clientX; sy = e.clientY; ox = parseFloat(gr.style.left) || 0; oy = parseFloat(gr.style.top) || 0;
       holdT = setTimeout(() => { if (!down) return; armed = true; gr.classList.add('dragging'); gr.setPointerCapture?.(e.pointerId); navigator.vibrate?.(18); }, 450);
     });
     gr.addEventListener('pointermove', e => {
-      if (!down) return;
-      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!down) return; const dx = e.clientX - sx, dy = e.clientY - sy;
       if (!armed) { if (Math.abs(dx) > 10 || Math.abs(dy) > 10) { clearTimeout(holdT); down = false; } return; }
       moved = true;
       gr.style.left = Math.max(4, Math.min(innerWidth - gr.offsetWidth - 4, ox + dx)) + 'px';
@@ -793,13 +664,10 @@
     });
     const end = () => {
       clearTimeout(holdT); if (!down) return; down = false; gr.classList.remove('dragging');
-      if (!armed) return;
-      armed = false; if (!moved) { placeGreet(); return; }
-      const cw = cellW();
-      const tc = Math.max(0, Math.min(COLS - G_COLS, Math.round((parseFloat(gr.style.left) - PAD_X) / cw)));
+      if (!armed) return; armed = false; if (!moved) { placeGreet(); return; }
+      const cw = cellW(), tc = Math.max(0, Math.min(COLS - G_COLS, Math.round((parseFloat(gr.style.left) - PAD_X) / cw)));
       const tr = Math.max(0, Math.min(Math.max(0, maxRow() - G_ROWS + 1), Math.round((parseFloat(gr.style.top) - PAD_Y) / ROW_H)));
-      const clash = APPS.some((a, i) => !deskLayout.hidden.includes(a.id) && inGreet(...getCell(a.id, i), tc, tr));
-      if (!clash) { deskLayout.greet = [tc, tr]; saveLayout(); }
+      if (!APPS.some((a, i) => !deskLayout.hidden.includes(a.id) && inGreet(...getCell(a.id, i), tc, tr))) { deskLayout.greet = [tc, tr]; saveLayout(); }
       placeGreet();
     };
     gr.addEventListener('pointerup', end); gr.addEventListener('pointercancel', end);
@@ -808,32 +676,22 @@
   function bindDesktopDrag(el, id) {
     let down = false, armed = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0, holdT = null;
     const startBtn = $('winStartBtn'), hint = $('w12DropHint');
-    const isOverStart = (cx, cy) => {
-      if (!startBtn) return false;
-      const r = startBtn.getBoundingClientRect();
-      return cx >= r.left - 20 && cx <= r.right + 20 && cy >= r.top - 22 && cy <= r.bottom + 14;
-    };
+    const isOverStart = (cx, cy) => { if (!startBtn) return false; const r = startBtn.getBoundingClientRect(); return cx >= r.left - 20 && cx <= r.right + 20 && cy >= r.top - 22 && cy <= r.bottom + 14; };
     const cleanup = () => { clearTimeout(holdT); el.classList.remove('dragging'); startBtn?.classList.remove('drop-target'); hint?.classList.remove('on'); };
     el.addEventListener('pointerdown', e => {
       if (e.button && e.button !== 0) return;
-      down = true; armed = false; moved = false; sx = e.clientX; sy = e.clientY;
-      ox = parseFloat(el.style.left) || 0; oy = parseFloat(el.style.top) || 0;
+      down = true; armed = false; moved = false; sx = e.clientX; sy = e.clientY; ox = parseFloat(el.style.left) || 0; oy = parseFloat(el.style.top) || 0;
       holdT = setTimeout(() => { if (!down) return; armed = true; el.classList.add('dragging'); hint?.classList.add('on'); el.setPointerCapture?.(e.pointerId); navigator.vibrate?.(18); }, 450);
     });
     el.addEventListener('pointermove', e => {
-      if (!down) return;
-      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!down) return; const dx = e.clientX - sx, dy = e.clientY - sy;
       if (!armed) { if (Math.abs(dx) > 10 || Math.abs(dy) > 10) { clearTimeout(holdT); down = false; } return; }
-      moved = true;
-      el.style.left = Math.max(2, Math.min(innerWidth - 66, ox + dx)) + 'px';
-      el.style.top = Math.max(4, Math.min(innerHeight - 130, oy + dy)) + 'px';
+      moved = true; el.style.left = Math.max(2, Math.min(innerWidth - 66, ox + dx)) + 'px'; el.style.top = Math.max(4, Math.min(innerHeight - 130, oy + dy)) + 'px';
       startBtn?.classList.toggle('drop-target', isOverStart(e.clientX, e.clientY));
     });
     const end = e => {
-      if (!down) { cleanup(); return; }
-      down = false; cleanup();
-      if (!armed) return window.openMobWin(id);
-      armed = false; if (!moved) return;
+      if (!down) return cleanup(); down = false; cleanup();
+      if (!armed) return window.openMobWin(id); armed = false; if (!moved) return;
       if (isOverStart(e.clientX, e.clientY)) {
         if (!deskLayout.hidden.includes(id)) deskLayout.hidden.push(id);
         delete deskLayout.cell[id]; saveLayout(); buildIcons();
@@ -855,13 +713,8 @@
   }
   function buildIcons() {
     placeGreet();
-    const deskEl = $('winDeskIcons');
-    const visible = APPS.filter(a => !deskLayout.hidden.includes(a.id));
-    const doIntro = !introPlayed;
-    if (doIntro) {
-      introPlayed = true;
-      setTimeout(startHarmonizedBoot, 200);
-    }
+    const deskEl = $('winDeskIcons'), visible = APPS.filter(a => !deskLayout.hidden.includes(a.id)), doIntro = !introPlayed;
+    if (doIntro) { introPlayed = true; setTimeout(startHarmonizedBoot, 200); }
     deskEl.innerHTML = visible.map(a => a.id === 'user'
       ? `<button type="button" class="w12-ico${doIntro ? ' intro-rl' : ''}" data-desk-id="user"><span class="w12-ico-b uava">${userAvatarHtml(false)}</span><span class="lbl">${a.short}</span></button>`
       : `<button type="button" class="w12-ico${doIntro ? ' intro-rl' : ''}" data-desk-id="${a.id}"><span class="w12-ico-b" style="background:${a.bg}">${iconSvg(a.d)}</span><span class="lbl">${a.short}</span></button>`
@@ -875,20 +728,12 @@
     });
     $('winStartIcons').innerHTML = APPS.map(a => {
       const hid = deskLayout.hidden.includes(a.id);
-      const ico = a.id === 'user'
-        ? `<span class="w10-ri uava">${userAvatarHtml(true)}</span>`
-        : `<span class="w10-ri" style="background:${a.bg}">${iconSvg(a.d)}</span>`;
+      const ico = a.id === 'user' ? `<span class="w10-ri uava">${userAvatarHtml(true)}</span>` : `<span class="w10-ri" style="background:${a.bg}">${iconSvg(a.d)}</span>`;
       return `<button type="button" class="w10-row" data-sm-app="${a.id}">${ico}<span class="nm">${a.name}</span>${hid ? `<span class="w10-pin-lbl" data-pin-back="${a.id}">+ Pin</span>` : ''}</button>`;
     }).join('');
-    document.querySelectorAll('[data-sm-app]').forEach(el => {
-      el.onclick = e => { if (e.target.closest('[data-pin-back]')) return; window.openMobWin(el.dataset.smApp); };
-    });
+    document.querySelectorAll('[data-sm-app]').forEach(el => { el.onclick = e => { if (!e.target.closest('[data-pin-back]')) window.openMobWin(el.dataset.smApp); }; });
     document.querySelectorAll('[data-pin-back]').forEach(el => {
-      el.onclick = e => {
-        e.stopPropagation(); const id = el.dataset.pinBack;
-        deskLayout.hidden = deskLayout.hidden.filter(x => x !== id);
-        saveLayout(); buildIcons(); logMsg('Ikon dikembalikan ke desktop');
-      };
+      el.onclick = e => { e.stopPropagation(); deskLayout.hidden = deskLayout.hidden.filter(x => x !== el.dataset.pinBack); saveLayout(); buildIcons(); logMsg('Ikon dikembalikan ke desktop'); };
     });
     requestAnimationFrame(placeLogo);
   }
@@ -971,16 +816,15 @@
       installFetchHook(); updateEarthBg(); buildIcons(); bindGreetDrag(); bindLogoDrag(); renderNotifs(); renderRecs(); renderCalendar(); bindPullToRefresh();
       $('msMainLogo')?.addEventListener('load', placeLogo);
       sampleSpeed(); updateSkyBodies();
-      auroraTimer = setTimeout(cycleAurora, 14000);
-      cometTimer = setTimeout(launchRandomComet, 2200);
+      auroraTimer = setTimeout(cycleAurora, 14000); cometTimer = setTimeout(launchRandomComet, 2200);
       if (!earthTimer) earthTimer = setInterval(() => { updateEarthBg(); updateSkyBodies(); updateGreeting(); }, 8000);
       if (!spdTimer) spdTimer = setInterval(sampleSpeed, 3000);
       window.addEventListener('resize', () => { buildIcons(); updateEarthBg(); placeLogo(); });
 
       const updClks = () => {
-        const n = new Date(), d = p2(n.getDate()), mo = p2(n.getMonth() + 1), y = n.getFullYear(), hm = `${p2(n.getHours())}:${p2(n.getMinutes())}:${p2(n.getSeconds())}`;
-        if ($('winClkTime')) $('winClkTime').textContent = hm;
-        if ($('winClkDate')) $('winClkDate').textContent = `${d}/${mo}/${y}`;
+        const n = new Date();
+        if ($('winClkTime')) $('winClkTime').textContent = `${p2(n.getHours())}:${p2(n.getMinutes())}:${p2(n.getSeconds())}`;
+        if ($('winClkDate')) $('winClkDate').textContent = `${p2(n.getDate())}/${p2(n.getMonth() + 1)}/${n.getFullYear()}`;
       };
       updClks(); if (!clkTimer) clkTimer = setInterval(updClks, 1000);
 
@@ -992,8 +836,7 @@
       if (navigator.getBattery) navigator.getBattery().then(b => { const u = () => paintBat(b.level, b.charging); u(); b.addEventListener('levelchange', u); b.addEventListener('chargingchange', u); }).catch(() => paintBat(0.85, false));
       else paintBat(0.85, false);
 
-      $('msFilePick').onchange = e => renderPickedFiles(e.target.files);
-      $('msDirPick').onchange = e => renderPickedFiles(e.target.files);
+      $('msFilePick').onchange = e => renderPickedFiles(e.target.files); $('msDirPick').onchange = e => renderPickedFiles(e.target.files);
       $('msExtOpenBtn').onclick = () => curExtKey && launchNativeExt(curExtKey);
       $('winMinBtn').onclick = hideWin; $('winCloseBtn').onclick = hideWin;
       $('winHomeBtn').onclick = () => { closePopups(); hideWin(); };
@@ -1030,8 +873,7 @@
       $('msGpsExtBtn').onclick = () => { const { lat, lng, has } = getCoords(); if (!has) return logMsg('GPS belum aktif'); window.open(`https://maps.google.com/?q=${lat},${lng}`, '_blank'); };
       const doLogout = () => { if (!confirm('Sign out dari akun ini?')) return; localStorage.removeItem(K_USER); localStorage.removeItem(K_TOK); location.reload(); };
       $('msLogoutBtn').onclick = doLogout; $('winSmPower').onclick = doLogout; $('winSmRailOut').onclick = doLogout;
-      const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-      c?.addEventListener?.('change', () => { updateNetIcon(); sampleSpeed(); });
+      navigator.connection?.addEventListener?.('change', () => { updateNetIcon(); sampleSpeed(); });
       window.addEventListener('online', () => { updateNetIcon(); hardRefreshApp(); });
       window.addEventListener('offline', updateNetIcon);
       if (!mapTimer) mapTimer = setInterval(() => { if (!$('msTab-maps')?.classList.contains('ms-hide')) updateMap(); }, 2500);
@@ -1039,9 +881,8 @@
     const nm = curUser.name || curUser.nik || '-', wh = curUser.wh || '-', reg = curUser.region || '-';
     $('msWhLbl').textContent = wh; $('msHomeName').textContent = nm; $('msHomeNik').textContent = curUser.nik || '-'; $('msHomeWh').textContent = wh;
     $('msHomeAva').innerHTML = userAvatarHtml(true);
-    $('msUserDetail').innerHTML = `<b>NIK:</b> ${esc(curUser.nik||'-')}<br><b>Nama:</b> ${esc(nm)}<br><b>Jabatan:</b> ${esc(curUser.position||'-')}<br><b>Region:</b> ${esc(reg)}<br><b>Warehouse:</b> ${esc(wh)}<br><b>Device:</b> ${esc(window.state?.deviceId||'-')}`;
-    buildIcons(); updateGreeting();
-    requestAnimationFrame(placeLogo);
+    $('msUserDetail').innerHTML = `<b>NIK:</b> ${esc(curUser.nik||'-')}<br><b>Nama:</b> ${esc(nm)}<br><b>Jabatan:</b> ${esc(esc ? curUser.position||'-' : '-')}<br><b>Region:</b> ${esc(reg)}<br><b>Warehouse:</b> ${esc(wh)}<br><b>Device:</b> ${esc(window.state?.deviceId||'-')}`;
+    buildIcons(); updateGreeting(); requestAnimationFrame(placeLogo);
     try { stockCache = JSON.parse(localStorage.getItem(K_STOCK) || '[]'); } catch { stockCache = []; }
     fillBrands(); renderStock(); renderHistory(); renderPerf();
   };

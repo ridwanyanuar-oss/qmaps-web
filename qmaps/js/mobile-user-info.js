@@ -1,4 +1,4 @@
-// QMAPS MODULE: MOBILE USER INFO (COMPACT + IG VERIFIED + INSTANT MAP + 5-MIN AUTO SYNC)
+// QMAPS MODULE: MOBILE USER INFO (COMPACT + IG VERIFIED + INLINE CONTACT + 5-MIN AUTO SYNC)
 (function () {
   window.__QMAPS_MOB_USER_INFO_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -13,7 +13,7 @@
     .mu-spin{animation:muSpin .75s linear infinite}
     .mu-w{display:flex;flex-direction:column;gap:6px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#f8fafc}
     .mu-w *{box-sizing:border-box;font-family:inherit!important}
-    .mu-hero{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 8px 9px;border-radius:12px;background:rgba(15,28,50,.68);border:1px solid rgba(56,189,248,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+    .mu-hero{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px 10px 9px;border-radius:12px;background:rgba(15,28,50,.68);border:1px solid rgba(56,189,248,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
     .mu-hbtn{position:absolute;top:8px;padding:4px 10px;border-radius:99px;font-size:9px;font-weight:700;cursor:pointer;border:1px solid transparent;transition:transform .12s;white-space:nowrap}
     .mu-hbtn:active{transform:scale(.95)}
     .mu-hbtn.ph{left:8px;background:linear-gradient(135deg,rgba(14,165,233,.48),rgba(2,132,199,.7));border-color:rgba(125,211,252,.65);color:#fff}
@@ -25,13 +25,11 @@
     .mu-nm{font-size:12.5px;font-weight:800;color:#fff;letter-spacing:.04em;text-transform:uppercase;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .mu-ig{width:14px;height:14px;flex-shrink:0;filter:drop-shadow(0 0 5px rgba(0,149,246,.55))}
     .mu-pos{font-size:8.5px;font-weight:800;color:#fbbf24;letter-spacing:.07em;text-transform:uppercase;margin-top:1px}
-    .mu-cnt{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-    .mu-crow{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:10px;background:rgba(15,28,50,.68);border:1px solid rgba(56,189,248,.18);font-size:9.2px;font-weight:700;color:#e2e8f0;text-decoration:none;min-width:0}
+    .mu-cnt{display:flex;flex-direction:column;align-items:center;gap:3px;margin-top:5px;width:100%}
+    .mu-crow{display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:9.5px;font-weight:600;color:#cbd5e1;text-decoration:none;max-width:100%}
     .mu-crow span.tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .mu-cic{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-    .mu-cic.wa{background:rgba(16,185,129,.16);border:1px solid rgba(52,211,153,.45);color:#34d399}
-    .mu-cic.em{background:rgba(56,189,248,.16);border:1px solid rgba(125,211,252,.45);color:#7dd3fc}
-    .mu-cic svg{width:10.5px;height:10.5px;stroke:currentColor;fill:none;stroke-width:2.1}
+    .mu-crow svg{width:11.5px;height:11.5px;flex-shrink:0}
+    .mu-crow.em svg{color:#7dd3fc}.mu-crow.wa svg{color:#34d399}
     .mu-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px}
     .mu-box{padding:5.5px 9px;border-radius:9px;background:rgba(15,28,50,.68);border:1px solid rgba(56,189,248,.18);min-width:0}
     .mu-k{display:block;font-size:7px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#7dd3fc;margin-bottom:1px}
@@ -40,7 +38,7 @@
     .mu-maphd{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 9px}
     .mu-maphd b{font-size:9.5px;color:#7dd3fc;font-weight:700}
     .mu-coord{font-size:8px;font-weight:700;color:#fbbf24;padding:2px 7px;border-radius:99px;background:rgba(2,6,23,.68);border:1px solid rgba(56,189,248,.3)}
-    .mu-mapv{position:relative;height:clamp(150px,26vh,200px);background:#09111e;overflow:hidden;border-top:1px solid rgba(56,189,248,.16)}
+    .mu-mapv{position:relative;height:clamp(165px,30vh,220px);background:#09111e;overflow:hidden;border-top:1px solid rgba(56,189,248,.16)}
     .mu-mapg{position:absolute;display:grid;grid-template-columns:repeat(3,256px);grid-template-rows:repeat(3,256px);width:768px;height:768px;pointer-events:none;filter:invert(92%) hue-rotate(185deg) brightness(86%) contrast(96%)}
     .mu-mapg img{width:256px;height:256px;display:block}
     .mu-pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-88%);width:28px;height:34px;display:flex;align-items:flex-start;justify-content:center;pointer-events:none;z-index:4;filter:drop-shadow(0 3px 6px rgba(0,0,0,.7))}
@@ -82,7 +80,7 @@
       g.innerHTML = html;
     }
     g.style.left = `${(v.clientWidth || 300) / 2 - (256 + fx * 256)}px`;
-    g.style.top = `${(v.clientHeight || 175) / 2 - (256 + fy * 256)}px`;
+    g.style.top = `${(v.clientHeight || 185) / 2 - (256 + fy * 256)}px`;
     if (ct) ct.textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
   };
 
@@ -164,16 +162,16 @@
           <div class="mu-ava">${ava}</div>
           <div class="mu-nmrow"><span class="mu-nm">${esc(nm)}</span>${VER_SVG}</div>
           <div class="mu-pos">${esc(pos)}</div>
-        </div>
-        <div class="mu-cnt">
-          <a class="mu-crow" href="${waClean ? `https://wa.me/${waClean}` : '#'}" target="_blank" rel="noopener">
-            <span class="mu-cic wa"><svg viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/></svg></span>
-            <span class="tx">${esc(wa)}</span>
-          </a>
-          <a class="mu-crow" href="${em !== '-' ? `mailto:${esc(em)}` : '#'}">
-            <span class="mu-cic em"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="m3 7 9 6 9-6"/></svg></span>
-            <span class="tx">${esc(em)}</span>
-          </a>
+          <div class="mu-cnt">
+            <a class="mu-crow em" href="${em !== '-' ? `mailto:${esc(em)}` : '#'}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="m3 7 9 6 9-6"/></svg>
+              <span class="tx">${esc(em)}</span>
+            </a>
+            <a class="mu-crow wa" href="${waClean ? `https://wa.me/${waClean}` : '#'}" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/></svg>
+              <span class="tx">${esc(wa)}</span>
+            </a>
+          </div>
         </div>
         <div class="mu-grid">
           <div class="mu-box"><span class="mu-k">NIK / EMP NO.</span><span class="mu-v">${esc(u.nik || '-')}</span></div>

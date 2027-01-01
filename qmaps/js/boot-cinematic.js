@@ -1,10 +1,10 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (SPATIAL L->R->L WELCOME.MP3 + HOLO-CLICK EXIT BRIDGE + STATIC RY-CUBE)
+// (SPATIAL WELCOME.MP3 + FULLSCREEN LIGHTNING + COMPACT RY-CUBE & POWER BY)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
-  const VOL = { welcome: 0.20, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, holoClick: 0.16, tts: 0.12, sub: 0.035, rasp: 0.018 };
+  const VOL = { welcome: 0.20, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, holoClick: 0.18, tts: 0.12, sub: 0.035, rasp: 0.018 };
 
   const CINEMATIC_CSS = `
     #qmapsBootOverlay, #qmapsVerifyOverlay { position: fixed; inset: 0; z-index: 2147483647; background: radial-gradient(circle at 50% 46%, #112236 0%, #070f1b 60%, #03060c 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.85s ease; }
@@ -12,6 +12,7 @@
     #qmapsBootOverlay.boot-fade-out .boot-stage { transform: scale(1.1); filter: blur(6px) brightness(1.15); transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), filter 0.85s ease; }
     #qmapsVerifyOverlay { display: none; opacity: 0; visibility: hidden; pointer-events: none; }
     #qmapsVerifyOverlay.is-visible { display: flex !important; opacity: 1 !important; visibility: visible !important; pointer-events: all !important; }
+    #bootScreenLightningCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 12; }
     .boot-stage, .vboot-stage { display: flex; align-items: center; justify-content: center; gap: 36px; position: relative; padding: 28px 52px; overflow: visible; transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
     .boot-circle-supernova { position: absolute; left: 50%; top: 50%; width: 680px; height: 680px; border-radius: 50%; transform: translate(-50%, -50%) scale(0.05); background: radial-gradient(circle at 50% 50%, rgba(255,255,255,1) 0%, rgba(224,242,254,0.92) 16%, rgba(56,189,248,0.65) 34%, rgba(14,165,233,0.22) 52%, rgba(14,165,233,0) 68%); mix-blend-mode: screen; opacity: 0; pointer-events: none; z-index: 4; animation: circleGrowExplodeFade 2.15s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards; }
     .boot-shockwave { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; border-radius: 50%; transform: translate(-50%, -50%) scale(0.2); border: 2px solid rgba(224, 242, 254, 0.95); box-shadow: 0 0 28px rgba(56, 189, 248, 0.8), inset 0 0 18px rgba(56, 189, 248, 0.6); opacity: 0; pointer-events: none; z-index: 5; }
@@ -53,14 +54,16 @@
     .vboot-status-text { font-size: 13px; font-weight: 800; letter-spacing: 0.25em; }
     .boot-swipe-bar, .vboot-swipe-bar { margin-top: 12px; position: relative; z-index: 6; width: 190px; height: 1.5px; background: rgba(56,189,248,0.15); border-radius: 9999px; overflow: hidden; }
     .boot-swipe-bar::after, .vboot-swipe-bar::after { content: ""; position: absolute; top: 0; left: -50%; width: 50%; height: 100%; background: linear-gradient(90deg, transparent, rgba(56,189,248,0.85), #ffffff, rgba(56,189,248,0.85), transparent); animation: qSwipeScan 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
-    .boot-ry-cube-wrap { position: relative; z-index: 6; margin-top: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transform: scale(0.9); animation: bootCubeFadeIn 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards; }
-    .boot-ry-cube-stage { position: relative; width: clamp(112px, 15vw, 150px); height: clamp(112px, 15vw, 150px); display: flex; align-items: center; justify-content: center; }
-    .boot-ry-cube-img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.65)); animation: bootCubeGlow 2.4s ease-in-out infinite alternate; }
-    #bootRyCubeElectricCanvas { position: absolute; left: 50%; top: 50%; width: 240px; height: 240px; transform: translate(-50%, -50%); pointer-events: none; z-index: 2; }
-    .boot-ry-title { margin-top: 10px; font-family: 'Orbitron', 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(13px, 1.5vw, 17px); font-weight: 800; letter-spacing: 0.24em; color: #f8fafc; text-transform: uppercase; text-align: center; line-height: 1.2; text-shadow: 0 0 14px rgba(56, 189, 248, 0.72), 0 0 4px rgba(255, 255, 255, 0.45); }
-    .boot-ry-sub { margin-top: 4px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(8.5px, 0.9vw, 10.5px); font-weight: 600; letter-spacing: 0.30em; color: #7dd3fc; text-transform: uppercase; text-align: center; opacity: 0.92; text-shadow: 0 0 10px rgba(56, 189, 248, 0.55); }
+    /* COMPACT RY-CUBE + SMALL POWER BY : LABEL */
+    .boot-ry-cube-wrap { position: relative; z-index: 6; margin-top: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transform: scale(0.9); animation: bootCubeFadeIn 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards; }
+    .boot-ry-powered { margin-bottom: 6px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(7.5px, 0.85vw, 9px); font-weight: 700; letter-spacing: 0.28em; color: #7dd3fc; text-transform: uppercase; text-align: center; opacity: 0.88; text-shadow: 0 0 8px rgba(56, 189, 248, 0.5); }
+    .boot-ry-cube-stage { position: relative; width: clamp(64px, 10vw, 88px); height: clamp(64px, 10vw, 88px); display: flex; align-items: center; justify-content: center; }
+    .boot-ry-cube-img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.6)); animation: bootCubeGlow 2.4s ease-in-out infinite alternate; }
+    #bootRyCubeElectricCanvas { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; transform: translate(-50%, -50%); pointer-events: none; z-index: 2; }
+    .boot-ry-title { margin-top: 8px; font-family: 'Orbitron', 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(11.5px, 1.3vw, 14px); font-weight: 800; letter-spacing: 0.22em; color: #f8fafc; text-transform: uppercase; text-align: center; line-height: 1.2; text-shadow: 0 0 12px rgba(56, 189, 248, 0.68), 0 0 4px rgba(255, 255, 255, 0.4); }
+    .boot-ry-sub { margin-top: 3px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(7.5px, 0.8vw, 9px); font-weight: 600; letter-spacing: 0.28em; color: #7dd3fc; text-transform: uppercase; text-align: center; opacity: 0.9; text-shadow: 0 0 8px rgba(56, 189, 248, 0.5); }
     @keyframes bootCubeFadeIn { to { opacity: 1; transform: scale(1); } }
-    @keyframes bootCubeGlow { from { filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.55)); } to { filter: drop-shadow(0 0 26px rgba(125, 211, 252, 0.95)); } }
+    @keyframes bootCubeGlow { from { filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.5)); } to { filter: drop-shadow(0 0 20px rgba(125, 211, 252, 0.9)); } }
     .vboot-auto-progress-wrap { display: none; flex-direction: column; align-items: center; gap: 12px; margin-top: 32px; position: relative; z-index: 15; width: calc(100% - clamp(40px, 8vw, 140px)); padding: 8px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; overflow: visible; }
     .vboot-sec-header { width: 100%; display: flex; align-items: center; justify-content: space-between; font-size: clamp(10px, 1.1vw, 12.5px); font-weight: 700; letter-spacing: 0.24em; color: #6ee7b7; text-transform: uppercase; opacity: 0.92; }
     .vboot-sec-badge { padding: 2px 8px; border: 1px solid rgba(251, 191, 36, 0.55); color: #fde68a; border-radius: 2px; }
@@ -157,11 +160,61 @@
     try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) {}
   }
 
-  function playBootEndHoloClick() {
+  function playLongHoloClick() {
     ensureAudioElements();
-    const aClick = document.getElementById('bootHoloClickSfx');
-    if (!aClick) return;
-    try { aClick.pause(); aClick.currentTime = 0; aClick.volume = VOL.holoClick; aClick.play().catch(() => {}); } catch (_) {}
+    const a = document.getElementById('bootHoloClickSfx');
+    if (!a) return;
+    try {
+      a.pause(); a.currentTime = 0; a.volume = 0.01; a.playbackRate = 0.72;
+      const p = a.play();
+      const applyFade = () => fadeAudioVolume(a, VOL.holoClick, 120, () => setTimeout(() => fadeAudioVolume(a, 0, 480), 650));
+      if (p?.then) p.then(applyFade).catch(() => {}); else applyFade();
+    } catch (_) {}
+  }
+
+  function triggerFullScreenThinLightning(durationMs = 1150) {
+    const cv = document.getElementById('bootScreenLightningCanvas'); if (!cv) return;
+    const ctx = cv.getContext('2d'), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth, h = window.innerHeight;
+    cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cx = w / 2, cy = h * 0.46, maxR = Math.hypot(cx, cy) * 1.08;
+    const bolts = [], count = 12, t0 = performance.now();
+
+    function makeBolt(x0, y0, ang, len, segs, jit, width, delay) {
+      const pts = [{ x: x0, y: y0 }];
+      for (let i = 1; i <= segs; i++) {
+        const t = i / segs, p = ang + Math.PI / 2, off = (Math.random() - 0.5) * jit;
+        pts.push({ x: x0 + Math.cos(ang) * len * t + Math.cos(p) * off, y: y0 + Math.sin(ang) * len * t + Math.sin(p) * off });
+      }
+      bolts.push({ pts, width, delay, life: 0, color: Math.random() > 0.35 ? '#7dd3fc' : '#ffffff' });
+      return pts;
+    }
+
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+      const pts = makeBolt(cx, cy, ang, maxR * (0.72 + Math.random() * 0.32), 14, 34, 0.8 + Math.random() * 0.8, Math.random() * 180);
+      if (Math.random() > 0.3) {
+        const mid = pts[5 + Math.floor(Math.random() * 4)];
+        makeBolt(mid.x, mid.y, ang + (Math.random() > 0.5 ? 0.55 : -0.55), maxR * 0.38, 7, 22, 0.65, 90 + Math.random() * 200);
+      }
+    }
+
+    function frame(now) {
+      const el = now - t0; ctx.clearRect(0, 0, w, h); if (el > durationMs) return;
+      const fadeOut = el > durationMs * 0.55 ? 1 - (el - durationMs * 0.55) / (durationMs * 0.45) : 1;
+      for (const b of bolts) {
+        const local = el - b.delay; if (local < 0) continue;
+        const endIdx = Math.max(1, Math.floor(Math.min(1, local / 260) * (b.pts.length - 1)));
+        ctx.save(); ctx.globalAlpha = Math.max(0, fadeOut * (0.65 + Math.random() * 0.35));
+        ctx.strokeStyle = b.color; ctx.lineWidth = b.width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 9;
+        ctx.beginPath(); ctx.moveTo(b.pts[0].x, b.pts[0].y);
+        for (let k = 1; k <= endIdx; k++) ctx.lineTo(b.pts[k].x, b.pts[k].y);
+        ctx.stroke(); ctx.restore();
+      }
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
   }
 
   function playSynthFallback(mode) {
@@ -232,6 +285,7 @@
       document.body.insertAdjacentHTML('beforeend', `
         <div id="qmapsBootOverlay" aria-hidden="true">
           <div id="bootImpactFlash" class="boot-impact-flash"></div>
+          <canvas id="bootScreenLightningCanvas" aria-hidden="true"></canvas>
           <div class="boot-stage">
             <div id="bootShockwave" class="boot-shockwave"></div><div id="bootMechRing" class="boot-mech-ring"></div><div class="boot-circle-supernova"></div>
             <div class="boot-logo-left"><img src="qmapsportal.png" alt="Q-MAPS Portal" class="boot-real-logo" /></div>
@@ -242,6 +296,7 @@
           <div class="boot-subtitle">WELCOME TO THE Q-MAPS SYSTEM</div>
           <div class="boot-swipe-bar"></div>
           <div class="boot-ry-cube-wrap">
+            <div class="boot-ry-powered">POWER BY :</div>
             <div class="boot-ry-cube-stage"><canvas id="bootRyCubeElectricCanvas" aria-hidden="true"></canvas><img src="assets/ry-cube.png" alt="RY-CUBE" class="boot-ry-cube-img" /></div>
             <div class="boot-ry-title">RY CUBE TECHNOLOGY</div><div class="boot-ry-sub">ARCHITECTING FUTURE SYSTEMS</div>
           </div>
@@ -282,7 +337,7 @@
     }
     function startBootRyCubeElectric() {
       const canvas = document.getElementById('bootRyCubeElectricCanvas'); if (!canvas) return;
-      const ctx = canvas.getContext('2d'), SIZE = 240, dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const ctx = canvas.getContext('2d'), SIZE = 150, dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.floor(SIZE * dpr); canvas.height = Math.floor(SIZE * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const cx = SIZE / 2, cy = SIZE / 2; let sparks = [], nextBurstAt = 0;
       function render(now) {
@@ -290,9 +345,9 @@
         if (now >= nextBurstAt) {
           const branches = 4 + Math.floor(Math.random() * 3);
           for (let b = 0; b < branches; b++) {
-            const angle = Math.random() * Math.PI * 2, totalLen = 36 + Math.random() * 52, pts = [{ x: cx, y: cy }];
-            for (let s = 1; s <= 7; s++) { const t = s / 7, jitter = (Math.random() - 0.5) * 14, perp = angle + Math.PI / 2; pts.push({ x: cx + Math.cos(angle) * totalLen * t + Math.cos(perp) * jitter, y: cy + Math.sin(angle) * totalLen * t + Math.sin(perp) * jitter }); }
-            sparks.push({ pts, progress: 0, extendSpeed: 0.065 + Math.random() * 0.035, life: 1, decay: 0.035 + Math.random() * 0.02, width: 1 + Math.random() * 1.1, color: Math.random() > 0.35 ? '#7dd3fc' : '#ffffff' });
+            const angle = Math.random() * Math.PI * 2, totalLen = 22 + Math.random() * 34, pts = [{ x: cx, y: cy }];
+            for (let s = 1; s <= 6; s++) { const t = s / 6, jitter = (Math.random() - 0.5) * 10, perp = angle + Math.PI / 2; pts.push({ x: cx + Math.cos(angle) * totalLen * t + Math.cos(perp) * jitter, y: cy + Math.sin(angle) * totalLen * t + Math.sin(perp) * jitter }); }
+            sparks.push({ pts, progress: 0, extendSpeed: 0.065 + Math.random() * 0.035, life: 1, decay: 0.035 + Math.random() * 0.02, width: 0.9 + Math.random() * 0.85, color: Math.random() > 0.35 ? '#7dd3fc' : '#ffffff' });
           }
           nextBurstAt = now + 950 + Math.random() * 550;
         }
@@ -304,11 +359,11 @@
           const tipX = fullIdx < sp.pts.length - 1 ? sp.pts[fullIdx].x + (sp.pts[fullIdx + 1].x - sp.pts[fullIdx].x) * frac : sp.pts[sp.pts.length - 1].x;
           const tipY = fullIdx < sp.pts.length - 1 ? sp.pts[fullIdx].y + (sp.pts[fullIdx + 1].y - sp.pts[fullIdx].y) * frac : sp.pts[sp.pts.length - 1].y;
           coreGlow = Math.max(coreGlow, sp.life * (1 - sp.progress * 0.5));
-          ctx.save(); ctx.globalAlpha = Math.max(0, sp.life); ctx.strokeStyle = sp.color; ctx.lineWidth = sp.width; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 12;
+          ctx.save(); ctx.globalAlpha = Math.max(0, sp.life); ctx.strokeStyle = sp.color; ctx.lineWidth = sp.width; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 10;
           ctx.beginPath(); ctx.moveTo(sp.pts[0].x, sp.pts[0].y); for (let k = 1; k <= fullIdx; k++) ctx.lineTo(sp.pts[k].x, sp.pts[k].y); ctx.lineTo(tipX, tipY); ctx.stroke();
-          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(tipX, tipY, 2.8 * sp.life, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(tipX, tipY, 2.0 * sp.life, 0, Math.PI * 2); ctx.fill(); ctx.restore();
         }
-        if (coreGlow > 0.02) { const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 34); g.addColorStop(0, `rgba(255,255,255,${(coreGlow * 0.85).toFixed(3)})`); g.addColorStop(0.45, `rgba(56,189,248,${(coreGlow * 0.45).toFixed(3)})`); g.addColorStop(1, 'rgba(56,189,248,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, 34, 0, Math.PI * 2); ctx.fill(); }
+        if (coreGlow > 0.02) { const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 22); g.addColorStop(0, `rgba(255,255,255,${(coreGlow * 0.85).toFixed(3)})`); g.addColorStop(0.45, `rgba(56,189,248,${(coreGlow * 0.45).toFixed(3)})`); g.addColorStop(1, 'rgba(56,189,248,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2); ctx.fill(); }
         requestAnimationFrame(render);
       }
       requestAnimationFrame(render);
@@ -318,16 +373,21 @@
       if (bootDismissed) return; bootDismissed = true;
       clearTimeout(fallbackDismissTimer); clearTimeout(exitTimer);
       const wAudio = document.getElementById('bootWelcomeSfx');
-      if (wAudio && !wAudio.paused) fadeAudioVolume(wAudio, 0, 480, () => stopAudioId('bootWelcomeSfx'));
+      if (wAudio && !wAudio.paused) fadeAudioVolume(wAudio, 0, 420, () => stopAudioId('bootWelcomeSfx'));
       const el = document.getElementById('qmapsBootOverlay');
       if (!el) return window.onQmapsBootComplete?.(true);
       triggerElegantLogoEnergize();
-      playBootEndHoloClick();
+      triggerFullScreenThinLightning(1150);
+      playLongHoloClick();
       playPortalExitWhoosh();
       triggerVisualFlash('exit');
-      setTimeout(() => { el.classList.add('boot-fade-out'); window.onQmapsBootComplete?.(true); setTimeout(() => el.parentNode?.removeChild(el), 850); }, 220);
+      setTimeout(() => {
+        el.classList.add('boot-fade-out');
+        window.onQmapsBootComplete?.(true);
+        setTimeout(() => el.parentNode?.removeChild(el), 850);
+      }, 900);
     };
-    const scheduleExitAfterWelcome = (delayMs = 260) => { clearTimeout(exitTimer); exitTimer = setTimeout(dismissBoot, delayMs); };
+    const scheduleExitAfterWelcome = (delayMs = 200) => { clearTimeout(exitTimer); exitTimer = setTimeout(dismissBoot, delayMs); };
 
     function startLogoSlideWhoosh() {
       if (whooshStarted) return;
@@ -364,7 +424,7 @@
         try {
           window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Welcome to the Q-MAPS System.');
           u.lang = 'en-US'; u.pitch = 0.16; u.rate = 0.90; u.volume = VOL.tts;
-          u.onstart = duckAndResonance; u.onend = u.onerror = () => { fadeAudioVolume(aTransform, 0, 420); scheduleExitAfterWelcome(260); };
+          u.onstart = duckAndResonance; u.onend = u.onerror = () => { fadeAudioVolume(aTransform, 0, 420); scheduleExitAfterWelcome(200); };
           window.speechSynthesis.speak(u);
         } catch (_) { scheduleExitAfterWelcome(600); }
       };
@@ -377,7 +437,7 @@
               fadeAudioVolume(wAudio, 0, 620); fadeAudioVolume(aTransform, 0, 520); fadeAudioVolume(aWhoosh, 0, 520);
             }
           };
-          wAudio.onended = () => { wAudio.ontimeupdate = null; fadeAudioVolume(aTransform, 0, 380); fadeAudioVolume(aWhoosh, 0, 380); scheduleExitAfterWelcome(180); };
+          wAudio.onended = () => { wAudio.ontimeupdate = null; fadeAudioVolume(aTransform, 0, 380); fadeAudioVolume(aWhoosh, 0, 380); scheduleExitAfterWelcome(120); };
           wAudio.onerror = fallbackTts;
           const p = wAudio.play();
           if (p?.then) p.then(() => { duckAndResonance(); runWelcomeSpatialSweep(wAudio); fadeAudioVolume(wAudio, VOL.welcome, 720); }).catch(fallbackTts);

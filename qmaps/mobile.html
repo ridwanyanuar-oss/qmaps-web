@@ -45,7 +45,7 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
 .lg-bg{position:fixed;inset:0;z-index:0;background:url('rise-up-banner-mobile.jpeg?v=202701010405') center/cover no-repeat;pointer-events:none}
 .lg-dim{position:fixed;inset:0;z-index:0;background:linear-gradient(180deg,rgba(2,8,23,.58) 0%,rgba(2,8,23,.18) 50%,rgba(2,8,23,.55) 100%);pointer-events:none}
 #loginCelebrationOverlay{position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;transition:opacity .8s ease;overflow:hidden}
-#loginSilhouetteGlow{position:absolute;inset:0;background:radial-gradient(circle at center,rgba(239,68,68,.32) 0%,rgba(37,99,235,.28) 44%,transparent 74%);opacity:0;transform:scale(.88);transition:opacity 1s ease,transform 1.6s ease}
+#loginSilhouetteGlow{position:absolute;inset:0;background:radial-gradient(circle at center,rgba(239,68,68,.10) 0%,rgba(37,99,235,.09) 44%,transparent 74%);opacity:0;transform:scale(.88);transition:opacity 1s ease,transform 1.6s ease}
 .lg-top{position:relative;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.15);font-size:10px;font-weight:700;letter-spacing:.06em}
 .dot{width:9px;height:9px;border-radius:99px;background:#38bdf8;box-shadow:0 0 10px #38bdf8;display:inline-block;flex-shrink:0}.dot.off{background:#f43f5e;box-shadow:0 0 10px #f43f5e}
 #loginDateTimeText{font-size:9px;font-weight:700;color:#e0f2fe;white-space:nowrap}
@@ -147,6 +147,7 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
 
 <script>
 const APP_VER = '202701010405', K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DEV = 'qmaps_device_id';
+const VOL_RISE = 0.05, VOL_TTS = 0.12;
 const $ = id => document.getElementById(id);
 const setSafeText = (id, v) => { const el = $(id); if (el) el.textContent = v; }; window.setSafeText = setSafeText;
 window.loadExternalScriptOnce = src => { window.__extScripts = window.__extScripts || {}; return window.__extScripts[src] || (window.__extScripts[src] = new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => { delete window.__extScripts[src]; rej(new Error('Gagal memuat '+src)); }; document.head.appendChild(s); })); };
@@ -254,42 +255,42 @@ const bootFixT = setInterval(fixBootLogos, 120); setTimeout(() => clearInterval(
   let rafId = null, volRaf = null, bTimers = [], triggered = false, soundOn = false, mp3Fail = false, unlocked = false;
   const isLg = () => { const el = $('loginScreen'); return el && !el.classList.contains('hide'); };
   const isGate = () => { const g = $('qmapsPermGate'); return g && !g.classList.contains('is-hidden') && getComputedStyle(g).display !== 'none'; };
-  const fadeVol = (a, to, dur) => { if (volRaf) cancelAnimationFrame(volRaf); const v0 = a.volume, t0 = performance.now(); const s = now => { const t = Math.min(1, (now-t0)/dur); a.volume = Math.max(0, Math.min(1, v0 + (to-v0)*t)); if (t < 1 && !a.paused) volRaf = requestAnimationFrame(s); else if (to === 0) { a.pause(); a.currentTime = 0; a.volume = 0.28; } }; volRaf = requestAnimationFrame(s); };
-  const speakFb = () => { if (!('speechSynthesis' in window) || !isLg()) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Rise up, game on! One month, one billion!'); u.lang = 'en-US'; u.volume = 0.45; soundOn = true; u.onend = u.onerror = () => soundOn = false; speechSynthesis.speak(u); } catch { soundOn = false; } };
+  const fadeVol = (a, to, dur) => { if (volRaf) cancelAnimationFrame(volRaf); const v0 = a.volume, t0 = performance.now(); const s = now => { const t = Math.min(1, (now-t0)/dur); a.volume = Math.max(0, Math.min(1, v0 + (to-v0)*t)); if (t < 1 && !a.paused) volRaf = requestAnimationFrame(s); else if (to === 0) { a.pause(); a.currentTime = 0; a.volume = VOL_RISE; } }; volRaf = requestAnimationFrame(s); };
+  const speakFb = () => { if (!('speechSynthesis' in window) || !isLg()) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Rise up, game on! One month, one billion!'); u.lang = 'en-US'; u.volume = VOL_TTS; soundOn = true; u.onend = u.onerror = () => soundOn = false; speechSynthesis.speak(u); } catch { soundOn = false; } };
   const playAudio = () => {
     if (!isLg() || isGate()) return; const a = $('loginIntroAudio'); if (!a || mp3Fail) return speakFb();
-    try { a.currentTime = 0; a.volume = 0.02; a.onended = () => soundOn = false; const p = a.play(); soundOn = true; if (p?.then) p.then(() => fadeVol(a, 0.35, 700)).catch(speakFb); else fadeVol(a, 0.35, 700); } catch { speakFb(); }
+    try { a.currentTime = 0; a.volume = 0.004; a.onended = () => soundOn = false; const p = a.play(); soundOn = true; if (p?.then) p.then(() => fadeVol(a, VOL_RISE, 1100)).catch(speakFb); else fadeVol(a, VOL_RISE, 1100); } catch { speakFb(); }
   };
   const shatter = () => {
     if (!isLg()) return; const ov = $('loginCelebrationOverlay'), cv = $('loginCelebrationCanvas'), gl = $('loginSilhouetteGlow'); if (!ov || !cv || !gl) return;
     const ctx = cv.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, 2); let w = innerWidth, h = innerHeight;
     cv.width = w*dpr; cv.height = h*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
     if (rafId) cancelAnimationFrame(rafId); bTimers.forEach(clearTimeout); bTimers = [];
-    requestAnimationFrame(() => { ov.style.opacity = '1'; gl.style.opacity = '1'; gl.style.transform = 'scale(1.16)'; });
+    requestAnimationFrame(() => { ov.style.opacity = '0.55'; gl.style.opacity = '0.42'; gl.style.transform = 'scale(1.08)'; });
     const pal = ['#2563eb','#3b82f6','#0ea5e9','#38bdf8','#ef4444','#dc2626','#f43f5e','#fb7185','#e0f2fe','#fff'], pts = [], t0 = performance.now(); let last = 0;
-    const burst = (cx, cy, n, mn, mx) => { for (let i = 0; i < n; i++) { const a = Math.random()*Math.PI*2, sp = mn+Math.random()*(mx-mn); pts.push({x:cx,y:cy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1.5,sz:4+Math.random()*10,rot:Math.random()*6,vr:(Math.random()-.5)*.06,sw:Math.random()*6,sp:.02,g:.028,d:.97,c:pal[i%pal.length],l:1,dc:.0025+Math.random()*.002,sh:Math.random()>.35}); } };
-    burst(w*.5,h*.48,60,3.5,13);
-    bTimers.push(setTimeout(() => isLg() && (burst(w*.2,h*.3,36,3,10), burst(w*.8,h*.3,36,3,10)), 260));
-    bTimers.push(setTimeout(() => isLg() && (burst(w*.25,h*.7,32,2.8,9), burst(w*.75,h*.7,32,2.8,9)), 540));
+    const burst = (cx, cy, n, mn, mx) => { for (let i = 0; i < n; i++) { const a = Math.random()*Math.PI*2, sp = mn+Math.random()*(mx-mn); pts.push({x:cx,y:cy,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-1.2,sz:3+Math.random()*6.5,rot:Math.random()*6,vr:(Math.random()-.5)*.045,sw:Math.random()*6,sp:.018,g:.024,d:.97,c:pal[i%pal.length],l:.72,dc:.0026+Math.random()*.002,sh:Math.random()>.35}); } };
+    burst(w*.5,h*.48,26,3.0,9.5);
+    bTimers.push(setTimeout(() => isLg() && (burst(w*.2,h*.3,16,2.5,8.0), burst(w*.8,h*.3,16,2.5,8.0)), 280));
+    bTimers.push(setTimeout(() => isLg() && (burst(w*.24,h*.7,14,2.4,7.5), burst(w*.76,h*.7,14,2.4,7.5)), 600));
     const frame = now => {
       if (!isLg()) return ctx.clearRect(0,0,w,h);
-      const keep = soundOn || now-t0 < 5800;
-      if (keep && now-last > 300 && pts.length < 220) { last = now; for (let i = 0; i < 6; i++) pts.push({x:Math.random()*w,y:-16,vx:(Math.random()-.5),vy:.8+Math.random()*1.2,sz:4+Math.random()*8,rot:Math.random()*6,vr:.03,sw:Math.random()*6,sp:.02,g:.015,d:.99,c:pal[Math.floor(Math.random()*pal.length)],l:1,dc:.002,sh:true}); }
+      const keep = soundOn || now-t0 < 5200;
+      if (keep && now-last > 380 && pts.length < 120) { last = now; for (let i = 0; i < 4; i++) pts.push({x:Math.random()*w,y:-16,vx:(Math.random()-.5)*.8,vy:.5+Math.random()*1.0,sz:3.5+Math.random()*6,rot:Math.random()*6,vr:.025,sw:Math.random()*6,sp:.018,g:.014,d:.99,c:pal[Math.floor(Math.random()*pal.length)],l:.62,dc:.002,sh:true}); }
       ctx.clearRect(0,0,w,h);
       for (let i = pts.length-1; i >= 0; i--) {
-        const p = pts[i]; p.sw += p.sp; p.vx *= p.d; p.vy = Math.min(2.2, p.vy*p.d+p.g); p.x += p.vx+Math.sin(p.sw)*.5; p.y += p.vy; p.rot += p.vr;
-        p.l -= keep ? p.dc*.35 : p.dc*1.8; if (p.l <= 0 || p.y > h+40) { pts.splice(i,1); continue; }
+        const p = pts[i]; p.sw += p.sp; p.vx *= p.d; p.vy = Math.min(1.8, p.vy*p.d+p.g); p.x += p.vx+Math.sin(p.sw)*.45; p.y += p.vy; p.rot += p.vr;
+        p.l -= keep ? p.dc*.35 : p.dc*1.9; if (p.l <= 0 || p.y > h+40) { pts.splice(i,1); continue; }
         ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot); ctx.globalAlpha = Math.max(0,p.l); ctx.fillStyle = p.c;
         ctx.beginPath(); if (p.sh) { ctx.moveTo(0,-p.sz); ctx.lineTo(p.sz*.6,p.sz*.4); ctx.lineTo(-p.sz*.6,p.sz*.2); ctx.closePath(); } else ctx.arc(0,0,p.sz*.5,0,6.28); ctx.fill(); ctx.restore();
       }
-      if (!keep) { gl.style.opacity = '0'; gl.style.transform = 'scale(1.26)'; }
+      if (!keep) { gl.style.opacity = '0'; gl.style.transform = 'scale(1.18)'; }
       if (pts.length || keep) rafId = requestAnimationFrame(frame); else ov.style.opacity = '0';
     };
     rafId = requestAnimationFrame(frame);
   };
   window.stopLoginIntroCelebration = () => {
     soundOn = false; bTimers.forEach(clearTimeout); bTimers = []; if (rafId) cancelAnimationFrame(rafId);
-    const a = $('loginIntroAudio'); if (a && !a.paused) fadeVol(a, 0, 320); try { speechSynthesis?.cancel(); } catch {}
+    const a = $('loginIntroAudio'); if (a && !a.paused) fadeVol(a, 0, 420); try { speechSynthesis?.cancel(); } catch {}
     if ($('loginSilhouetteGlow')) $('loginSilhouetteGlow').style.opacity = '0'; if ($('loginCelebrationOverlay')) $('loginCelebrationOverlay').style.opacity = '0';
   };
   window.triggerLoginIntroCelebration = () => {
@@ -382,6 +383,12 @@ async function enterMobileApp(u) {
   $('qmapsPermGate').style.display = 'none';
   try {
     await window.loadExternalScriptOnce(`js/dashboard-shell-mobile.js?v=${APP_VER}`);
+    if (typeof window.playPortalWakeupSound === 'function' && !window.__QMAPS_CLICK_ONLY_SFX_GUARD__) {
+      const origSfx = window.playPortalWakeupSound;
+      window.playPortalWakeupSound = (force, x, y, intensity = 'click') => intensity === 'click' ? origSfx(force, x, y, 'click') : undefined;
+      window.playOrgWakeupSound = window.playPortalWakeupSound;
+      window.__QMAPS_CLICK_ONLY_SFX_GUARD__ = true;
+    }
     window.mountQmapsMobileShell?.(u);
   } catch (e) {
     showToast('Gagal memuat dashboard mobile: ' + (e?.message || e), 'error');

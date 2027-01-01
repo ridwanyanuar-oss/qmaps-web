@@ -11,11 +11,14 @@ body.in-app{background:var(--bg)}.hide{display:none!important}
 #loginGpsStatusText,#qmapsLoginGpsOverlay,.login-gps-pill,body:not(.in-app) [data-gps-banner],body:not(.in-app) .hud-gps-bar{display:none!important}
 body.face-active #loginScreen .lg-top,body.face-active #loginScreen .lg-logos,body.face-active #loginScreen .lg-mid,body.face-active #loginScreen #loginGpsBox,body.face-active #loginCelebrationOverlay{visibility:hidden!important;opacity:0!important;pointer-events:none!important}
 body.face-active [id*="intel" i],body.face-active [id*="aura" i],body.face-active [class*="intel-hud" i],body.face-active [class*="aura-hud" i],.mob-hide-hud{display:none!important;visibility:hidden!important;pointer-events:none!important}
-#qmapsFaceAuthModal{position:fixed!important;inset:0!important;z-index:2147483645!important;width:100vw!important;height:100dvh!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;padding:12px!important;overflow:hidden!important}
+/* FACE AUTH FIX: ONLY RING CANVAS FULL-SIZE + COMPACT ECG + NO BOTTOM OVERLAP */
+#qmapsFaceAuthModal{position:fixed!important;inset:0!important;z-index:2147483645!important;width:100vw!important;height:100dvh!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;padding:12px 12px calc(38px + env(safe-area-inset-bottom))!important;overflow-x:hidden!important;overflow-y:auto!important}
 #qmapsFaceAuthModal [class*="cam"],#qmapsFaceAuthModal [class*="circle"],#qmapsFaceAuthModal [class*="scanner"],#qmapsFaceAuthModal [id*="camWrap"],#qmapsFaceAuthModal [id*="videoWrap"]{max-width:86vw!important;margin-left:auto!important;margin-right:auto!important}
-#qmapsFaceAuthModal .mob-face-ring{width:min(78vw,310px)!important;height:min(78vw,310px)!important;border-radius:50%!important;overflow:hidden!important;position:relative!important;margin:0 auto!important;flex-shrink:0!important}
+#qmapsFaceAuthModal .mob-face-ring{width:min(74vw,290px)!important;height:min(74vw,290px)!important;border-radius:50%!important;overflow:hidden!important;position:relative!important;margin:0 auto!important;flex-shrink:0!important}
 #qmapsFaceAuthModal video{display:block!important;visibility:visible!important;opacity:1!important;width:100%!important;height:100%!important;min-width:100%!important;min-height:100%!important;object-fit:cover!important;object-position:center center!important;transform:scaleX(-1)!important;-webkit-transform:scaleX(-1)!important}
-#qmapsFaceAuthModal canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;object-fit:cover!important;pointer-events:none!important}
+#qmapsFaceAuthModal .mob-face-ring canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;object-fit:cover!important;pointer-events:none!important}
+#qmapsFaceAuthModal canvas:not(.mob-ring-cv),#qmapsFaceAuthModal [id*="ecg" i],#qmapsFaceAuthModal [class*="ecg" i],#qmapsFaceAuthModal [id*="heartWave" i]{position:relative!important;inset:auto!important;max-width:140px!important;max-height:30px!important;height:26px!important;width:auto!important;margin:4px auto 0!important;display:block!important;object-fit:contain!important;pointer-events:none!important}
+#qmapsFaceAuthModal [id*="vec" i],#qmapsFaceAuthModal [class*="vec" i],#qmapsFaceAuthModal [class*="telemetry" i]{font-size:8px!important;line-height:1.25!important;letter-spacing:.02em!important;max-width:96vw!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;margin:2px auto!important;position:relative!important;bottom:auto!important}
 #qmapsFaceAuthModal .close-btn,#qmapsFaceAuthModal [data-close],#qmapsFaceAuthModal button[aria-label*="close" i],#qmapsFaceAuthModal button[aria-label*="tutup" i],#qmapsFaceAuthModal button.face-close-btn{display:none!important;visibility:hidden!important;pointer-events:none!important}
 #mobFaceBackBtn{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:2147483647;display:none;align-items:center;gap:4px;padding:6px 12px;border-radius:99px;border:1px solid rgba(125,211,252,.6);background:rgba(2,8,23,.82);color:#e0f2fe;font-size:11px;font-weight:700;cursor:pointer;backdrop-filter:blur(6px)}
 body.face-active #mobFaceBackBtn{display:inline-flex}
@@ -42,15 +45,18 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
 .lg-logos img.l1{height:36px;width:auto;max-width:58vw;object-fit:contain;filter:drop-shadow(0 0 8px rgba(56,189,248,.4))}
 .lg-logos img.l2{height:28px;width:auto;max-width:30vw;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(0,0,0,.55))}
 .lg-mid{position:relative;z-index:10;flex:1;display:flex;align-items:center;justify-content:center;padding:16px}
-#loginForm{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
+#loginForm{width:100%;max-width:360px;display:flex;flex-direction:column;gap:8px}
 .nik-wrap{position:relative}
 #loginPassInput{width:100%;padding:14px 44px;border-radius:10px;background:rgba(2,8,23,.45);border:2px solid rgba(251,191,36,.9);box-shadow:0 0 16px rgba(251,191,36,.45);font-size:17px;font-weight:700;letter-spacing:2px;color:#fff;outline:none}
 #loginPassInput::placeholder{color:rgba(254,243,199,.82);font-size:13px;letter-spacing:0}
 #loginPassInput.is-ok{border-color:#34d399;box-shadow:0 0 18px rgba(52,211,153,.6)}#loginPassInput.is-err{border-color:#fb7185;box-shadow:0 0 18px rgba(251,113,133,.65)}
 .nik-ic{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#fcd34d;pointer-events:none}
 #togglePassVisibilityBtn{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:#fde68a;cursor:pointer;padding:4px}
-#loginErrorBox{text-align:center;font-weight:700;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 2px 8px #000}
-#loginSubmitBtn{width:100%;padding:13px;border-radius:10px;background:rgba(14,165,233,.35);border:2px solid #7dd3fc;color:#fff;font-weight:700;font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.nik-verify-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+#loginErrorBox{text-align:left;font-weight:700;font-size:11px;letter-spacing:.05em;text-transform:uppercase;text-shadow:0 2px 8px #000}
+#loginSubmitBtn{margin-left:auto;padding:5px 11px;border-radius:8px;background:rgba(14,165,233,.28);border:1px solid rgba(125,211,252,.78);color:#e0f2fe;font-weight:700;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;display:inline-flex;align-items:center;gap:4px;cursor:pointer;backdrop-filter:blur(6px);transition:all .15s}
+#loginSubmitBtn:active{transform:scale(.96);background:rgba(14,165,233,.52)}
+#loginSubmitBtn.is-ok{background:rgba(16,185,129,.38);border-color:#34d399;color:#d1fae5;box-shadow:0 0 12px rgba(52,211,153,.45)}
 #loginGpsBox{position:relative;z-index:10;padding:8px 14px calc(8px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:space-between;gap:10px}
 .ry-wrap{position:relative;width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 #ryCubeElectricCanvas{position:absolute;width:76px;height:76px;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
@@ -101,8 +107,14 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
             <svg id="nikEyeOnIcon" class="hide" width="22" height="22" fill="none" stroke="#7dd3fc" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M2.04 12.32a1 1 0 010-.64C3.42 7.51 7.36 4.5 12 4.5s8.57 3.01 9.96 7.18c.07.21.07.43 0 .64C20.58 16.49 16.64 19.5 12 19.5S3.43 16.49 2.04 12.32z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
-        <div id="loginErrorBox" class="hide"></div>
-        <button id="loginSubmitBtn" type="button" class="hide" onclick="window.runQmapsLoginVerification(event)"><span id="loginBtnSpinner" class="hide">⟳</span><span id="loginBtnLabel">USER VERIFICATION</span></button>
+        <div class="nik-verify-row">
+          <div id="loginErrorBox" class="hide"></div>
+          <button id="loginSubmitBtn" type="button" onclick="window.runQmapsLoginVerification(event)">
+            <span id="loginBtnSpinner" class="hide">⟳</span>
+            <span id="loginBtnLabel">Verify</span>
+            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/></svg>
+          </button>
+        </div>
       </form>
     </div>
     <footer id="loginGpsBox">
@@ -130,7 +142,6 @@ const getDev = () => { let d = localStorage.getItem(K_DEV); if (!d) { d = Math.r
 window.state = { lat:null, lng:null, prevLat:null, prevLng:null, heading:0, gpsLocked:false, deviceId:getDev(), currentUser:null, isWorking:true, elapsedSeconds:0, cameraStream:null, cameraFacingMode:'user', capturedBase64:'' };
 let toastT = null, autoNikT = null, lastNik = '', lastWelcomeMs = 0;
 
-// Paksa semua ucapan "Welcome to the Q-MAPS" memakai assets/welcome.mp3 tanpa mengulang jika sudah berputar
 const playMobWelcome = () => {
   const now = Date.now(), w = $('bootWelcomeSfx');
   if (!w || now - lastWelcomeMs < 1500 || (!w.paused && !w.ended && w.currentTime > 0)) return;
@@ -167,7 +178,6 @@ const updateClock = () => {
 };
 updateClock(); setInterval(updateClock, 1000);
 
-// Real 3D Satellite Earth Globe (ArcGIS World_Imagery, statis di lokasi user, bisa diputar manual)
 (function setupMobileReal3DGlobe() {
   const DEF_LAT = -3.410452, DEF_LNG = 114.672451, RAD = Math.PI / 180;
   const TILE_Z = 2, GRID = 1 << TILE_Z, TEX_SZ = GRID * 256;
@@ -257,7 +267,11 @@ function hideIntelAuraHud() {
 }
 function fixFaceCam(m) {
   m.querySelectorAll('video').forEach(v => {
-    const p = v.parentElement; if (p && p !== m) p.classList.add('mob-face-ring');
+    const p = v.parentElement;
+    if (p && p !== m) {
+      p.classList.add('mob-face-ring');
+      p.querySelectorAll('canvas').forEach(c => c.classList.add('mob-ring-cv'));
+    }
     v.style.cssText = 'display:block!important;visibility:visible!important;opacity:1!important;width:100%!important;height:100%!important;object-fit:cover!important;object-position:center center!important;transform:scaleX(-1)!important;-webkit-transform:scaleX(-1)!important';
   });
   m.querySelectorAll('button').forEach(b => { const tx = (b.textContent || '').trim(); if (tx === '×' || tx === '✕' || /^x$/i.test(tx)) b.style.display = 'none'; });
@@ -345,13 +359,14 @@ const loadBio = async () => { await Promise.all([window.loadExternalScriptOnce(`
 const setHighlight = st => {
   const inp = $('loginPassInput'), err = $('loginErrorBox'), btn = $('loginSubmitBtn');
   inp.className = st === 'valid' ? 'is-ok' : st === 'invalid' ? 'is-err' : '';
-  err.classList.toggle('hide', st === 'idle'); btn.classList.toggle('hide', st !== 'valid');
-  if (st === 'valid') { err.textContent = '✓ CREDENTIAL VALID'; err.style.color = '#34d399'; }
-  else if (st === 'invalid') { err.textContent = '✕ CREDENTIAL NOT VALID'; err.style.color = '#fb7171'; }
+  err.classList.toggle('hide', st === 'idle');
+  btn?.classList.toggle('is-ok', st === 'valid');
+  if (st === 'valid') { err.textContent = '✓ VALID'; err.style.color = '#34d399'; }
+  else if (st === 'invalid') { err.textContent = '✕ NOT VALID'; err.style.color = '#fb7171'; }
 };
 const launchFace = async rec => {
   if ($('qmapsFaceAuthModal')) return;
-  document.body.classList.add('face-active'); $('loginSubmitBtn')?.classList.add('hide'); window.stopLoginIntroCelebration?.();
+  document.body.classList.add('face-active'); window.stopLoginIntroCelebration?.();
   const done = u => completeLogin(u);
   !(rec.face_descriptor && rec.face_descriptor.length > 50) ? window.openFirstTimeFaceEnrollmentModal(rec, done) : window.openQmapsFaceLoginModal(rec.nik, done);
 };
@@ -369,10 +384,10 @@ $('loginPassInput')?.addEventListener('keydown', e => { if (e.key === 'Enter') {
 $('togglePassVisibilityBtn')?.addEventListener('click', () => { const i = $('loginPassInput'), h = i.type === 'password'; i.type = h ? 'text' : 'password'; $('nikEyeOffIcon').classList.toggle('hide', h); $('nikEyeOnIcon').classList.toggle('hide', !h); });
 window.runQmapsLoginVerification = async e => {
   e?.preventDefault?.(); const nik = $('loginPassInput').value.trim(); if (!nik) return showToast('Masukkan NIK Anda', 'warning');
-  $('loginBtnSpinner').classList.remove('hide'); setSafeText('loginBtnLabel', 'CHECKING...');
+  $('loginBtnSpinner').classList.remove('hide'); setSafeText('loginBtnLabel', 'CHECKING');
   try { await loadBio(); const u = await window.fetchUserFaceRecordByNik(nik); if (!u) return setHighlight('invalid'); lastNik = nik; setHighlight('valid'); await launchFace(u); }
   catch (err) { setHighlight('invalid'); $('loginErrorBox').textContent = '⚠ ' + (err.message || err); }
-  finally { $('loginBtnSpinner').classList.add('hide'); setSafeText('loginBtnLabel', 'USER VERIFICATION'); }
+  finally { $('loginBtnSpinner').classList.add('hide'); setSafeText('loginBtnLabel', 'Verify'); }
 };
 async function completeLogin(vu) {
   await Promise.all([window.loadExternalScriptOnce(`js/gps-tracker.js?v=${APP_VER}`), window.loadExternalScriptOnce(`js/boot-cinematic-mobile.js?v=${APP_VER}`)]);
@@ -393,7 +408,7 @@ window.onQmapsOverlayOkConfirmed = async ok => {
   vOv?.classList.add('is-visible', 'is-granted');
   document.body.classList.remove('face-active'); window.stopLoginIntroCelebration?.();
   localStorage.setItem(K_USER, JSON.stringify(sd.user)); if (sd.sessionToken) localStorage.setItem(K_TOK, sd.sessionToken);
-  try { playMobWelcome(); await enterMobileApp(sd.user); showToast(`Selamat datang, ${sd.user.name}!`, 'success'); }
+  try { playMobWelcome(); await enterMobileApp(sd.user); }
   finally { vOv?.classList.remove('is-visible', 'is-granted', 'is-denied'); }
 };
 

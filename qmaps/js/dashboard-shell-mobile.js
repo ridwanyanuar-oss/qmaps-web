@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Draggable Logo + Blur Fade-In & S-Glint + Compact Raised Greeting Deck
+// QMAPS MOBILE SHELL - Post-Logo Menu Reveal (R->L Fade) + assets/windows11.mp3
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -55,7 +55,7 @@
   let deskLayout = loadLayout();
   let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null, clkTimer = null, earthTimer = null, spdTimer = null, cometTimer = null, auroraTimer = null;
   let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, calOpen = false, winMax = false, curExtKey = '', activeWinId = '';
-  let lastEarthKey = '', liveSpeed = '', globeSpinDone = false;
+  let lastEarthKey = '', liveSpeed = '', globeSpinDone = false, introPlayed = false, bootSoundPlayed = false;
   const notifs = [];
 
   const logMsg = (m) => {
@@ -87,6 +87,7 @@
   @keyframes msEarthSoftZoom{0%{transform:scale(.9);opacity:.55}45%{transform:scale(1.03);opacity:.96}100%{transform:scale(1);opacity:1}}
   @keyframes msLogoReveal{0%{opacity:0;filter:blur(14px) drop-shadow(0 0 8px rgba(56,189,248,.2))}55%{opacity:.72;filter:blur(3px) drop-shadow(0 0 24px rgba(56,189,248,.46))}100%{opacity:.94;filter:blur(0) drop-shadow(0 0 26px rgba(56,189,248,.52))}}
   @keyframes msStarGlint{0%{opacity:0;transform:translate(-50%,-50%) scale(0) rotate(0deg)}28%{opacity:1;transform:translate(-50%,-50%) scale(1.25) rotate(25deg)}55%{opacity:.9;transform:translate(-50%,-50%) scale(.9) rotate(45deg)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.7) rotate(68deg)}}
+  @keyframes msIconInRL{0%{opacity:0;transform:translateX(14px);filter:brightness(.45)}100%{opacity:1;transform:translateX(0);filter:brightness(1)}}
   @keyframes msSatOrbit{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
   @keyframes msSatCounter{from{transform:translate(-50%,-50%) rotate(0deg)}to{transform:translate(-50%,-50%) rotate(-360deg)}}
   @keyframes msAuroraFlow{0%,100%{transform:translateX(-8%) skewX(-18deg) scaleY(.92);opacity:.38}50%{transform:translateX(8%) skewX(-12deg) scaleY(1.16);opacity:.68}}
@@ -117,7 +118,6 @@
   .w12-earth-pin::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:rgba(66,133,244,.42);border:1px solid rgba(138,180,248,.85);animation:msPulse 2.2s ease-out 7.4s infinite}
   .w12-sat-orbit{position:absolute;inset:-14px;border-radius:50%;animation:msSatOrbit 60s linear infinite;pointer-events:none}
   .w12-sat{position:absolute;top:0;left:50%;width:14px;height:9px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 3px rgba(186,230,253,.8));animation:msSatCounter 60s linear infinite}
-  /* DRAGGABLE LOGO + BLUR FADE-IN + S-TIP STAR GLINT */
   .w12-logo-wrap{position:absolute;left:50%;top:41%;width:78%;max-width:300px;transform:translate(-50%,-50%);z-index:3;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;transition:top .18s ease,transform .15s}
   .w12-logo-wrap.dragging{z-index:120!important;transition:none!important;transform:translate(-50%,-50%) scale(1.04);filter:drop-shadow(0 0 14px rgba(56,189,248,.65))}
   .w12-logo{display:block;width:100%;height:auto;object-fit:contain;pointer-events:none;opacity:0;animation:msLogoReveal 2.8s cubic-bezier(.16,.84,.24,1) .25s forwards}
@@ -130,7 +130,6 @@
   .w12-ptr{position:fixed;left:50%;top:-62px;transform:translateX(-50%);width:42px;height:42px;border-radius:50%;background:rgba(14,165,233,.28);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1.5px solid rgba(186,230,253,.7);box-shadow:0 8px 24px rgba(2,132,199,.5),inset 0 1px 0 rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:130;pointer-events:none;transition:top .18s ease}
   .w12-ptr.on{top:18px}
   .w12-ptr i{width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(186,230,253,.3);border-top-color:#e0f2fe;border-right-color:#38bdf8;display:block;animation:msSpin .7s linear infinite}
-  /* COMPACT RAISED GREETING DECK */
   .w12-greet{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px 4px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.92);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
   .w12-greet.dragging{z-index:120!important;transition:none!important;transform:scale(1.05);filter:drop-shadow(0 0 10px rgba(56,189,248,.6))}
   .w12-greet-day{position:relative;top:-3px;font-size:17px;font-weight:700;color:#fff;letter-spacing:.02em;line-height:1.1}
@@ -138,6 +137,7 @@
   .w12-greet-nm{font-size:14px;font-weight:700;color:#fff;max-width:100%;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:left .18s ease,top .18s ease,background .15s,transform .12s;user-select:none;-webkit-user-select:none;width:64px}
   .w12-desk .w12-ico{position:absolute;touch-action:none}
+  .w12-desk .w12-ico.intro-rl{opacity:0;animation:msIconInRL .65s cubic-bezier(.16,.84,.24,1) forwards}
   .w12-ico.dragging{z-index:120!important;transition:none!important;transform:scale(1.12);opacity:.92;background:rgba(56,189,248,.22);border-color:rgba(125,211,252,.6);box-shadow:0 12px 28px rgba(0,0,0,.55)}
   .w12-ico:active,.w12-ico:hover{background:rgba(56,189,248,.18);border-color:rgba(125,211,252,.38)}
   .w12-ico-b{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.35);pointer-events:none}
@@ -276,6 +276,22 @@
     const nm = curUser?.name || curUser?.nik || '?', url = curUser?.profileUrl || '';
     return url ? `<img src="${esc(url)}" alt="">` : (sizeSm ? esc(String(nm).trim().charAt(0).toUpperCase() || '?') : `<b>${esc(String(nm).trim().charAt(0).toUpperCase() || '?')}</b>`);
   };
+
+  function playWin11Sound() {
+    if (bootSoundPlayed) return;
+    bootSoundPlayed = true;
+    const snd = new Audio('assets/windows11.mp3');
+    snd.volume = 0.85;
+    snd.play().catch(() => {
+      const unlock = () => {
+        snd.play().catch(() => {});
+        document.removeEventListener('pointerdown', unlock, true);
+        document.removeEventListener('touchstart', unlock, true);
+      };
+      document.addEventListener('pointerdown', unlock, true);
+      document.addEventListener('touchstart', unlock, true);
+    });
+  }
 
   const launchNativeExt = (key) => {
     const a = EXT_APPS[key]; if (!a) return;
@@ -459,7 +475,6 @@
     return { lat: has ? la : -3.3194, lng: has ? ln : 114.5908, has };
   };
 
-  // Hitung batas vertikal aman agar logo tidak menumpuk deck, ikon menu, atau taskbar bawah
   function getLogoBounds(lw) {
     const halfH = (lw.offsetHeight || 76) / 2;
     const tbTop = ($('winTaskbar')?.getBoundingClientRect().top) || (innerHeight - 52);
@@ -734,7 +749,6 @@
   const getCell = (id, idx) => deskLayout.cell[id] || DEF_CELL[id] || [idx % COLS, Math.floor(idx / COLS)];
   const inGreet = (c, r, gc, gr) => c >= gc && c < gc + G_COLS && r >= gr && r < gr + G_ROWS;
 
-  // Deck sapaan ditarik lebih ke atas (-6 offset)
   function placeGreet() {
     const gr = $('w12Greet'); if (!gr) return;
     const cw = cellW(), [gc, grw] = deskLayout.greet || DEF_G;
@@ -825,14 +839,20 @@
     placeGreet();
     const deskEl = $('winDeskIcons');
     const visible = APPS.filter(a => !deskLayout.hidden.includes(a.id));
+    const doIntro = !introPlayed;
+    if (doIntro) {
+      introPlayed = true;
+      setTimeout(playWin11Sound, 3100);
+    }
     deskEl.innerHTML = visible.map(a => a.id === 'user'
-      ? `<button type="button" class="w12-ico" data-desk-id="user"><span class="w12-ico-b uava">${userAvatarHtml(false)}</span><span class="lbl">${a.short}</span></button>`
-      : `<button type="button" class="w12-ico" data-desk-id="${a.id}"><span class="w12-ico-b" style="background:${a.bg}">${iconSvg(a.d)}</span><span class="lbl">${a.short}</span></button>`
+      ? `<button type="button" class="w12-ico${doIntro ? ' intro-rl' : ''}" data-desk-id="user"><span class="w12-ico-b uava">${userAvatarHtml(false)}</span><span class="lbl">${a.short}</span></button>`
+      : `<button type="button" class="w12-ico${doIntro ? ' intro-rl' : ''}" data-desk-id="${a.id}"><span class="w12-ico-b" style="background:${a.bg}">${iconSvg(a.d)}</span><span class="lbl">${a.short}</span></button>`
     ).join('');
     visible.forEach((a, i) => {
       const el = deskEl.querySelector(`[data-desk-id="${a.id}"]`); if (!el) return;
       const [c, r] = getCell(a.id, i), p = cellXY(c, r);
       el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
+      if (doIntro) el.style.animationDelay = (3.1 + (COLS - 1 - c) * 0.09 + r * 0.06).toFixed(2) + 's';
       bindDesktopDrag(el, a.id);
     });
     $('winStartIcons').innerHTML = APPS.map(a => {

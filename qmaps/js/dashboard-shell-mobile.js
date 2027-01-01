@@ -1,9 +1,9 @@
-// QMAPS MOBILE SHELL - Clean Weather Deck + Left-Bottom Earth Intro Spin + Direct Hard Refresh Sync Btn
+// QMAPS MOBILE SHELL - Real-Time Greeting + Raised Earth (Slow Smooth Intro) + Aurora/Comet/Satellite
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
   const API_INPUT = `${API_BASE}/api/mobile/input`, API_STOCK = `${API_BASE}/api/dep_stock_status`, API_PROD = `${API_BASE}/api/product_detail`;
-  const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DRAFTS = 'qm_mob_drafts', K_STOCK = 'qm_mob_stock_cache', K_LAY = 'qm_mob_desk_layout_v3';
+  const K_USER = 'qmaps_logged_user', K_TOK = 'qmaps_session_token', K_DRAFTS = 'qm_mob_drafts', K_STOCK = 'qm_mob_stock_cache', K_LAY = 'qm_mob_desk_layout_v4';
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   const p2 = n => String(n).padStart(2, '0');
@@ -12,7 +12,6 @@
   const fmtB = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(2) + ' MB';
   const authH = () => ({ 'Content-Type':'application/json', Authorization:`Bearer ${localStorage.getItem(K_TOK) || 'QMAPS_SYNC_2027'}` });
   const rawFetch = window.fetch.bind(window);
-  const DAYS_ID = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
 
   const EXT_APPS = {
     whatsapp:  { name:'WhatsApp',  pkg:'com.whatsapp',                 scheme:'whatsapp://send', web:'https://web.whatsapp.com' },
@@ -39,20 +38,20 @@
     user:[0,0], program:[1,0], outlook:[2,0], callsheet:[3,0], darwinbox:[4,0],
     maps:[0,1], gmail:[4,1], kpp:[0,2], whatsapp:[4,2], home:[0,3], files:[4,3]
   };
-  const COLS = 5, PAD_X = 8, PAD_Y = 12, ROW_H = 74, W_COLS = 3, W_ROWS = 2, DEF_W = [1, 1];
+  const COLS = 5, PAD_X = 8, PAD_Y = 12, ROW_H = 74, G_COLS = 3, G_ROWS = 2, DEF_G = [1, 1];
   const loadLayout = () => {
     try {
       const v = JSON.parse(localStorage.getItem(K_LAY) || '{}');
-      return { hidden: Array.isArray(v.hidden) ? v.hidden : [], cell: v.cell && typeof v.cell === 'object' ? v.cell : {}, weather: Array.isArray(v.weather) ? v.weather : DEF_W };
-    } catch { return { hidden:[], cell:{}, weather:DEF_W }; }
+      return { hidden: Array.isArray(v.hidden) ? v.hidden : [], cell: v.cell && typeof v.cell === 'object' ? v.cell : {}, greet: Array.isArray(v.greet) ? v.greet : DEF_G };
+    } catch { return { hidden:[], cell:{}, greet:DEF_G }; }
   };
   const saveLayout = () => { try { localStorage.setItem(K_LAY, JSON.stringify(deskLayout)); } catch {} };
   let deskLayout = loadLayout();
-  let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null, clkTimer = null, earthTimer = null, wxTimer = null, spdTimer = null;
+  let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null, clkTimer = null, earthTimer = null, spdTimer = null;
   let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, calOpen = false, winMax = false, curExtKey = '', activeWinId = '';
-  let lastEarthKey = '', lastWxKey = '', liveSpeed = '';
+  let lastEarthKey = '', liveSpeed = '';
   const notifs = [
-    { t:'Tahan lama ikon/cuaca untuk pindah posisi.', time:'Tips' },
+    { t:'Tahan lama ikon/sapaan untuk pindah posisi.', time:'Tips' },
     { t:'Tarik dari atas ke bawah atau klik Spinner untuk Hard Refresh.', time:'Tips' }
   ];
 
@@ -67,8 +66,11 @@
   const CSS = `
   @keyframes msSpin{to{transform:rotate(360deg)}}
   @keyframes msPulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.8);opacity:0}}
-  @keyframes msTwinkle{0%,100%{opacity:.42}50%{opacity:.95}}
-  @keyframes msEarthArrive{0%{transform:scale(.58) rotate(-42deg) translate(-12%,-22%);opacity:.75}65%{transform:scale(1.06) rotate(4deg) translate(1%,1%);opacity:1}100%{transform:scale(1) rotate(0deg) translate(0,0);opacity:1}}
+  @keyframes msTwinkle{0%,100%{opacity:.4}50%{opacity:.9}}
+  @keyframes msEarthArrive{0%{transform:scale(.52) rotate(-52deg) translate(-14%,-18%);opacity:.65}70%{transform:scale(1.03) rotate(2deg) translate(0,0);opacity:1}100%{transform:scale(1) rotate(0deg) translate(0,0);opacity:1}}
+  @keyframes msAurora{0%,100%{transform:translateX(-6%) rotate(-8deg) scaleY(1);opacity:.26}50%{transform:translateX(6%) rotate(-4deg) scaleY(1.18);opacity:.44}}
+  @keyframes msComet{0%,72%{transform:translate(0,0) rotate(-32deg);opacity:0}74%{opacity:.9}88%{transform:translate(-180px,112px) rotate(-32deg);opacity:0}100%{opacity:0}}
+  @keyframes msSatOrbit{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
   .ms-spin{animation:msSpin .75s linear infinite}
   #mobShell{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 55% 40%,#071428 0%,#030712 65%,#010206 100%);color:#eef2ff;font-family:'Courier New',Courier,monospace;z-index:50;overflow:hidden}
   #mobShell *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -79,41 +81,40 @@
     radial-gradient(1.3px 1.3px at 72% 14%,#fff,transparent),radial-gradient(1px 1px at 86% 28%,#bae6fd,transparent),
     radial-gradient(1.4px 1.4px at 18% 39%,#fff,transparent),radial-gradient(1px 1px at 82% 40%,#e0f2fe,transparent),
     radial-gradient(1.2px 1.2px at 48% 36%,#fff,transparent),radial-gradient(1px 1px at 92% 16%,#fff,transparent)}
-  .w12-sun{position:absolute;width:16px;height:16px;border-radius:50%;margin:-8px 0 0 -8px;background:radial-gradient(circle,#fff 0%,#fef9c3 46%,#fde047 100%);box-shadow:0 0 10px 3px rgba(255,255,255,.95),0 0 26px 8px rgba(253,224,71,.62),0 0 58px 18px rgba(245,158,11,.28);display:none;z-index:1}
-  .w12-sun::after{content:"";position:absolute;left:50%;top:50%;width:58px;height:1.5px;transform:translate(-50%,-50%);background:linear-gradient(90deg,transparent,rgba(255,251,235,.65),transparent)}
-  .w12-moon{position:absolute;width:18px;height:18px;border-radius:50%;margin:-9px 0 0 -9px;background:radial-gradient(circle at 32% 32%,#fff 0%,#e2e8f0 58%,#64748b 100%);box-shadow:0 0 12px 3px rgba(226,232,240,.65),0 0 28px rgba(148,163,184,.3);display:none;z-index:1}
-  .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 22% 82%,rgba(56,189,248,.22),transparent 48%)}
-  /* EARTH DEFAULT BOTTOM-LEFT + SLOW SPIN ARRIVAL ON HARD REFRESH */
-  .w12-earth{position:absolute;left:-24%;bottom:-26%;width:118vw;max-width:450px;aspect-ratio:1/1;border-radius:50%;overflow:hidden;border:1.5px solid rgba(186,230,253,.62);box-shadow:0 0 28px rgba(56,189,248,.7),0 0 74px rgba(37,99,235,.48),inset 14px 20px 44px rgba(186,230,253,.32),inset -28px -32px 68px rgba(2,6,23,.92);background:#041022;transform-origin:50% 50%;will-change:transform}
-  .w12-earth.intro{animation:msEarthArrive 3.2s cubic-bezier(.16,.84,.24,1) forwards}
+  /* SOFT-EDGE AURORA */
+  .w12-aurora{position:absolute;left:-20%;right:-20%;top:6%;height:150px;border-radius:50%;filter:blur(34px);background:linear-gradient(90deg,transparent 0%,rgba(16,185,129,.22) 28%,rgba(56,189,248,.24) 55%,rgba(139,92,246,.2) 78%,transparent 100%);animation:msAurora 18s ease-in-out infinite;z-index:0}
+  /* DISTANT SMALL FALLING COMET */
+  .w12-comet{position:absolute;right:12%;top:14%;width:42px;height:1.2px;border-radius:99px;background:linear-gradient(90deg,rgba(255,255,255,.95),rgba(186,230,253,.45),transparent);box-shadow:0 0 6px rgba(186,230,253,.7);opacity:0;animation:msComet 14s ease-in infinite;z-index:1}
+  /* SOFTENED REAL-TIME SUN & MOON (TIDAK MENYILAUKAN TEKS) */
+  .w12-sun{position:absolute;width:12px;height:12px;border-radius:50%;margin:-6px 0 0 -6px;background:radial-gradient(circle,rgba(255,251,235,.88) 0%,rgba(253,224,71,.62) 52%,rgba(245,158,11,0) 100%);box-shadow:0 0 12px 3px rgba(253,224,71,.28),0 0 28px 8px rgba(245,158,11,.12);opacity:.55;display:none;z-index:1}
+  .w12-moon{position:absolute;width:14px;height:14px;border-radius:50%;margin:-7px 0 0 -7px;background:radial-gradient(circle at 34% 34%,rgba(248,250,252,.9) 0%,rgba(203,213,225,.65) 60%,rgba(100,116,139,.4) 100%);box-shadow:0 0 10px 2px rgba(226,232,240,.3);opacity:.72;display:none;z-index:1}
+  .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 22% 76%,rgba(56,189,248,.18),transparent 48%)}
+  /* EARTH RAISED HIGHER (LEFT-BOTTOM) + SLOW SMOOTH INTRO */
+  .w12-earth-wrap{position:absolute;left:-24%;bottom:-14%;width:118vw;max-width:450px;aspect-ratio:1/1;transform-origin:50% 50%;will-change:transform;z-index:1}
+  .w12-earth-wrap.intro{animation:msEarthArrive 5.8s cubic-bezier(.12,.8,.22,1) forwards}
+  .w12-earth{position:absolute;inset:0;border-radius:50%;overflow:hidden;border:1.5px solid rgba(186,230,253,.62);box-shadow:0 0 28px rgba(56,189,248,.62),0 0 70px rgba(37,99,235,.42),inset 14px 20px 44px rgba(186,230,253,.28),inset -28px -32px 68px rgba(2,6,23,.9);background:#041022}
   .w12-earth-grid{position:absolute;display:grid;grid-template-columns:repeat(3,256px);grid-template-rows:repeat(3,256px);width:768px;height:768px;will-change:transform}
   .w12-earth-grid img{width:256px;height:256px;display:block;filter:brightness(.8) contrast(1.22) saturate(1.16) hue-rotate(-6deg)}
   .w12-earth-shade{position:absolute;inset:0;background:radial-gradient(circle at 46% 36%,rgba(186,230,253,.16) 0%,rgba(29,78,216,.18) 36%,rgba(2,8,23,.68) 74%,rgba(1,4,12,.94) 100%);pointer-events:none}
-  .w12-earth-rim{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 18px 34px -8px rgba(125,211,252,.65),inset -10px 6px 24px rgba(56,189,248,.22);pointer-events:none}
-  .w12-earth-pin{position:absolute;left:48%;top:44%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fbbf24;border:1.5px solid #fff;box-shadow:0 0 10px #fbbf24,0 0 22px rgba(251,191,36,.9);pointer-events:none}
+  .w12-earth-rim{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 18px 34px -8px rgba(125,211,252,.62),inset -10px 6px 24px rgba(56,189,248,.2);pointer-events:none}
+  .w12-earth-pin{position:absolute;left:48%;top:38%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fbbf24;border:1.5px solid #fff;box-shadow:0 0 10px #fbbf24,0 0 22px rgba(251,191,36,.9);pointer-events:none}
   .w12-earth-pin::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:1.5px solid #fbbf24;animation:msPulse 1.8s ease-out infinite}
+  /* TINY ORBITING SATELLITE */
+  .w12-sat-orbit{position:absolute;inset:-14px;border-radius:50%;animation:msSatOrbit 26s linear infinite;pointer-events:none}
+  .w12-sat{position:absolute;top:0;left:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#e0f2fe;box-shadow:0 0 6px #7dd3fc}
+  .w12-sat::before,.w12-sat::after{content:"";position:absolute;top:1.5px;width:4px;height:1px;background:#38bdf8}
+  .w12-sat::before{right:4px}.w12-sat::after{left:4px}
   .w12-logo{position:absolute;left:50%;top:48%;width:82%;max-width:320px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none;z-index:2}
   .w12-desk{position:relative;z-index:2;flex:1;overflow:hidden;touch-action:none}
   .w12-icons{position:absolute;inset:0;z-index:2}
-  /* BLUE GLASS PULL-TO-REFRESH SPINNER */
   .w12-ptr{position:fixed;left:50%;top:-62px;transform:translateX(-50%);width:42px;height:42px;border-radius:50%;background:rgba(14,165,233,.28);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1.5px solid rgba(186,230,253,.7);box-shadow:0 8px 24px rgba(2,132,199,.5),inset 0 1px 0 rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:130;pointer-events:none;transition:top .18s ease}
   .w12-ptr.on{top:18px}
   .w12-ptr i{width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(186,230,253,.3);border-top-color:#e0f2fe;border-right-color:#38bdf8;display:block;animation:msSpin .7s linear infinite}
-  /* SIMPLE & PROFESSIONAL WEATHER DECK */
-  .w12-wx{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:2px 4px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 1px 8px rgba(0,0,0,.78);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
-  .w12-wx.dragging{z-index:120!important;transition:none!important;transform:scale(1.05);filter:drop-shadow(0 0 10px rgba(56,189,248,.6))}
-  .w12-wx-row{display:flex;align-items:center;justify-content:center;gap:7px}
-  .w12-wx-ico{font-size:26px;line-height:1}
-  .w12-wx-temp{font-size:31px;font-weight:300;line-height:1;color:#fff;letter-spacing:-.02em}
-  .w12-wx-cond{font-size:9.5px;font-weight:600;color:#7dd3fc}
-  .w12-wx-loc{font-size:8.2px;font-weight:500;color:#e2e8f0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.92}
-  .w12-aqi-wrap{display:flex;align-items:center;justify-content:center;gap:6px;width:82%;max-width:154px;margin-top:1px}
-  .w12-aqi-bar{position:relative;flex:1;height:3px;border-radius:99px;background:linear-gradient(90deg,#22c55e,#eab308,#f97316,#ef4444,#a855f7)}
-  .w12-aqi-dot{position:absolute;top:50%;left:15%;width:7px;height:7px;border-radius:50%;background:#fff;border:1px solid #0f172a;transform:translate(-50%,-50%);transition:left .4s}
-  .w12-aqi-lbl{font-size:7.6px;font-weight:600;color:#86efac;white-space:nowrap}
-  .w12-wx-dt{display:flex;flex-direction:column;align-items:center;line-height:1.15;margin-top:4px;font-variant-numeric:tabular-nums}
-  .w12-wx-time{font-size:15px;font-weight:600;color:#fff;letter-spacing:.03em}
-  .w12-wx-date{font-size:9.2px;font-weight:500;color:#cbd5e1}
+  /* CLEAN REAL-TIME GREETING WIDGET */
+  .w12-greet{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.92);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  .w12-greet.dragging{z-index:120!important;transition:none!important;transform:scale(1.05);filter:drop-shadow(0 0 10px rgba(56,189,248,.6))}
+  .w12-greet-hi{font-size:15px;font-weight:400;color:#bae6fd;letter-spacing:.03em}
+  .w12-greet-nm{font-size:18px;font-weight:700;color:#fff;max-width:100%;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   /* DESKTOP ICONS */
   .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:left .18s ease,top .18s ease,background .15s,transform .12s;user-select:none;-webkit-user-select:none;width:64px}
   .w12-desk .w12-ico{position:absolute;touch-action:none}
@@ -262,33 +263,26 @@
     <div id="w12Ptr" class="w12-ptr"><i></i></div>
     <div class="w12-bg">
       <div class="w12-stars"></div>
+      <div class="w12-aurora"></div>
+      <div class="w12-comet"></div>
       <div id="msSun" class="w12-sun"></div>
       <div id="msMoon" class="w12-moon"></div>
       <div class="w12-glow"></div>
-      <div class="w12-earth intro" id="msEarthBox" aria-hidden="true">
-        <div class="w12-earth-grid" id="msEarthGrid"></div>
-        <div class="w12-earth-shade"></div>
-        <div class="w12-earth-rim"></div>
-        <span class="w12-earth-pin"></span>
+      <div class="w12-earth-wrap intro" id="msEarthWrap" aria-hidden="true">
+        <div class="w12-earth" id="msEarthBox">
+          <div class="w12-earth-grid" id="msEarthGrid"></div>
+          <div class="w12-earth-shade"></div>
+          <div class="w12-earth-rim"></div>
+          <span class="w12-earth-pin"></span>
+        </div>
+        <div class="w12-sat-orbit"><span class="w12-sat"></span></div>
       </div>
       <img class="w12-logo" src="qmapsportal.png" alt="Q-MAPS">
     </div>
     <div class="w12-desk" id="winDesk">
-      <div class="w12-wx" id="w12Weather">
-        <div class="w12-wx-row">
-          <span class="w12-wx-ico" id="wxIco">⛅</span>
-          <span class="w12-wx-temp" id="wxTemp">--°</span>
-          <span class="w12-wx-cond" id="wxDesc">...</span>
-        </div>
-        <div class="w12-wx-loc" id="wxLoc">Banjarmasin</div>
-        <div class="w12-aqi-wrap">
-          <div class="w12-aqi-bar"><span class="w12-aqi-dot" id="wxAqiDot"></span></div>
-          <span class="w12-aqi-lbl" id="wxAqi">AQI --</span>
-        </div>
-        <div class="w12-wx-dt">
-          <span class="w12-wx-time" id="wxTime">--:--:--</span>
-          <span class="w12-wx-date" id="wxDate">-</span>
-        </div>
+      <div class="w12-greet" id="w12Greet">
+        <div class="w12-greet-hi" id="greetHi">Selamat Pagi</div>
+        <div class="w12-greet-nm" id="greetName">-</div>
       </div>
       <div class="w12-icons" id="winDeskIcons"></div>
     </div>
@@ -430,26 +424,33 @@
     return { lat: has ? la : -3.3194, lng: has ? ln : 114.5908, has };
   };
 
-  // Real-time Sun (06:00-18:00) & Moon (18:00-06:00) positioned visibly in open sky
+  function updateGreeting() {
+    const hr = new Date().getHours();
+    const hi = hr >= 4 && hr < 10 ? 'Selamat Pagi' : hr < 15 ? 'Selamat Siang' : hr < 18 ? 'Selamat Sore' : 'Selamat Malam';
+    if ($('greetHi')) $('greetHi').textContent = hi;
+    if ($('greetName')) $('greetName').textContent = curUser?.name || curUser?.nik || '-';
+  }
+
+  // Sun (06:00-18:00) & Moon (18:00-06:00) shifting continuously across sky by actual hour
   function updateSkyBodies() {
     const sunEl = $('msSun'), moonEl = $('msMoon'); if (!sunEl || !moonEl) return;
     const now = new Date(), hr = now.getHours() + now.getMinutes() / 60;
     const sunArc = (hr - 6) / 12;
     if (sunArc >= 0 && sunArc <= 1) {
-      sunEl.style.left = (18 + sunArc * 64).toFixed(1) + '%';
-      sunEl.style.top = (42 - Math.sin(sunArc * Math.PI) * 26).toFixed(1) + '%';
+      sunEl.style.left = (16 + sunArc * 68).toFixed(1) + '%';
+      sunEl.style.top = (44 - Math.sin(sunArc * Math.PI) * 28).toFixed(1) + '%';
       sunEl.style.display = 'block';
       moonEl.style.display = 'none';
     } else {
       const mHr = hr >= 18 ? hr - 18 : hr + 6, mArc = Math.max(0, Math.min(1, mHr / 12));
-      moonEl.style.left = (18 + mArc * 64).toFixed(1) + '%';
-      moonEl.style.top = (42 - Math.sin(mArc * Math.PI) * 24).toFixed(1) + '%';
+      moonEl.style.left = (16 + mArc * 68).toFixed(1) + '%';
+      moonEl.style.top = (44 - Math.sin(mArc * Math.PI) * 26).toFixed(1) + '%';
       moonEl.style.display = 'block';
       sunEl.style.display = 'none';
     }
   }
 
-  // Exact Web Mercator 3x3 Earth aligned under pin (left:48%, top:44%)
+  // Exact Web Mercator 3x3 Earth aligned under pin (left:48%, top:38%)
   function updateEarthBg() {
     const box = $('msEarthBox'), grid = $('msEarthGrid'); if (!box || !grid) return;
     const { lat, lng, has } = getCoords(), z = has ? 7 : 5, n = Math.pow(2, z);
@@ -465,50 +466,7 @@
       grid.innerHTML = html;
     }
     const bw = box.clientWidth || 360, bh = box.clientHeight || 360;
-    grid.style.transform = `translate(${(bw * 0.48 - (256 + fx * 256)).toFixed(1)}px, ${(bh * 0.44 - (256 + fy * 256)).toFixed(1)}px)`;
-  }
-
-  const wxMeta = (c, prec) => {
-    if (prec <= 0 && c >= 51 && c <= 99) return ['⛅', 'Berawan'];
-    return c === 0 ? ['☀️','Cerah'] : c <= 2 ? ['⛅','Cerah Berawan'] : c === 3 ? ['☁️','Berawan'] : c <= 48 ? ['🌫️','Berkabut'] : c <= 57 ? ['🌦️','Gerimis'] : c <= 67 ? ['🌧️','Hujan'] : c <= 82 ? ['🌧️','Hujan Lebat'] : ['⛈️','Badai Petir'];
-  };
-  const aqiMeta = a => a <= 50 ? ['Baik','#86efac'] : a <= 100 ? ['Sedang','#fde047'] : a <= 150 ? ['Kurang Sehat','#fdba74'] : a <= 200 ? ['Tidak Sehat','#fca5a5'] : ['Berbahaya','#e9d5ff'];
-
-  async function updateWeather(force = false) {
-    if (!navigator.onLine) return;
-    const { lat, lng } = getCoords(), key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
-    if (!force && lastWxKey === key) return;
-    lastWxKey = key;
-    try {
-      const ts = Date.now();
-      const [wr, ar] = await Promise.all([
-        rawFetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,weather_code,precipitation,rain&timezone=auto&_t=${ts}`, { cache:'no-store' }),
-        rawFetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=us_aqi&_t=${ts}`, { cache:'no-store' })
-      ]);
-      const wj = await wr.json().catch(() => ({})), aj = await ar.json().catch(() => ({}));
-      const cw = wj.current;
-      if (cw) {
-        const prec = Number(cw.precipitation ?? cw.rain ?? 0);
-        const [ico, desc] = wxMeta(Number(cw.weather_code ?? 0), prec);
-        if ($('wxTemp')) $('wxTemp').textContent = `${Math.round(cw.temperature_2m)}°`;
-        if ($('wxIco')) $('wxIco').textContent = ico;
-        if ($('wxDesc')) $('wxDesc').textContent = desc;
-      }
-      const aqi = Math.round(aj.current?.us_aqi ?? 0);
-      if (aqi > 0) {
-        const [lbl, col] = aqiMeta(aqi);
-        if ($('wxAqi')) { $('wxAqi').textContent = `AQI ${aqi} · ${lbl}`; $('wxAqi').style.color = col; }
-        if ($('wxAqiDot')) $('wxAqiDot').style.left = Math.max(4, Math.min(96, (aqi / 200) * 100)) + '%';
-      }
-    } catch {}
-    try {
-      const g = await rawFetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1&accept-language=id`);
-      const ad = (await g.json()).address || {};
-      const city = (ad.city || ad.town || ad.county || ad.municipality || '').replace(/^Kota\s+/i, '');
-      const kec = ad.city_district || ad.district || ad.subdistrict || '';
-      const parts = [kec, city].filter(Boolean);
-      if ($('wxLoc') && parts.length) $('wxLoc').textContent = parts.join(', ');
-    } catch {}
+    grid.style.transform = `translate(${(bw * 0.48 - (256 + fx * 256)).toFixed(1)}px, ${(bh * 0.38 - (256 + fy * 256)).toFixed(1)}px)`;
   }
 
   async function sampleSpeed() {
@@ -582,12 +540,11 @@
   }
   window.hardRefreshQmapsMobile = hardRefreshApp;
 
-  // Pull-to-refresh cepat saja (tanpa panorama/cubit/geser background)
   function bindPullToRefresh() {
     const desk = $('winDesk'), ptr = $('w12Ptr'); if (!desk) return;
     let sy = 0, dy = 0, pulling = false;
     desk.addEventListener('touchstart', e => {
-      if (e.touches.length !== 1 || e.target.closest('.w12-ico,.w12-wx') || !$('winApp')?.classList.contains('closed')) return;
+      if (e.touches.length !== 1 || e.target.closest('.w12-ico,.w12-greet') || !$('winApp')?.classList.contains('closed')) return;
       sy = e.touches[0].clientY; dy = 0; pulling = sy < innerHeight * 0.6;
     }, { passive: true });
     desk.addEventListener('touchmove', e => {
@@ -640,43 +597,43 @@
   const cellXY = (c, r) => ({ x: PAD_X + c * cellW() + (cellW() - 64) / 2, y: PAD_Y + r * ROW_H });
   const maxRow = () => Math.max(0, Math.floor((innerHeight - 130 - PAD_Y) / ROW_H));
   const getCell = (id, idx) => deskLayout.cell[id] || DEF_CELL[id] || [idx % COLS, Math.floor(idx / COLS)];
-  const inWeather = (c, r, wc, wr) => c >= wc && c < wc + W_COLS && r >= wr && r < wr + W_ROWS;
+  const inGreet = (c, r, gc, gr) => c >= gc && c < gc + G_COLS && r >= gr && r < gr + G_ROWS;
 
-  function placeWeather() {
-    const wx = $('w12Weather'); if (!wx) return;
-    const cw = cellW(), [wc, wr] = deskLayout.weather || DEF_W;
-    wx.style.width = (cw * W_COLS - 4) + 'px'; wx.style.height = (ROW_H * W_ROWS + 8) + 'px';
-    wx.style.left = (PAD_X + wc * cw + 2) + 'px'; wx.style.top = (PAD_Y + wr * ROW_H + 2) + 'px';
+  function placeGreet() {
+    const gr = $('w12Greet'); if (!gr) return;
+    const cw = cellW(), [gc, grw] = deskLayout.greet || DEF_G;
+    gr.style.width = (cw * G_COLS - 4) + 'px'; gr.style.height = (ROW_H * G_ROWS) + 'px';
+    gr.style.left = (PAD_X + gc * cw + 2) + 'px'; gr.style.top = (PAD_Y + grw * ROW_H + 4) + 'px';
   }
-  function bindWeatherDrag() {
-    const wx = $('w12Weather'); if (!wx) return;
+  function bindGreetDrag() {
+    const gr = $('w12Greet'); if (!gr) return;
     let down = false, armed = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0, holdT = null;
-    wx.addEventListener('pointerdown', e => {
+    gr.addEventListener('pointerdown', e => {
       if (e.button && e.button !== 0) return;
       down = true; armed = false; moved = false; sx = e.clientX; sy = e.clientY;
-      ox = parseFloat(wx.style.left) || 0; oy = parseFloat(wx.style.top) || 0;
-      holdT = setTimeout(() => { if (!down) return; armed = true; wx.classList.add('dragging'); wx.setPointerCapture?.(e.pointerId); navigator.vibrate?.(18); }, 450);
+      ox = parseFloat(gr.style.left) || 0; oy = parseFloat(gr.style.top) || 0;
+      holdT = setTimeout(() => { if (!down) return; armed = true; gr.classList.add('dragging'); gr.setPointerCapture?.(e.pointerId); navigator.vibrate?.(18); }, 450);
     });
-    wx.addEventListener('pointermove', e => {
+    gr.addEventListener('pointermove', e => {
       if (!down) return;
       const dx = e.clientX - sx, dy = e.clientY - sy;
       if (!armed) { if (Math.abs(dx) > 10 || Math.abs(dy) > 10) { clearTimeout(holdT); down = false; } return; }
       moved = true;
-      wx.style.left = Math.max(4, Math.min(innerWidth - wx.offsetWidth - 4, ox + dx)) + 'px';
-      wx.style.top = Math.max(4, Math.min(innerHeight - 130, oy + dy)) + 'px';
+      gr.style.left = Math.max(4, Math.min(innerWidth - gr.offsetWidth - 4, ox + dx)) + 'px';
+      gr.style.top = Math.max(4, Math.min(innerHeight - 130, oy + dy)) + 'px';
     });
     const end = () => {
-      clearTimeout(holdT); if (!down) return; down = false; wx.classList.remove('dragging');
-      if (!armed) { updateWeather(true); return; }
-      armed = false; if (!moved) { placeWeather(); return; }
+      clearTimeout(holdT); if (!down) return; down = false; gr.classList.remove('dragging');
+      if (!armed) return;
+      armed = false; if (!moved) { placeGreet(); return; }
       const cw = cellW();
-      const tc = Math.max(0, Math.min(COLS - W_COLS, Math.round((parseFloat(wx.style.left) - PAD_X) / cw)));
-      const tr = Math.max(0, Math.min(Math.max(0, maxRow() - W_ROWS + 1), Math.round((parseFloat(wx.style.top) - PAD_Y) / ROW_H)));
-      const clash = APPS.some((a, i) => !deskLayout.hidden.includes(a.id) && inWeather(...getCell(a.id, i), tc, tr));
-      if (!clash) { deskLayout.weather = [tc, tr]; saveLayout(); }
-      placeWeather();
+      const tc = Math.max(0, Math.min(COLS - G_COLS, Math.round((parseFloat(gr.style.left) - PAD_X) / cw)));
+      const tr = Math.max(0, Math.min(Math.max(0, maxRow() - G_ROWS + 1), Math.round((parseFloat(gr.style.top) - PAD_Y) / ROW_H)));
+      const clash = APPS.some((a, i) => !deskLayout.hidden.includes(a.id) && inGreet(...getCell(a.id, i), tc, tr));
+      if (!clash) { deskLayout.greet = [tc, tr]; saveLayout(); }
+      placeGreet();
     };
-    wx.addEventListener('pointerup', end); wx.addEventListener('pointercancel', end);
+    gr.addEventListener('pointerup', end); gr.addEventListener('pointercancel', end);
   }
 
   function bindDesktopDrag(el, id) {
@@ -713,10 +670,10 @@
         delete deskLayout.cell[id]; saveLayout(); buildIcons();
         logMsg(`${APPS.find(a => a.id === id)?.short || id} dipindahkan ke menu Windows`);
       } else {
-        const cw = cellW(), [wc, wr] = deskLayout.weather || DEF_W;
+        const cw = cellW(), [gc, grw] = deskLayout.greet || DEF_G;
         const tc = Math.max(0, Math.min(COLS - 1, Math.round((parseFloat(el.style.left) + 32 - PAD_X - cw / 2) / cw)));
         const tr = Math.max(0, Math.min(maxRow(), Math.round((parseFloat(el.style.top) - PAD_Y) / ROW_H)));
-        if (!inWeather(tc, tr, wc, wr)) {
+        if (!inGreet(tc, tr, gc, grw)) {
           const prev = deskLayout.cell[id] || DEF_CELL[id] || [0, 0];
           const occ = APPS.find(a => a.id !== id && !deskLayout.hidden.includes(a.id) && (deskLayout.cell[a.id] || DEF_CELL[a.id] || []).join() === `${tc},${tr}`);
           if (occ) deskLayout.cell[occ.id] = prev;
@@ -728,7 +685,7 @@
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   }
   function buildIcons() {
-    placeWeather();
+    placeGreet();
     const deskEl = $('winDeskIcons');
     const visible = APPS.filter(a => !deskLayout.hidden.includes(a.id));
     deskEl.innerHTML = visible.map(a => `<button type="button" class="w12-ico" data-desk-id="${a.id}"><span class="w12-ico-b" style="background:${a.bg}">${iconSvg(a.d)}</span><span class="lbl">${a.short}</span></button>`).join('');
@@ -825,17 +782,14 @@
       isMounted = true;
       const st = document.createElement('style'); st.id = 'qmapsMobShellCss'; st.textContent = CSS; document.head.appendChild(st);
       document.body.insertAdjacentHTML('beforeend', HTML);
-      installFetchHook(); buildIcons(); bindWeatherDrag(); renderNotifs(); renderRecs(); renderCalendar(); bindPullToRefresh();
-      updateEarthBg(); updateWeather(true); sampleSpeed(); updateSkyBodies();
-      if (!earthTimer) earthTimer = setInterval(() => { updateEarthBg(); updateSkyBodies(); }, 8000);
-      if (!wxTimer) wxTimer = setInterval(() => updateWeather(true), 180000);
+      installFetchHook(); buildIcons(); bindGreetDrag(); renderNotifs(); renderRecs(); renderCalendar(); bindPullToRefresh();
+      updateEarthBg(); sampleSpeed(); updateSkyBodies();
+      if (!earthTimer) earthTimer = setInterval(() => { updateEarthBg(); updateSkyBodies(); updateGreeting(); }, 8000);
       if (!spdTimer) spdTimer = setInterval(sampleSpeed, 3000);
       window.addEventListener('resize', () => { buildIcons(); updateEarthBg(); });
 
       const updClks = () => {
         const n = new Date(), d = p2(n.getDate()), mo = p2(n.getMonth() + 1), y = n.getFullYear(), hm = `${p2(n.getHours())}:${p2(n.getMinutes())}:${p2(n.getSeconds())}`;
-        if ($('wxTime')) $('wxTime').textContent = hm;
-        if ($('wxDate')) $('wxDate').textContent = `${DAYS_ID[n.getDay()]}, ${d}/${mo}/${y}`;
         if ($('winClkTime')) $('winClkTime').textContent = hm;
         if ($('winClkDate')) $('winClkDate').textContent = `${d}/${mo}/${y}`;
       };
@@ -864,7 +818,6 @@
         if (!startOpen && !notifOpen && !calOpen) return;
         if (!e.target.closest('#winStartMenu,#winStartBtn,#winNotifPop,#msBellBtn,#winCalPop,#winClkBtn')) closePopups();
       }, true);
-      // Tombol spinner taskbar langsung Hard Refresh
       $('msSyncBtn').onclick = hardRefreshApp;
       $('msCallPhoto').onchange = e => compressImg(e.target, 'msCallPrev', d => { photoCall = d; });
       $('msKppPhoto').onchange = e => compressImg(e.target, 'msKppPrev', d => { photoKpp = d; });
@@ -884,7 +837,7 @@
         logMsg('KPP Inspection tersimpan'); if (navigator.onLine) await syncOne(rec.local_id); renderHistory(); renderPerf();
       };
       $('msStkRefBtn').onclick = () => loadStock(true); $('msStkSearch').oninput = renderStock;
-      $('msGpsRefBtn').onclick = () => { window.startLiveGpsTracking?.(true); updateMap(); updateEarthBg(); updateWeather(true); logMsg('Memperbarui GPS...'); };
+      $('msGpsRefBtn').onclick = () => { window.startLiveGpsTracking?.(true); updateMap(); updateEarthBg(); logMsg('Memperbarui GPS...'); };
       $('msGpsExtBtn').onclick = () => { const { lat, lng, has } = getCoords(); if (!has) return logMsg('GPS belum aktif'); window.open(`https://maps.google.com/?q=${lat},${lng}`, '_blank'); };
       const doLogout = () => { if (!confirm('Sign out dari akun ini?')) return; localStorage.removeItem(K_USER); localStorage.removeItem(K_TOK); location.reload(); };
       $('msLogoutBtn').onclick = doLogout; $('winSmPower').onclick = doLogout; $('winSmRailOut').onclick = doLogout;
@@ -898,6 +851,7 @@
     $('msWhLbl').textContent = wh; $('msHomeName').textContent = nm; $('msHomeNik').textContent = curUser.nik || '-'; $('msHomeWh').textContent = wh;
     $('msHomeAva').innerHTML = curUser.profileUrl ? `<img src="${esc(curUser.profileUrl)}" alt="">` : esc(String(nm).trim().charAt(0).toUpperCase() || '?');
     $('msUserDetail').innerHTML = `<b>NIK:</b> ${esc(curUser.nik||'-')}<br><b>Nama:</b> ${esc(nm)}<br><b>Jabatan:</b> ${esc(curUser.position||'-')}<br><b>Region:</b> ${esc(reg)}<br><b>Warehouse:</b> ${esc(wh)}<br><b>Device:</b> ${esc(window.state?.deviceId||'-')}`;
+    updateGreeting();
     try { stockCache = JSON.parse(localStorage.getItem(K_STOCK) || '[]'); } catch { stockCache = []; }
     fillBrands(); renderStock(); renderHistory(); renderPerf();
   };

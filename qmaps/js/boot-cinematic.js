@@ -1,35 +1,35 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (SPATIAL WELCOME.MP3 + FULLSCREEN LIGHTNING + COMPACT RY-CUBE & POWER BY)
+// (SPATIAL WELCOME + CLAW->3D CRACK LIGHTNING + HOLO-CLICK + FAST FLASH)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
-  const VOL = { welcome: 0.20, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, holoClick: 0.18, tts: 0.12, sub: 0.035, rasp: 0.018 };
+  const VOL = { welcome: 0.20, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, holoClick: 0.18, crack: 0.14, tts: 0.12, sub: 0.035, rasp: 0.018 };
 
   const CINEMATIC_CSS = `
-    #qmapsBootOverlay, #qmapsVerifyOverlay { position: fixed; inset: 0; z-index: 2147483647; background: radial-gradient(circle at 50% 46%, #112236 0%, #070f1b 60%, #03060c 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.85s ease; }
+    #qmapsBootOverlay, #qmapsVerifyOverlay { position: fixed; inset: 0; z-index: 2147483647; background: radial-gradient(circle at 50% 46%, #112236 0%, #070f1b 60%, #03060c 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; transition: opacity 0.22s ease-out, visibility 0.22s ease-out; }
     #qmapsBootOverlay.boot-fade-out, #qmapsVerifyOverlay.is-exiting { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
-    #qmapsBootOverlay.boot-fade-out .boot-stage { transform: scale(1.1); filter: blur(6px) brightness(1.15); transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), filter 0.85s ease; }
     #qmapsVerifyOverlay { display: none; opacity: 0; visibility: hidden; pointer-events: none; }
     #qmapsVerifyOverlay.is-visible { display: flex !important; opacity: 1 !important; visibility: visible !important; pointer-events: all !important; }
-    #bootScreenLightningCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 12; }
-    .boot-stage, .vboot-stage { display: flex; align-items: center; justify-content: center; gap: 36px; position: relative; padding: 28px 52px; overflow: visible; transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+    #bootScreenLightningCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 3; }
+    .boot-stage, .vboot-stage { display: flex; align-items: center; justify-content: center; gap: 36px; position: relative; padding: 28px 52px; overflow: visible; z-index: 6; }
     .boot-circle-supernova { position: absolute; left: 50%; top: 50%; width: 680px; height: 680px; border-radius: 50%; transform: translate(-50%, -50%) scale(0.05); background: radial-gradient(circle at 50% 50%, rgba(255,255,255,1) 0%, rgba(224,242,254,0.92) 16%, rgba(56,189,248,0.65) 34%, rgba(14,165,233,0.22) 52%, rgba(14,165,233,0) 68%); mix-blend-mode: screen; opacity: 0; pointer-events: none; z-index: 4; animation: circleGrowExplodeFade 2.15s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards; }
     .boot-shockwave { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; border-radius: 50%; transform: translate(-50%, -50%) scale(0.2); border: 2px solid rgba(224, 242, 254, 0.95); box-shadow: 0 0 28px rgba(56, 189, 248, 0.8), inset 0 0 18px rgba(56, 189, 248, 0.6); opacity: 0; pointer-events: none; z-index: 5; }
     .boot-shockwave.is-flashing { animation: circleShockwaveOut 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
     .boot-mech-ring { position: absolute; left: 50%; top: 50%; width: 250px; height: 250px; border-radius: 50%; transform: translate(-50%, -50%) scale(1.35); border: 1.5px solid rgba(125, 211, 252, 0.85); box-shadow: 0 0 22px rgba(56, 189, 248, 0.7), inset 0 0 16px rgba(224, 242, 254, 0.45); opacity: 0; pointer-events: none; z-index: 5; }
     .boot-mech-ring.is-snapping { animation: mechRingSnap 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-    .boot-impact-flash, .vboot-impact-flash { position: absolute; left: 50%; top: 46%; width: 150vmax; height: 150vmax; border-radius: 50%; transform: translate(-50%, -50%) scale(0.3); background: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.95) 0%, rgba(186,230,253,0.6) 24%, rgba(56,189,248,0.25) 46%, rgba(56,189,248,0) 68%); opacity: 0; pointer-events: none; mix-blend-mode: screen; z-index: 10; }
+    .boot-impact-flash, .vboot-impact-flash { position: absolute; left: 50%; top: 46%; width: 150vmax; height: 150vmax; border-radius: 50%; transform: translate(-50%, -50%) scale(0.3); background: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.98) 0%, rgba(186,230,253,0.75) 26%, rgba(56,189,248,0.35) 50%, rgba(56,189,248,0) 70%); opacity: 0; pointer-events: none; mix-blend-mode: screen; z-index: 20; }
     .boot-impact-flash.is-flashing, .vboot-impact-flash.is-flashing { animation: circularFlashFadeOut 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-    .boot-impact-flash.is-portal-exit { animation: circularPortalExit 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .boot-impact-flash.is-super-fast { animation: superFastFlash 0.16s ease-out forwards; }
     .boot-logo-left { display: flex; align-items: center; justify-content: center; position: relative; z-index: 6; opacity: 0; transform: translateX(-150px) scale(0.9); animation: luxurySlideLeft 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.05s forwards; }
     .boot-logo-right { display: flex; align-items: center; justify-content: center; position: relative; z-index: 6; opacity: 0; transform: translateX(150px) scale(0.9); animation: luxurySlideRight 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.05s forwards; }
     .boot-divider-morph { position: relative; width: 40px; height: 155px; display: flex; align-items: center; justify-content: center; z-index: 7; pointer-events: none; }
     .boot-beat-line { position: absolute; width: 2.5px; height: 0px; border-radius: 9999px; background: linear-gradient(180deg, transparent, rgba(56,189,248,0.85), #ffffff, rgba(56,189,248,0.85), transparent); box-shadow: 0 0 18px rgba(125, 211, 252, 0.95); opacity: 0; transform-origin: center center; animation: expandBeatLine 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.88s forwards; }
     .boot-beat-line.is-beating { animation: beatLinePulse 0.16s ease-out forwards; height: 76px; opacity: 1; }
     .boot-beat-line.is-shrinking { animation: beatLineShrinkToClaw 0.24s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
-    .boot-claw-group { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transform: rotate(0deg) scale(0.2); opacity: 0; }
+    .boot-claw-group { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transform: rotate(0deg) scale(0.2); opacity: 0; transition: opacity 0.28s ease, transform 0.28s ease, filter 0.28s ease; }
     .boot-claw-group.is-morphed { animation: morphIntoClawAngle 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    .boot-claw-group.is-shattering { opacity: 0 !important; transform: rotate(25deg) scale(1.25) !important; filter: blur(3px) brightness(2) !important; }
     .boot-claw-blade, .vboot-claw-blade { position: absolute; width: 2.5px; height: 100%; border-radius: 9999px; background: linear-gradient(180deg, transparent 0%, rgba(56,189,248,0.85) 20%, #ffffff 50%, rgba(56,189,248,0.85) 80%, transparent 100%); box-shadow: 0 0 14px #38bdf8, 0 0 26px rgba(224,242,254,0.95); clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%); transform-origin: center center; }
     .boot-claw-group.is-morphed .boot-claw-blade.blade-center { height: 165px; width: 3px; animation: clawSlowExtend 2.55s cubic-bezier(0.22, 1, 0.36, 1) 0.04s forwards; }
     .boot-claw-group.is-morphed .boot-claw-blade.blade-left   { left: 6px; height: 126px; width: 2px; animation: clawSlowExtend 2.45s cubic-bezier(0.22, 1, 0.36, 1) 0.14s forwards; }
@@ -41,9 +41,7 @@
     #qmapsVerifyOverlay.is-granted .vboot-logo { filter: drop-shadow(0 0 26px rgba(110, 231, 183, 0.92)) brightness(1.18); }
     #qmapsVerifyOverlay.is-denied .vboot-logo { filter: drop-shadow(0 0 24px rgba(248, 113, 113, 0.85)); }
     .vboot-claw-group { position: relative; width: 36px; height: 145px; display: flex; align-items: center; justify-content: center; transform: rotate(25deg); z-index: 7; }
-    .vboot-claw-blade.c-center { width: 3px; height: 155px; }
-    .vboot-claw-blade.c-left   { left: 5px; width: 2px; height: 118px; }
-    .vboot-claw-blade.c-right  { right: 5px; width: 2px; height: 118px; }
+    .vboot-claw-blade.c-center { width: 3px; height: 155px; } .vboot-claw-blade.c-left { left: 5px; width: 2px; height: 118px; } .vboot-claw-blade.c-right { right: 5px; width: 2px; height: 118px; }
     .boot-hud-spinner-wrap, .vboot-spinner-wrap { margin-top: 38px; position: relative; z-index: 6; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; }
     .boot-hud-ring-outer, .vboot-ring-outer { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid rgba(56,189,248,0.16); border-top-color: #38bdf8; border-right-color: rgba(186,230,253,0.65); box-shadow: 0 0 14px rgba(56,189,248,0.3); animation: qSpinHud 1.15s linear infinite; }
     .boot-hud-ring-inner, .vboot-ring-inner { position: absolute; inset: 7px; border-radius: 50%; border: 1.5px solid transparent; border-bottom-color: #7dd3fc; border-left-color: rgba(224,242,254,0.55); animation: qSpinHudRev 1.7s linear infinite; }
@@ -54,7 +52,6 @@
     .vboot-status-text { font-size: 13px; font-weight: 800; letter-spacing: 0.25em; }
     .boot-swipe-bar, .vboot-swipe-bar { margin-top: 12px; position: relative; z-index: 6; width: 190px; height: 1.5px; background: rgba(56,189,248,0.15); border-radius: 9999px; overflow: hidden; }
     .boot-swipe-bar::after, .vboot-swipe-bar::after { content: ""; position: absolute; top: 0; left: -50%; width: 50%; height: 100%; background: linear-gradient(90deg, transparent, rgba(56,189,248,0.85), #ffffff, rgba(56,189,248,0.85), transparent); animation: qSwipeScan 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
-    /* COMPACT RY-CUBE + SMALL POWER BY : LABEL */
     .boot-ry-cube-wrap { position: relative; z-index: 6; margin-top: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transform: scale(0.9); animation: bootCubeFadeIn 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.35s forwards; }
     .boot-ry-powered { margin-bottom: 6px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(7.5px, 0.85vw, 9px); font-weight: 700; letter-spacing: 0.28em; color: #7dd3fc; text-transform: uppercase; text-align: center; opacity: 0.88; text-shadow: 0 0 8px rgba(56, 189, 248, 0.5); }
     .boot-ry-cube-stage { position: relative; width: clamp(64px, 10vw, 88px); height: clamp(64px, 10vw, 88px); display: flex; align-items: center; justify-content: center; }
@@ -62,8 +59,6 @@
     #bootRyCubeElectricCanvas { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; transform: translate(-50%, -50%); pointer-events: none; z-index: 2; }
     .boot-ry-title { margin-top: 8px; font-family: 'Orbitron', 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(11.5px, 1.3vw, 14px); font-weight: 800; letter-spacing: 0.22em; color: #f8fafc; text-transform: uppercase; text-align: center; line-height: 1.2; text-shadow: 0 0 12px rgba(56, 189, 248, 0.68), 0 0 4px rgba(255, 255, 255, 0.4); }
     .boot-ry-sub { margin-top: 3px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: clamp(7.5px, 0.8vw, 9px); font-weight: 600; letter-spacing: 0.28em; color: #7dd3fc; text-transform: uppercase; text-align: center; opacity: 0.9; text-shadow: 0 0 8px rgba(56, 189, 248, 0.5); }
-    @keyframes bootCubeFadeIn { to { opacity: 1; transform: scale(1); } }
-    @keyframes bootCubeGlow { from { filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.5)); } to { filter: drop-shadow(0 0 20px rgba(125, 211, 252, 0.9)); } }
     .vboot-auto-progress-wrap { display: none; flex-direction: column; align-items: center; gap: 12px; margin-top: 32px; position: relative; z-index: 15; width: calc(100% - clamp(40px, 8vw, 140px)); padding: 8px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; overflow: visible; }
     .vboot-sec-header { width: 100%; display: flex; align-items: center; justify-content: space-between; font-size: clamp(10px, 1.1vw, 12.5px); font-weight: 700; letter-spacing: 0.24em; color: #6ee7b7; text-transform: uppercase; opacity: 0.92; }
     .vboot-sec-badge { padding: 2px 8px; border: 1px solid rgba(251, 191, 36, 0.55); color: #fde68a; border-radius: 2px; }
@@ -72,6 +67,8 @@
     .vboot-auto-progress-label { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: clamp(18px, 2.6vw, 32px); font-weight: 900; letter-spacing: 0.16em; color: #a7f3d0; text-shadow: 0 0 18px rgba(16, 185, 129, 0.75); text-transform: uppercase; }
     .vboot-auto-progress-pct { color: #fde68a; text-shadow: 0 0 14px rgba(251, 191, 36, 0.65); flex-shrink: 0; }
     .vboot-sec-sublog { width: 100%; text-align: left; font-size: clamp(10px, 1.15vw, 13px); letter-spacing: 0.2em; color: #7dd3fc; opacity: 0.88; text-transform: uppercase; }
+    @keyframes bootCubeFadeIn { to { opacity: 1; transform: scale(1); } }
+    @keyframes bootCubeGlow { from { filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.5)); } to { filter: drop-shadow(0 0 20px rgba(125, 211, 252, 0.9)); } }
     @keyframes luxurySlideLeft { 0% { opacity: 0; transform: translateX(-150px) scale(0.9); filter: blur(6px); } 100% { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); } }
     @keyframes luxurySlideRight { 0% { opacity: 0; transform: translateX(150px) scale(0.9); filter: blur(6px); } 100% { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); } }
     @keyframes elegantLogoPulse { 0% { transform: scale(1); filter: drop-shadow(0 6px 20px rgba(56,189,248,0.25)); } 35% { transform: scale(1.045); filter: drop-shadow(0 0 26px rgba(186,230,253,0.9)) brightness(1.22); } 100% { transform: scale(1); filter: drop-shadow(0 6px 20px rgba(56,189,248,0.3)); } }
@@ -84,20 +81,14 @@
     @keyframes mechRingSnap { 0% { opacity: 0.9; transform: translate(-50%, -50%) scale(1.42); border-width: 2px; } 65% { opacity: 0.7; transform: translate(-50%, -50%) scale(0.42); border-width: 1.5px; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(0.22); } }
     @keyframes circleGrowExplodeFade { 0% { opacity: 0.12; transform: translate(-50%, -50%) scale(0.05); } 18% { opacity: 0.55; transform: translate(-50%, -50%) scale(0.28); } 34% { opacity: 0.85; transform: translate(-50%, -50%) scale(0.58); } 42% { opacity: 1; transform: translate(-50%, -50%) scale(1.75); } 68% { opacity: 0.42; transform: translate(-50%, -50%) scale(2.15); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(2.4); } }
     @keyframes circularFlashFadeOut { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25); } 16% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.95); } 50% { opacity: 0.35; transform: translate(-50%, -50%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.3); } }
-    @keyframes circularPortalExit { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.35); } 26% { opacity: 0.85; transform: translate(-50%, -50%) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.35); } }
+    @keyframes superFastFlash { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); } 45% { opacity: 1; transform: translate(-50%, -50%) scale(1.35); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.65); } }
     @keyframes circleShockwaveOut { 0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.2); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(11); } }
-    @keyframes qSpinHud { to { transform: rotate(360deg); } }
-    @keyframes qSpinHudRev { to { transform: rotate(-360deg); } }
-    @keyframes qPulseCore { from { transform: scale(0.85); opacity: 0.7; } to { transform: scale(1.15); opacity: 1; } }
-    @keyframes qSwipeScan { 0% { left: -55%; } 100% { left: 110%; } }
+    @keyframes qSpinHud { to { transform: rotate(360deg); } } @keyframes qSpinHudRev { to { transform: rotate(-360deg); } }
+    @keyframes qPulseCore { from { transform: scale(0.85); opacity: 0.7; } to { transform: scale(1.15); opacity: 1; } } @keyframes qSwipeScan { 0% { left: -55%; } 100% { left: 110%; } }
   `;
 
-  function injectCinematicStyles() {
-    if (document.getElementById('qmapsCinematicStyles')) return;
-    const st = document.createElement('style'); st.id = 'qmapsCinematicStyles'; st.textContent = CINEMATIC_CSS; document.head.appendChild(st);
-  }
-
-  function ensureAudioElements() {
+  const injectCinematicStyles = () => { if (!document.getElementById('qmapsCinematicStyles')) { const s = document.createElement('style'); s.id = 'qmapsCinematicStyles'; s.textContent = CINEMATIC_CSS; document.head.appendChild(s); } };
+  const ensureAudioElements = () => {
     if (document.getElementById('bootWelcomeSfx')) return;
     document.body.insertAdjacentHTML('beforeend', `
       <audio id="bootWelcomeSfx" preload="auto"><source src="assets/welcome.mp3" type="audio/mpeg"><source src="/assets/welcome.mp3" type="audio/mpeg"></audio>
@@ -106,20 +97,18 @@
       <audio id="bootHoloLoadSfx" preload="auto"><source src="assets/holo-load.mp3" type="audio/mpeg"><source src="/assets/holo-load.mp3" type="audio/mpeg"><source src="qmaps/assets/holo-load.mp3" type="audio/mpeg"></audio>
       <audio id="bootHoloClickSfx" preload="auto"><source src="assets/holo-click.mp3" type="audio/mpeg"><source src="/assets/holo-click.mp3" type="audio/mpeg"><source src="qmaps/assets/holo-click.mp3" type="audio/mpeg"></audio>
     `);
-  }
+  };
 
-  function fadeAudioVolume(audioEl, targetVol, durationMs = 480, onDone = null) {
-    if (!audioEl) { onDone?.(); return; }
-    if (audioEl.__fadeRaf) { cancelAnimationFrame(audioEl.__fadeRaf); audioEl.__fadeRaf = null; }
-    const startVol = audioEl.volume, t0 = performance.now();
-    const step = (now) => {
-      const t = Math.min(1, (now - t0) / Math.max(1, durationMs));
-      const eased = 1 - Math.pow(1 - t, 3);
-      audioEl.volume = Math.max(0, Math.min(1, startVol + (targetVol - startVol) * eased));
-      if (t < 1 && !audioEl.paused) audioEl.__fadeRaf = requestAnimationFrame(step);
-      else { audioEl.__fadeRaf = null; onDone?.(); }
+  function fadeAudioVolume(el, targetVol, dur = 480, onDone = null) {
+    if (!el) return onDone?.();
+    if (el.__fadeRaf) { cancelAnimationFrame(el.__fadeRaf); el.__fadeRaf = null; }
+    const v0 = el.volume, t0 = performance.now();
+    const step = now => {
+      const t = Math.min(1, (now - t0) / Math.max(1, dur));
+      el.volume = Math.max(0, Math.min(1, v0 + (targetVol - v0) * (1 - Math.pow(1 - t, 3))));
+      if (t < 1 && !el.paused) el.__fadeRaf = requestAnimationFrame(step); else { el.__fadeRaf = null; onDone?.(); }
     };
-    audioEl.__fadeRaf = requestAnimationFrame(step);
+    el.__fadeRaf = requestAnimationFrame(step);
   }
 
   let welcomeSpatial = null;
@@ -128,12 +117,9 @@
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
       const ctx = new AC(), src = ctx.createMediaElementSource(el), pan = ctx.createStereoPanner();
-      const dL = ctx.createDelay(0.5), dR = ctx.createDelay(0.5), lp = ctx.createBiquadFilter(), spreadG = ctx.createGain();
-      const pL = ctx.createStereoPanner(), pR = ctx.createStereoPanner();
-      dL.delayTime.value = 0.045; dR.delayTime.value = 0.075; lp.type = 'lowpass'; lp.frequency.value = 2600;
-      pL.pan.value = -0.85; pR.pan.value = 0.85; spreadG.gain.value = 0.001;
-      src.connect(pan); pan.connect(ctx.destination);
-      src.connect(lp); lp.connect(dL); lp.connect(dR); dL.connect(pL); dR.connect(pR); pL.connect(spreadG); pR.connect(spreadG); spreadG.connect(ctx.destination);
+      const dL = ctx.createDelay(0.5), dR = ctx.createDelay(0.5), lp = ctx.createBiquadFilter(), spreadG = ctx.createGain(), pL = ctx.createStereoPanner(), pR = ctx.createStereoPanner();
+      dL.delayTime.value = 0.045; dR.delayTime.value = 0.075; lp.type = 'lowpass'; lp.frequency.value = 2600; pL.pan.value = -0.85; pR.pan.value = 0.85; spreadG.gain.value = 0.001;
+      src.connect(pan); pan.connect(ctx.destination); src.connect(lp); lp.connect(dL); lp.connect(dR); dL.connect(pL); dR.connect(pR); pL.connect(spreadG); pR.connect(spreadG); spreadG.connect(ctx.destination);
       return (welcomeSpatial = { ctx, pan, spreadG });
     } catch (_) { return null; }
   }
@@ -141,77 +127,106 @@
     const sp = attachWelcomeSpatial(el); if (!sp) return;
     try {
       if (sp.ctx.state === 'suspended') sp.ctx.resume();
-      const dur = isFinite(el.duration) && el.duration > 0.6 ? el.duration : 2.8;
-      const t = sp.ctx.currentTime, p = sp.pan.pan, s = sp.spreadG.gain;
+      const d = isFinite(el.duration) && el.duration > 0.6 ? el.duration : 2.8, t = sp.ctx.currentTime, p = sp.pan.pan, s = sp.spreadG.gain;
       p.cancelScheduledValues(t); s.cancelScheduledValues(t);
-      p.setValueAtTime(-0.88, t); p.linearRampToValueAtTime(0.88, t + dur * 0.34); p.linearRampToValueAtTime(-0.72, t + dur * 0.64); p.linearRampToValueAtTime(0, t + dur * 0.88);
-      s.setValueAtTime(0.001, t); s.linearRampToValueAtTime(0.14, t + dur * 0.45); s.linearRampToValueAtTime(0.32, t + dur * 0.78); s.linearRampToValueAtTime(0.001, t + dur + 0.15);
+      p.setValueAtTime(-0.88, t); p.linearRampToValueAtTime(0.88, t + d * 0.34); p.linearRampToValueAtTime(-0.72, t + d * 0.64); p.linearRampToValueAtTime(0, t + d * 0.88);
+      s.setValueAtTime(0.001, t); s.linearRampToValueAtTime(0.14, t + d * 0.45); s.linearRampToValueAtTime(0.32, t + d * 0.78); s.linearRampToValueAtTime(0.001, t + d + 0.15);
     } catch (_) {}
   }
 
-  const stopAudioId = id => {
-    const el = document.getElementById(id); if (!el) return;
-    if (el.__fadeRaf) { cancelAnimationFrame(el.__fadeRaf); el.__fadeRaf = null; }
-    try { el.pause(); el.currentTime = 0; } catch (_) {}
-  };
+  const stopAudioId = id => { const el = document.getElementById(id); if (!el) return; if (el.__fadeRaf) { cancelAnimationFrame(el.__fadeRaf); el.__fadeRaf = null; } try { el.pause(); el.currentTime = 0; } catch (_) {} };
   const stopHoloLoadAudio = () => stopAudioId('bootHoloLoadSfx');
-  function stopOtherVerifyAudio() {
-    ['bootWhooshSfx', 'bootTransformSfx', 'bootWelcomeSfx', 'bootHoloClickSfx'].forEach(stopAudioId);
-    try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) {}
-  }
+  const stopOtherVerifyAudio = () => { ['bootWhooshSfx', 'bootTransformSfx', 'bootWelcomeSfx', 'bootHoloClickSfx'].forEach(stopAudioId); try { window.speechSynthesis?.cancel(); } catch (_) {} };
 
   function playLongHoloClick() {
     ensureAudioElements();
-    const a = document.getElementById('bootHoloClickSfx');
-    if (!a) return;
+    const a = document.getElementById('bootHoloClickSfx'); if (!a) return;
     try {
       a.pause(); a.currentTime = 0; a.volume = 0.01; a.playbackRate = 0.72;
-      const p = a.play();
-      const applyFade = () => fadeAudioVolume(a, VOL.holoClick, 120, () => setTimeout(() => fadeAudioVolume(a, 0, 480), 650));
-      if (p?.then) p.then(applyFade).catch(() => {}); else applyFade();
+      const p = a.play(), go = () => fadeAudioVolume(a, VOL.holoClick, 80, () => setTimeout(() => fadeAudioVolume(a, 0, 260), 420));
+      p?.then ? p.then(go).catch(() => {}) : go();
     } catch (_) {}
   }
 
-  function triggerFullScreenThinLightning(durationMs = 1150) {
+  // Suara retakan kaca/es 3D sintetis (ringan & selaras dengan holo-click)
+  function playCrackSfx() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      const ctx = new AC(); if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
+      [0, 0.075, 0.145, 0.23, 0.34, 0.47].forEach((off, i) => {
+        const dur = 0.065 + (i === 0 ? 0.05 : Math.random() * 0.04);
+        const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate), d = buf.getChannelData(0);
+        for (let k = 0; k < d.length; k++) d[k] = (Math.random() * 2 - 1) * Math.pow(1 - k / d.length, 2.2);
+        const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+        src.buffer = buf; hp.type = 'highpass'; hp.frequency.value = 1800 + Math.random() * 1400;
+        bp.type = 'bandpass'; bp.frequency.value = 3400 + i * 260; bp.Q.value = 2.4;
+        g.gain.setValueAtTime(VOL.crack * (i === 0 ? 1 : 0.55 + Math.random() * 0.35), now + off);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + off + dur);
+        src.connect(hp); hp.connect(bp); bp.connect(g); g.connect(ctx.destination); src.start(now + off);
+      });
+    } catch (_) {}
+  }
+
+  // Transformasi cakar -> retakan petir 3D seluruh layar TANPA menumpuk logo/teks
+  function trigger3DCrackLightning(durationMs = 740) {
     const cv = document.getElementById('bootScreenLightningCanvas'); if (!cv) return;
     const ctx = cv.getContext('2d'), dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = window.innerWidth, h = window.innerHeight;
     cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cx = w / 2, cy = h * 0.46, maxR = Math.hypot(cx, cy) * 1.08;
-    const bolts = [], count = 12, t0 = performance.now();
+    const cx = w / 2, cy = h * 0.43, maxR = Math.hypot(cx, cy) * 1.12;
+    const pad = 10;
+    const maskRects = [...document.querySelectorAll('#qmapsBootOverlay .boot-real-logo, #qmapsBootOverlay .boot-subtitle, #qmapsBootOverlay .boot-ry-cube-wrap, #qmapsBootOverlay .boot-hud-spinner-wrap, #qmapsBootOverlay .boot-swipe-bar')]
+      .map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
+    const bolts = [], count = 13, t0 = performance.now();
 
-    function makeBolt(x0, y0, ang, len, segs, jit, width, delay) {
+    function makeCrack(x0, y0, ang, len, segs, jit, width, delay) {
       const pts = [{ x: x0, y: y0 }];
       for (let i = 1; i <= segs; i++) {
         const t = i / segs, p = ang + Math.PI / 2, off = (Math.random() - 0.5) * jit;
         pts.push({ x: x0 + Math.cos(ang) * len * t + Math.cos(p) * off, y: y0 + Math.sin(ang) * len * t + Math.sin(p) * off });
       }
-      bolts.push({ pts, width, delay, life: 0, color: Math.random() > 0.35 ? '#7dd3fc' : '#ffffff' });
+      bolts.push({ pts, width, delay, color: Math.random() > 0.35 ? '#7dd3fc' : '#ffffff' });
       return pts;
     }
 
     for (let i = 0; i < count; i++) {
-      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
-      const pts = makeBolt(cx, cy, ang, maxR * (0.72 + Math.random() * 0.32), 14, 34, 0.8 + Math.random() * 0.8, Math.random() * 180);
-      if (Math.random() > 0.3) {
-        const mid = pts[5 + Math.floor(Math.random() * 4)];
-        makeBolt(mid.x, mid.y, ang + (Math.random() > 0.5 ? 0.55 : -0.55), maxR * 0.38, 7, 22, 0.65, 90 + Math.random() * 200);
-      }
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.42;
+      const pts = makeCrack(cx, cy, ang, maxR * (0.76 + Math.random() * 0.3), 13, 38, 1.05 + Math.random() * 0.85, Math.random() * 110);
+      if (Math.random() > 0.25) { const m = pts[4 + Math.floor(Math.random() * 4)]; makeCrack(m.x, m.y, ang + (Math.random() > 0.5 ? 0.62 : -0.62), maxR * 0.42, 7, 26, 0.78, 70 + Math.random() * 130); }
+    }
+
+    function trace(pts, endIdx, ox, oy) {
+      ctx.beginPath(); ctx.moveTo(pts[0].x + ox, pts[0].y + oy);
+      for (let k = 1; k <= endIdx; k++) ctx.lineTo(pts[k].x + ox, pts[k].y + oy);
+      ctx.stroke();
     }
 
     function frame(now) {
       const el = now - t0; ctx.clearRect(0, 0, w, h); if (el > durationMs) return;
-      const fadeOut = el > durationMs * 0.55 ? 1 - (el - durationMs * 0.55) / (durationMs * 0.45) : 1;
+      const fadeOut = el > durationMs * 0.65 ? 1 - (el - durationMs * 0.65) / (durationMs * 0.35) : 1;
+      // 3D depth shading di background retak
+      ctx.save(); ctx.globalAlpha = Math.min(0.26, (el / 220) * 0.26) * fadeOut;
+      const g = ctx.createRadialGradient(cx, cy, 20, cx, cy, maxR * 0.85);
+      g.addColorStop(0, 'rgba(56,189,248,0.28)'); g.addColorStop(0.45, 'rgba(15,23,42,0.55)'); g.addColorStop(1, 'rgba(2,6,23,0.8)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); ctx.restore();
+
       for (const b of bolts) {
         const local = el - b.delay; if (local < 0) continue;
-        const endIdx = Math.max(1, Math.floor(Math.min(1, local / 260) * (b.pts.length - 1)));
-        ctx.save(); ctx.globalAlpha = Math.max(0, fadeOut * (0.65 + Math.random() * 0.35));
-        ctx.strokeStyle = b.color; ctx.lineWidth = b.width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 9;
-        ctx.beginPath(); ctx.moveTo(b.pts[0].x, b.pts[0].y);
-        for (let k = 1; k <= endIdx; k++) ctx.lineTo(b.pts[k].x, b.pts[k].y);
-        ctx.stroke(); ctx.restore();
+        const endIdx = Math.max(1, Math.floor(Math.min(1, local / 180) * (b.pts.length - 1)));
+        ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        // Layer 1: bayangan cekung gelap 3D
+        ctx.globalAlpha = fadeOut * 0.88; ctx.strokeStyle = 'rgba(2,6,23,0.95)'; ctx.lineWidth = b.width + 2.6; trace(b.pts, endIdx, 2.2, 2.2);
+        // Layer 2: bevel tepian terang 3D
+        ctx.globalAlpha = fadeOut * 0.65; ctx.strokeStyle = 'rgba(186,230,253,0.9)'; ctx.lineWidth = b.width + 0.8; trace(b.pts, endIdx, -1, -1);
+        // Layer 3: inti petir tipis menyala
+        ctx.globalAlpha = Math.max(0, fadeOut * (0.72 + Math.random() * 0.28)); ctx.strokeStyle = b.color; ctx.lineWidth = b.width * 0.85; ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 10; trace(b.pts, endIdx, 0, 0);
+        ctx.restore();
       }
+      // Bersihkan area logo & teks agar retakan tidak bertumpuk
+      ctx.save(); ctx.globalCompositeOperation = 'destination-out';
+      for (const r of maskRects) ctx.fillRect(r.left - pad, r.top - pad, r.width + pad * 2, r.height + pad * 2);
+      ctx.restore();
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
@@ -241,19 +256,6 @@
     } catch (_) {}
   }
 
-  function playPortalExitWhoosh() {
-    ensureAudioElements();
-    const aWhoosh = document.getElementById('bootWhooshSfx');
-    if (aWhoosh && aWhoosh.readyState >= 2) {
-      try {
-        aWhoosh.pause(); aWhoosh.currentTime = 0; aWhoosh.volume = 0.003; aWhoosh.playbackRate = 1.1;
-        aWhoosh.play().then(() => { fadeAudioVolume(aWhoosh, VOL.whooshExit, 200, () => setTimeout(() => fadeAudioVolume(aWhoosh, 0, 550), 140)); }).catch(() => playSynthFallback('whoosh'));
-        return;
-      } catch (_) {}
-    }
-    playSynthFallback('whoosh');
-  }
-
   function triggerOptimusCyberneticResonance(durationSec = 1.6) {
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -263,7 +265,6 @@
       sub.type = 'sine'; sub.frequency.setValueAtTime(44, now); sub.frequency.linearRampToValueAtTime(36, now + durationSec);
       subG.gain.setValueAtTime(0.001, now); subG.gain.exponentialRampToValueAtTime(VOL.sub, now + 0.28); subG.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
       sub.connect(subG); subG.connect(ctx.destination); sub.start(now); sub.stop(now + durationSec + 0.05);
-
       const rasp = ctx.createOscillator(), raspFilter = ctx.createBiquadFilter(), raspG = ctx.createGain(), lfo = ctx.createOscillator(), lfoGain = ctx.createGain();
       rasp.type = 'sawtooth'; rasp.frequency.setValueAtTime(64, now); rasp.frequency.linearRampToValueAtTime(55, now + durationSec);
       lfo.frequency.setValueAtTime(28, now); lfoGain.gain.setValueAtTime(8, now); lfo.connect(lfoGain); lfoGain.connect(rasp.frequency);
@@ -304,11 +305,9 @@
       `);
     }
 
-    let whooshStarted = false, transformStarted = false, voiceStarted = false, bootDismissed = false, exitTimer = null, fallbackDismissTimer = null, welcomeFadeOutStarted = false;
+    let whooshStarted = false, transformStarted = false, voiceStarted = false, crackStarted = false, bootDismissed = false, exitTimer = null, fallbackDismissTimer = null, welcomeFadeOutStarted = false;
 
-    function triggerElegantLogoEnergize() {
-      document.querySelectorAll('#qmapsBootOverlay .boot-real-logo').forEach(img => { img.classList.remove('is-energized'); void img.offsetWidth; img.classList.add('is-energized'); });
-    }
+    const triggerElegantLogoEnergize = () => document.querySelectorAll('#qmapsBootOverlay .boot-real-logo').forEach(img => { img.classList.remove('is-energized'); void img.offsetWidth; img.classList.add('is-energized'); });
     function triggerMechanicalBeat(step) {
       if (bootDismissed) return;
       const ring = document.getElementById('bootMechRing'), beatLine = document.getElementById('bootBeatLine');
@@ -332,7 +331,7 @@
     }
     function triggerVisualFlash(mode = 'impact') {
       const flash = document.getElementById('bootImpactFlash'), wave = document.getElementById('bootShockwave');
-      if (flash) { flash.classList.remove('is-flashing', 'is-portal-exit'); void flash.offsetWidth; flash.classList.add(mode === 'exit' ? 'is-portal-exit' : 'is-flashing'); }
+      if (flash) { flash.classList.remove('is-flashing', 'is-super-fast'); void flash.offsetWidth; flash.classList.add(mode === 'fast' ? 'is-super-fast' : 'is-flashing'); }
       if (wave && mode === 'impact') { wave.classList.remove('is-flashing'); void wave.offsetWidth; wave.classList.add('is-flashing'); triggerElegantLogoEnergize(); schedule8BeatsThenMorphToClaw(); }
     }
     function startBootRyCubeElectric() {
@@ -343,8 +342,7 @@
       function render(now) {
         if (bootDismissed || !document.getElementById('qmapsBootOverlay')) return ctx.clearRect(0, 0, SIZE, SIZE);
         if (now >= nextBurstAt) {
-          const branches = 4 + Math.floor(Math.random() * 3);
-          for (let b = 0; b < branches; b++) {
+          for (let b = 0; b < 4 + Math.floor(Math.random() * 3); b++) {
             const angle = Math.random() * Math.PI * 2, totalLen = 22 + Math.random() * 34, pts = [{ x: cx, y: cy }];
             for (let s = 1; s <= 6; s++) { const t = s / 6, jitter = (Math.random() - 0.5) * 10, perp = angle + Math.PI / 2; pts.push({ x: cx + Math.cos(angle) * totalLen * t + Math.cos(perp) * jitter, y: cy + Math.sin(angle) * totalLen * t + Math.sin(perp) * jitter }); }
             sparks.push({ pts, progress: 0, extendSpeed: 0.065 + Math.random() * 0.035, life: 1, decay: 0.035 + Math.random() * 0.02, width: 0.9 + Math.random() * 0.85, color: Math.random() > 0.35 ? '#7dd3fc' : '#ffffff' });
@@ -369,75 +367,70 @@
       requestAnimationFrame(render);
     }
 
-    const dismissBoot = () => {
-      if (bootDismissed) return; bootDismissed = true;
+    // Saat cakar hampir sempurna -> transformasi ke retakan petir 3D -> flash super cepat -> rise up
+    const triggerClawCrackThenEnter = () => {
+      if (crackStarted || bootDismissed) return;
+      crackStarted = true;
       clearTimeout(fallbackDismissTimer); clearTimeout(exitTimer);
-      const wAudio = document.getElementById('bootWelcomeSfx');
-      if (wAudio && !wAudio.paused) fadeAudioVolume(wAudio, 0, 420, () => stopAudioId('bootWelcomeSfx'));
       const el = document.getElementById('qmapsBootOverlay');
       if (!el) return window.onQmapsBootComplete?.(true);
+      const clawGroup = document.getElementById('bootClawGroup');
+      if (clawGroup) clawGroup.classList.add('is-shattering');
       triggerElegantLogoEnergize();
-      triggerFullScreenThinLightning(1150);
+      trigger3DCrackLightning(740);
       playLongHoloClick();
-      playPortalExitWhoosh();
-      triggerVisualFlash('exit');
+      playCrackSfx();
       setTimeout(() => {
-        el.classList.add('boot-fade-out');
-        window.onQmapsBootComplete?.(true);
-        setTimeout(() => el.parentNode?.removeChild(el), 850);
-      }, 900);
+        if (bootDismissed) return; bootDismissed = true;
+        const wAudio = document.getElementById('bootWelcomeSfx');
+        if (wAudio && !wAudio.paused) fadeAudioVolume(wAudio, 0, 180, () => stopAudioId('bootWelcomeSfx'));
+        triggerVisualFlash('fast');
+        setTimeout(() => {
+          el.classList.add('boot-fade-out');
+          window.onQmapsBootComplete?.(true);
+          setTimeout(() => el.parentNode?.removeChild(el), 240);
+        }, 90);
+      }, 640);
     };
-    const scheduleExitAfterWelcome = (delayMs = 200) => { clearTimeout(exitTimer); exitTimer = setTimeout(dismissBoot, delayMs); };
+    const scheduleCrackAfterWelcome = (delayMs = 100) => { clearTimeout(exitTimer); exitTimer = setTimeout(triggerClawCrackThenEnter, delayMs); };
 
     function startLogoSlideWhoosh() {
       if (whooshStarted) return;
       const aWhoosh = document.getElementById('bootWhooshSfx');
-      if (aWhoosh) {
-        aWhoosh.volume = 0.003; aWhoosh.playbackRate = 1.12;
-        const p = aWhoosh.play();
-        if (p?.then) return p.then(() => { whooshStarted = true; fadeAudioVolume(aWhoosh, VOL.whoosh, 260); }).catch(() => { if (!whooshStarted) { whooshStarted = true; playSynthFallback('whoosh'); } });
-      }
+      if (aWhoosh) { aWhoosh.volume = 0.003; aWhoosh.playbackRate = 1.12; const p = aWhoosh.play(); if (p?.then) return p.then(() => { whooshStarted = true; fadeAudioVolume(aWhoosh, VOL.whoosh, 260); }).catch(() => { if (!whooshStarted) { whooshStarted = true; playSynthFallback('whoosh'); } }); }
       whooshStarted = true; playSynthFallback('whoosh');
     }
     function startLogoCollisionTransform() {
       triggerVisualFlash('impact'); if (transformStarted) return;
       const aTransform = document.getElementById('bootTransformSfx');
-      if (aTransform) {
-        aTransform.volume = 0.003; aTransform.playbackRate = 0.94;
-        const p = aTransform.play();
-        if (p?.then) return p.then(() => { transformStarted = true; fadeAudioVolume(aTransform, VOL.transform, 200); }).catch(() => { if (!transformStarted) { transformStarted = true; playSynthFallback('transform'); } });
-      }
+      if (aTransform) { aTransform.volume = 0.003; aTransform.playbackRate = 0.94; const p = aTransform.play(); if (p?.then) return p.then(() => { transformStarted = true; fadeAudioVolume(aTransform, VOL.transform, 200); }).catch(() => { if (!transformStarted) { transformStarted = true; playSynthFallback('transform'); } }); }
       transformStarted = true; playSynthFallback('transform');
     }
 
     function playWelcomeAudio() {
       if (voiceStarted || bootDismissed) return;
       const aWhoosh = document.getElementById('bootWhooshSfx'), aTransform = document.getElementById('bootTransformSfx'), wAudio = document.getElementById('bootWelcomeSfx');
-      const duckAndResonance = () => {
-        voiceStarted = true;
-        fadeAudioVolume(aWhoosh, VOL.duckWhoosh, 480);
-        fadeAudioVolume(aTransform, VOL.duckTransform, 480);
-        triggerOptimusCyberneticResonance(1.5);
-      };
+      const duckAndResonance = () => { voiceStarted = true; fadeAudioVolume(aWhoosh, VOL.duckWhoosh, 480); fadeAudioVolume(aTransform, VOL.duckTransform, 480); triggerOptimusCyberneticResonance(1.5); };
       const fallbackTts = () => {
-        if (!('speechSynthesis' in window)) return scheduleExitAfterWelcome(600);
+        if (!('speechSynthesis' in window)) return scheduleCrackAfterWelcome(600);
         try {
           window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Welcome to the Q-MAPS System.');
           u.lang = 'en-US'; u.pitch = 0.16; u.rate = 0.90; u.volume = VOL.tts;
-          u.onstart = duckAndResonance; u.onend = u.onerror = () => { fadeAudioVolume(aTransform, 0, 420); scheduleExitAfterWelcome(200); };
+          u.onstart = duckAndResonance; u.onend = u.onerror = () => { fadeAudioVolume(aTransform, 0, 320); scheduleCrackAfterWelcome(120); };
           window.speechSynthesis.speak(u);
-        } catch (_) { scheduleExitAfterWelcome(600); }
+        } catch (_) { scheduleCrackAfterWelcome(600); }
       };
       if (wAudio) {
         try {
           wAudio.currentTime = 0; wAudio.volume = 0.003; welcomeFadeOutStarted = false;
           wAudio.ontimeupdate = () => {
-            if (!welcomeFadeOutStarted && isFinite(wAudio.duration) && wAudio.duration > 0.8 && wAudio.currentTime >= wAudio.duration - 0.7) {
+            if (!welcomeFadeOutStarted && isFinite(wAudio.duration) && wAudio.duration > 0.8 && wAudio.currentTime >= wAudio.duration - 0.65) {
               welcomeFadeOutStarted = true;
-              fadeAudioVolume(wAudio, 0, 620); fadeAudioVolume(aTransform, 0, 520); fadeAudioVolume(aWhoosh, 0, 520);
+              fadeAudioVolume(wAudio, 0, 520); fadeAudioVolume(aTransform, 0, 460); fadeAudioVolume(aWhoosh, 0, 460);
+              scheduleCrackAfterWelcome(80);
             }
           };
-          wAudio.onended = () => { wAudio.ontimeupdate = null; fadeAudioVolume(aTransform, 0, 380); fadeAudioVolume(aWhoosh, 0, 380); scheduleExitAfterWelcome(120); };
+          wAudio.onended = () => { wAudio.ontimeupdate = null; fadeAudioVolume(aTransform, 0, 320); fadeAudioVolume(aWhoosh, 0, 320); scheduleCrackAfterWelcome(0); };
           wAudio.onerror = fallbackTts;
           const p = wAudio.play();
           if (p?.then) p.then(() => { duckAndResonance(); runWelcomeSpatialSweep(wAudio); fadeAudioVolume(wAudio, VOL.welcome, 720); }).catch(fallbackTts);
@@ -450,20 +443,16 @@
 
     setTimeout(startLogoSlideWhoosh, 50); startBootRyCubeElectric();
     setTimeout(startLogoCollisionTransform, 950); setTimeout(playWelcomeAudio, 2000);
+    setTimeout(triggerClawCrackThenEnter, 4350); // Sinkron saat cakar hampir selesai keluar
     const unlockBootAudio = () => { if (!whooshStarted) startLogoSlideWhoosh(); if (!transformStarted) startLogoCollisionTransform(); if (!voiceStarted) playWelcomeAudio(); window.removeEventListener('pointerdown', unlockBootAudio); window.removeEventListener('keydown', unlockBootAudio); };
     window.addEventListener('pointerdown', unlockBootAudio, { once: true }); window.addEventListener('keydown', unlockBootAudio, { once: true });
-    fallbackDismissTimer = setTimeout(dismissBoot, 7200);
+    fallbackDismissTimer = setTimeout(triggerClawCrackThenEnter, 6800);
   };
 
   let verifyResult = null, autoProgressTimer = null, autoReturnTimer = null;
   function clearAutoProgressTimer() { if (autoProgressTimer) { clearInterval(autoProgressTimer); autoProgressTimer = null; } if (autoReturnTimer) { clearTimeout(autoReturnTimer); autoReturnTimer = null; } stopHoloLoadAudio(); }
   function speakOptimusLine(text) {
-    try {
-      if (!('speechSynthesis' in window)) return;
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.pitch = 0.16; u.rate = 0.90; u.volume = VOL.tts;
-      window.speechSynthesis.speak(u);
-    } catch (_) {}
+    try { if (!('speechSynthesis' in window)) return; window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.pitch = 0.16; u.rate = 0.90; u.volume = VOL.tts; window.speechSynthesis.speak(u); } catch (_) {}
   }
   function confirmAndCloseVerifyOverlay() {
     if (!verifyResult) return; clearAutoProgressTimer(); stopOtherVerifyAudio();

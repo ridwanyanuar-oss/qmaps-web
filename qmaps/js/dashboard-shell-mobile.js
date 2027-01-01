@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Auto-Centered Logo (Equal Gap Between User Name & Earth)
+// QMAPS MOBILE SHELL - Draggable Logo + Blur Fade-In & S-Glint + Compact Raised Greeting Deck
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -43,8 +43,13 @@
   const loadLayout = () => {
     try {
       const v = JSON.parse(localStorage.getItem(K_LAY) || '{}');
-      return { hidden: Array.isArray(v.hidden) ? v.hidden : [], cell: v.cell && typeof v.cell === 'object' ? v.cell : {}, greet: Array.isArray(v.greet) ? v.greet : DEF_G };
-    } catch { return { hidden:[], cell:{}, greet:DEF_G }; }
+      return {
+        hidden: Array.isArray(v.hidden) ? v.hidden : [],
+        cell: v.cell && typeof v.cell === 'object' ? v.cell : {},
+        greet: Array.isArray(v.greet) ? v.greet : DEF_G,
+        logoY: Number.isFinite(v.logoY) ? v.logoY : null
+      };
+    } catch { return { hidden:[], cell:{}, greet:DEF_G, logoY:null }; }
   };
   const saveLayout = () => { try { localStorage.setItem(K_LAY, JSON.stringify(deskLayout)); } catch {} };
   let deskLayout = loadLayout();
@@ -80,6 +85,8 @@
   @keyframes msPinFadeIn{0%{opacity:0;transform:scale(.5)}100%{opacity:1;transform:scale(1)}}
   @keyframes msTwinkle{0%,100%{opacity:.4}50%{opacity:.9}}
   @keyframes msEarthSoftZoom{0%{transform:scale(.9);opacity:.55}45%{transform:scale(1.03);opacity:.96}100%{transform:scale(1);opacity:1}}
+  @keyframes msLogoReveal{0%{opacity:0;filter:blur(14px) drop-shadow(0 0 8px rgba(56,189,248,.2))}55%{opacity:.72;filter:blur(3px) drop-shadow(0 0 24px rgba(56,189,248,.46))}100%{opacity:.94;filter:blur(0) drop-shadow(0 0 26px rgba(56,189,248,.52))}}
+  @keyframes msStarGlint{0%{opacity:0;transform:translate(-50%,-50%) scale(0) rotate(0deg)}28%{opacity:1;transform:translate(-50%,-50%) scale(1.25) rotate(25deg)}55%{opacity:.9;transform:translate(-50%,-50%) scale(.9) rotate(45deg)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.7) rotate(68deg)}}
   @keyframes msSatOrbit{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
   @keyframes msSatCounter{from{transform:translate(-50%,-50%) rotate(0deg)}to{transform:translate(-50%,-50%) rotate(-360deg)}}
   @keyframes msAuroraFlow{0%,100%{transform:translateX(-8%) skewX(-18deg) scaleY(.92);opacity:.38}50%{transform:translateX(8%) skewX(-12deg) scaleY(1.16);opacity:.68}}
@@ -110,18 +117,25 @@
   .w12-earth-pin::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:rgba(66,133,244,.42);border:1px solid rgba(138,180,248,.85);animation:msPulse 2.2s ease-out 7.4s infinite}
   .w12-sat-orbit{position:absolute;inset:-14px;border-radius:50%;animation:msSatOrbit 60s linear infinite;pointer-events:none}
   .w12-sat{position:absolute;top:0;left:50%;width:14px;height:9px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 3px rgba(186,230,253,.8));animation:msSatCounter 60s linear infinite}
-  /* LOGO DI ANTARA NAMA USER & BUMI (FALLBACK top:41%, AKURAT VIA placeLogo()) */
-  .w12-logo{position:absolute;left:50%;top:41%;width:78%;max-width:300px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none;z-index:2;transition:top .2s ease}
+  /* DRAGGABLE LOGO + BLUR FADE-IN + S-TIP STAR GLINT */
+  .w12-logo-wrap{position:absolute;left:50%;top:41%;width:78%;max-width:300px;transform:translate(-50%,-50%);z-index:3;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;transition:top .18s ease,transform .15s}
+  .w12-logo-wrap.dragging{z-index:120!important;transition:none!important;transform:translate(-50%,-50%) scale(1.04);filter:drop-shadow(0 0 14px rgba(56,189,248,.65))}
+  .w12-logo{display:block;width:100%;height:auto;object-fit:contain;pointer-events:none;opacity:0;animation:msLogoReveal 2.8s cubic-bezier(.16,.84,.24,1) .25s forwards}
+  .w12-s-glint{position:absolute;left:91%;top:28%;width:28px;height:28px;pointer-events:none;opacity:0;animation:msStarGlint 1.35s ease-out 2.95s 1 forwards}
+  .w12-s-glint::before,.w12-s-glint::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:99px;background:linear-gradient(90deg,transparent,#fff,transparent);box-shadow:0 0 8px #fff,0 0 16px #7dd3fc}
+  .w12-s-glint::before{width:28px;height:1.8px}
+  .w12-s-glint::after{width:1.8px;height:28px;background:linear-gradient(180deg,transparent,#fff,transparent)}
   .w12-desk{position:relative;z-index:2;flex:1;overflow:hidden;touch-action:none}
   .w12-icons{position:absolute;inset:0;z-index:2}
   .w12-ptr{position:fixed;left:50%;top:-62px;transform:translateX(-50%);width:42px;height:42px;border-radius:50%;background:rgba(14,165,233,.28);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1.5px solid rgba(186,230,253,.7);box-shadow:0 8px 24px rgba(2,132,199,.5),inset 0 1px 0 rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:130;pointer-events:none;transition:top .18s ease}
   .w12-ptr.on{top:18px}
   .w12-ptr i{width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(186,230,253,.3);border-top-color:#e0f2fe;border-right-color:#38bdf8;display:block;animation:msSpin .7s linear infinite}
-  .w12-greet{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:4px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.92);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  /* COMPACT RAISED GREETING DECK */
+  .w12-greet{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px 4px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.92);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
   .w12-greet.dragging{z-index:120!important;transition:none!important;transform:scale(1.05);filter:drop-shadow(0 0 10px rgba(56,189,248,.6))}
-  .w12-greet-day{position:relative;top:-10px;font-size:21px;font-weight:700;color:#fff;letter-spacing:.02em;line-height:1.1}
-  .w12-greet-hi{position:relative;top:-7px;font-size:14px;font-weight:500;color:#bae6fd;letter-spacing:.02em;margin-top:2px}
-  .w12-greet-nm{font-size:17px;font-weight:700;color:#fff;max-width:100%;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .w12-greet-day{position:relative;top:-3px;font-size:17px;font-weight:700;color:#fff;letter-spacing:.02em;line-height:1.1}
+  .w12-greet-hi{position:relative;top:-1px;font-size:11.5px;font-weight:500;color:#bae6fd;letter-spacing:.02em}
+  .w12-greet-nm{font-size:14px;font-weight:700;color:#fff;max-width:100%;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:left .18s ease,top .18s ease,background .15s,transform .12s;user-select:none;-webkit-user-select:none;width:64px}
   .w12-desk .w12-ico{position:absolute;touch-action:none}
   .w12-ico.dragging{z-index:120!important;transition:none!important;transform:scale(1.12);opacity:.92;background:rgba(56,189,248,.22);border-color:rgba(125,211,252,.6);box-shadow:0 12px 28px rgba(0,0,0,.55)}
@@ -241,7 +255,6 @@
   .w10-pin-lbl{margin-left:auto;font-size:7px;padding:2px 5px;border-radius:99px;background:#0284c7;color:#fff;border:none;cursor:pointer;flex-shrink:0}
   .w10-signout{margin-top:auto;padding:6px 8px;border-radius:7px;border:1px solid rgba(251,113,133,.32);background:rgba(225,29,72,.14);color:#fecdd3;font-size:9px;font-weight:700;cursor:pointer;font-family:inherit}
   .w11-rec-it{font-size:8px;color:#f1f5f9;display:flex;justify-content:space-between;padding:4px 6px;border-radius:6px;background:rgba(255,255,255,.05)}
-  /* CALENDAR & NOTIF POPOVER */
   .w12-cal{position:fixed;right:8px;bottom:calc(62px + env(safe-area-inset-bottom));width:min(252px,calc(100vw - 16px));padding:12px;border-radius:14px;background:rgba(15,23,48,.58);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.24);box-shadow:0 20px 48px rgba(0,0,0,.6);display:none;z-index:95;user-select:none}
   .w12-cal.open{display:block}
   .w12-cal-hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.14)}
@@ -295,13 +308,16 @@
         </div>
         <div class="w12-sat-orbit"><span class="w12-sat">${SAT_SVG}</span></div>
       </div>
-      <img id="msMainLogo" class="w12-logo" src="qmapsportal.png" alt="Q-MAPS">
     </div>
     <div class="w12-desk" id="winDesk">
       <div class="w12-greet" id="w12Greet">
         <div class="w12-greet-day" id="greetDay">Friday</div>
         <div class="w12-greet-hi" id="greetHi">Good Morning</div>
         <div class="w12-greet-nm" id="greetName">-</div>
+      </div>
+      <div class="w12-logo-wrap" id="msLogoWrap">
+        <img id="msMainLogo" class="w12-logo" src="qmapsportal.png" alt="Q-MAPS">
+        <span class="w12-s-glint" aria-hidden="true"></span>
       </div>
       <div class="w12-icons" id="winDeskIcons"></div>
     </div>
@@ -443,13 +459,66 @@
     return { lat: has ? la : -3.3194, lng: has ? ln : 114.5908, has };
   };
 
-  // Menempatkan qmapsportal.png persis di tengah antara batas bawah nama user & tepi atas Bumi
+  // Hitung batas vertikal aman agar logo tidak menumpuk deck, ikon menu, atau taskbar bawah
+  function getLogoBounds(lw) {
+    const halfH = (lw.offsetHeight || 76) / 2;
+    const tbTop = ($('winTaskbar')?.getBoundingClientRect().top) || (innerHeight - 52);
+    const minLogoL = innerWidth * 0.5 - (lw.offsetWidth || 280) / 2;
+    const maxLogoR = innerWidth * 0.5 + (lw.offsetWidth || 280) / 2;
+    let minY = 12 + halfH, maxY = tbTop - 10 - halfH;
+    const g = $('w12Greet');
+    if (g) {
+      const r = g.getBoundingClientRect();
+      if (r.right > minLogoL && r.left < maxLogoR) minY = Math.max(minY, r.bottom + 8 + halfH);
+    }
+    const icons = [...document.querySelectorAll('#winDeskIcons .w12-ico')].filter(el => {
+      const r = el.getBoundingClientRect(); return r.right > minLogoL + 6 && r.left < maxLogoR - 6;
+    });
+    icons.forEach(el => {
+      const r = el.getBoundingClientRect();
+      if (r.bottom <= (deskLayout.logoY ?? innerHeight * 0.41)) minY = Math.max(minY, r.bottom + 6 + halfH);
+      else if (r.top >= (deskLayout.logoY ?? innerHeight * 0.41)) maxY = Math.min(maxY, r.top - 6 - halfH);
+    });
+    return { minY, maxY: Math.max(minY, maxY) };
+  }
+
   function placeLogo() {
-    const lg = $('msMainLogo'), nm = $('greetName'), er = $('msEarthWrap');
-    if (!lg || !nm || !er) return;
-    const topY = nm.getBoundingClientRect().bottom;
-    const botY = er.offsetTop; // offsetTop tidak terpengaruh animasi scale zoom-in Bumi
-    if (botY > topY + 20) lg.style.top = ((topY + botY) / 2).toFixed(1) + 'px';
+    const lw = $('msLogoWrap'), nm = $('greetName'), er = $('msEarthWrap');
+    if (!lw || !nm || !er) return;
+    let y = deskLayout.logoY;
+    if (!Number.isFinite(y)) {
+      const topY = nm.getBoundingClientRect().bottom, botY = er.offsetTop;
+      y = botY > topY + 20 ? (topY + botY) / 2 : innerHeight * 0.41;
+    }
+    const b = getLogoBounds(lw);
+    lw.style.top = Math.max(b.minY, Math.min(b.maxY, y)).toFixed(1) + 'px';
+  }
+
+  function bindLogoDrag() {
+    const lw = $('msLogoWrap'); if (!lw) return;
+    let down = false, armed = false, moved = false, sy = 0, oy = 0, holdT = null;
+    lw.addEventListener('pointerdown', e => {
+      if (e.button && e.button !== 0) return;
+      down = true; armed = false; moved = false; sy = e.clientY;
+      oy = parseFloat(lw.style.top) || innerHeight * 0.41;
+      holdT = setTimeout(() => { if (!down) return; armed = true; lw.classList.add('dragging'); lw.setPointerCapture?.(e.pointerId); navigator.vibrate?.(18); }, 450);
+    });
+    lw.addEventListener('pointermove', e => {
+      if (!down) return;
+      const dy = e.clientY - sy;
+      if (!armed) { if (Math.abs(dy) > 10) { clearTimeout(holdT); down = false; } return; }
+      moved = true;
+      const b = getLogoBounds(lw);
+      lw.style.top = Math.max(b.minY, Math.min(b.maxY, oy + dy)).toFixed(1) + 'px';
+    });
+    const end = () => {
+      clearTimeout(holdT); if (!down) return; down = false; lw.classList.remove('dragging');
+      if (!armed) return;
+      armed = false;
+      if (moved) { deskLayout.logoY = Math.round(parseFloat(lw.style.top) || innerHeight * 0.41); saveLayout(); }
+      placeLogo();
+    };
+    lw.addEventListener('pointerup', end); lw.addEventListener('pointercancel', end);
   }
 
   function updateGreeting() {
@@ -610,7 +679,7 @@
     const desk = $('winDesk'), ptr = $('w12Ptr'); if (!desk) return;
     let sy = 0, dy = 0, pulling = false;
     desk.addEventListener('touchstart', e => {
-      if (e.touches.length !== 1 || e.target.closest('.w12-ico,.w12-greet') || !$('winApp')?.classList.contains('closed')) return;
+      if (e.touches.length !== 1 || e.target.closest('.w12-ico,.w12-greet,.w12-logo-wrap') || !$('winApp')?.classList.contains('closed')) return;
       sy = e.touches[0].clientY; dy = 0; pulling = sy < innerHeight * 0.6;
     }, { passive: true });
     desk.addEventListener('touchmove', e => {
@@ -665,11 +734,12 @@
   const getCell = (id, idx) => deskLayout.cell[id] || DEF_CELL[id] || [idx % COLS, Math.floor(idx / COLS)];
   const inGreet = (c, r, gc, gr) => c >= gc && c < gc + G_COLS && r >= gr && r < gr + G_ROWS;
 
+  // Deck sapaan ditarik lebih ke atas (-6 offset)
   function placeGreet() {
     const gr = $('w12Greet'); if (!gr) return;
     const cw = cellW(), [gc, grw] = deskLayout.greet || DEF_G;
-    gr.style.width = (cw * G_COLS - 4) + 'px'; gr.style.height = (ROW_H * G_ROWS) + 'px';
-    gr.style.left = (PAD_X + gc * cw + 2) + 'px'; gr.style.top = (PAD_Y + grw * ROW_H + 24) + 'px';
+    gr.style.width = (cw * G_COLS - 4) + 'px'; gr.style.height = (ROW_H * G_ROWS - 12) + 'px';
+    gr.style.left = (PAD_X + gc * cw + 2) + 'px'; gr.style.top = Math.max(6, PAD_Y + grw * ROW_H - 6) + 'px';
     requestAnimationFrame(placeLogo);
   }
   function bindGreetDrag() {
@@ -782,6 +852,7 @@
         saveLayout(); buildIcons(); logMsg('Ikon dikembalikan ke desktop');
       };
     });
+    requestAnimationFrame(placeLogo);
   }
   function renderPickedFiles(files) {
     pickedFiles = Array.from(files || []); $('msFileCnt').textContent = pickedFiles.length;
@@ -859,7 +930,8 @@
       isMounted = true;
       const st = document.createElement('style'); st.id = 'qmapsMobShellCss'; st.textContent = CSS; document.head.appendChild(st);
       document.body.insertAdjacentHTML('beforeend', HTML);
-      installFetchHook(); buildIcons(); bindGreetDrag(); renderNotifs(); renderRecs(); renderCalendar(); bindPullToRefresh();
+      installFetchHook(); buildIcons(); bindGreetDrag(); bindLogoDrag(); renderNotifs(); renderRecs(); renderCalendar(); bindPullToRefresh();
+      $('msMainLogo')?.addEventListener('load', placeLogo);
       updateEarthBg(); sampleSpeed(); updateSkyBodies();
       auroraTimer = setTimeout(cycleAurora, 14000);
       cometTimer = setTimeout(launchRandomComet, 2200);

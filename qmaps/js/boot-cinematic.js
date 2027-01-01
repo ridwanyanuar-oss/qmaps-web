@@ -1,10 +1,10 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (TAPERED CRACKS AVOID CLAWS + OPTIMUS.MP3 AT 20% WELCOME + NO HOLO-CLICK)
+// (TAPERED CRACKS AVOID CLAWS + FAST/LOW OPTIMUS.MP3 AT 20% WELCOME)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
-  const VOL = { welcome: 0.20, optimus: 0.14, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, crack: 0.20, tts: 0.12, sub: 0.035, rasp: 0.018 };
+  const VOL = { welcome: 0.20, optimus: 0.08, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, crack: 0.20, tts: 0.12, sub: 0.035, rasp: 0.018 };
 
   const CINEMATIC_CSS = `
     #qmapsBootOverlay, #qmapsVerifyOverlay { position: fixed; inset: 0; z-index: 2147483647; background: radial-gradient(circle at 50% 46%, #112236 0%, #070f1b 60%, #03060c 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; transition: opacity 0.22s ease-out, visibility 0.22s ease-out; }
@@ -413,10 +413,10 @@
       optimus20Started = true;
       const oAudio = document.getElementById('bootOptimusMp3'); if (!oAudio) return;
       try {
-        oAudio.currentTime = 0; oAudio.volume = 0.004;
+        oAudio.currentTime = 0; oAudio.volume = 0.004; oAudio.playbackRate = 1.18;
         const p = oAudio.play();
-        if (p?.then) p.then(() => fadeAudioVolume(oAudio, VOL.optimus, 380)).catch(() => {});
-        else fadeAudioVolume(oAudio, VOL.optimus, 380);
+        if (p?.then) p.then(() => fadeAudioVolume(oAudio, VOL.optimus, 320)).catch(() => {});
+        else fadeAudioVolume(oAudio, VOL.optimus, 320);
       } catch (_) {}
     };
 

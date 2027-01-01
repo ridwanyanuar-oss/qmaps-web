@@ -455,8 +455,11 @@ async function enterMobileApp(u) {
 
 (function initMobileBackExitGuard() {
   const modal = $('qmExitModal'); let allowExit = false;
-  const trap = () => history.pushState({ qmGuard: true }, '', location.href);
-  trap();
+  const trap = () => { if (!history.state?.qmGuard) history.pushState({ qmGuard: true }, '', location.href); };
+  const resetGuard = () => { allowExit = false; modal?.classList.remove('show'); trap(); };
+  resetGuard();
+  window.addEventListener('pageshow', resetGuard);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) resetGuard(); });
   window.addEventListener('popstate', () => {
     if (allowExit) return;
     if ($('qmapsFaceAuthModal')) { closeFaceModalBack(); return trap(); }
@@ -464,11 +467,11 @@ async function enterMobileApp(u) {
     if (win && !win.classList.contains('closed')) { win.classList.add('closed'); return trap(); }
     trap(); modal?.classList.add('show');
   });
-  $('qmExitNo')?.addEventListener('click', () => modal?.classList.remove('show'));
+  $('qmExitNo')?.addEventListener('click', () => { modal?.classList.remove('show'); trap(); });
   $('qmExitYes')?.addEventListener('click', () => {
     modal?.classList.remove('show'); allowExit = true;
-    if (window.AndroidApp?.exit) return window.AndroidApp.exit();
-    history.go(-2); setTimeout(() => window.close(), 120);
+    if (window.AndroidApp?.exit) { setTimeout(() => { allowExit = false; }, 1000); return window.AndroidApp.exit(); }
+    history.go(-2); setTimeout(() => { window.close(); allowExit = false; }, 250);
   });
 })();
 

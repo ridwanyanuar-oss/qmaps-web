@@ -136,10 +136,10 @@ const getDev = () => { let d = localStorage.getItem(K_DEV); if (!d) { d = Math.r
 window.state = { lat:null, lng:null, prevLat:null, prevLng:null, heading:0, gpsLocked:false, deviceId:getDev(), currentUser:null, isWorking:true, elapsedSeconds:0, cameraStream:null, cameraFacingMode:'user', capturedBase64:'' };
 let toastT = null, autoNikT = null, lastNik = '', lastWelcomeMs = 0;
 
-// Paksa semua ucapan "Welcome to the Q-MAPS" memakai assets/welcome.mp3 (bukan suara sistem)
+// Paksa semua ucapan "Welcome to the Q-MAPS" memakai assets/welcome.mp3 tanpa mengulang jika sudah berputar
 const playMobWelcome = () => {
-  const now = Date.now(); if (now - lastWelcomeMs < 1500) return;
-  const w = $('bootWelcomeSfx'); if (!w) return;
+  const now = Date.now(), w = $('bootWelcomeSfx');
+  if (!w || now - lastWelcomeMs < 1500 || (!w.paused && !w.ended && w.currentTime > 0)) return;
   try {
     lastWelcomeMs = now; w.pause(); w.currentTime = 0; w.volume = VOL_WELCOME; w.ontimeupdate = null; w.onended = null;
     try { speechSynthesis?.cancel(); } catch {}
@@ -424,11 +424,15 @@ async function completeLogin(vu) {
   const n = new Date(); vu.loginDate = `${String(n.getDate()).padStart(2,'0')}/${String(n.getMonth()+1).padStart(2,'0')}/${n.getFullYear()}`;
   window._pendingValidSession = { user:vu }; window.finishQmapsVerification ? window.finishQmapsVerification(true) : window.onQmapsOverlayOkConfirmed(true);
 }
-window.onQmapsOverlayOkConfirmed = ok => {
+window.onQmapsOverlayOkConfirmed = async ok => {
   const sd = window._pendingValidSession; window._pendingValidSession = null; if (!ok || !sd?.user) return setHighlight('invalid');
+  const vOv = $('qmapsVerifyOverlay');
+  $('loginScreen')?.classList.add('hide');
+  vOv?.classList.add('is-visible', 'is-granted');
   document.body.classList.remove('face-active'); window.stopLoginIntroCelebration?.();
   localStorage.setItem(K_USER, JSON.stringify(sd.user)); if (sd.sessionToken) localStorage.setItem(K_TOK, sd.sessionToken);
-  playMobWelcome(); enterMobileApp(sd.user); showToast(`Selamat datang, ${sd.user.name}!`, 'success');
+  try { playMobWelcome(); await enterMobileApp(sd.user); showToast(`Selamat datang, ${sd.user.name}!`, 'success'); }
+  finally { vOv?.classList.remove('is-visible', 'is-granted', 'is-denied'); }
 };
 
 async function enterMobileApp(u) {

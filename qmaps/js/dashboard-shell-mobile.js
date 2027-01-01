@@ -1,4 +1,4 @@
-// QMAPS MOBILE SHELL - Real-Time Greeting + Raised Earth (Slow Smooth Intro) + Aurora/Comet/Satellite
+// QMAPS MOBILE SHELL - EN Lower Greeting/Day + Mini Detailed Satellite + Random Comet + Blue Fade-In Radar
 (function () {
   window.__QMAPS_MOBILE_SHELL_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
@@ -12,6 +12,7 @@
   const fmtB = b => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(2) + ' MB';
   const authH = () => ({ 'Content-Type':'application/json', Authorization:`Bearer ${localStorage.getItem(K_TOK) || 'QMAPS_SYNC_2027'}` });
   const rawFetch = window.fetch.bind(window);
+  const DAYS_EN = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 
   const EXT_APPS = {
     whatsapp:  { name:'WhatsApp',  pkg:'com.whatsapp',                 scheme:'whatsapp://send', web:'https://web.whatsapp.com' },
@@ -47,7 +48,7 @@
   };
   const saveLayout = () => { try { localStorage.setItem(K_LAY, JSON.stringify(deskLayout)); } catch {} };
   let deskLayout = loadLayout();
-  let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null, clkTimer = null, earthTimer = null, spdTimer = null;
+  let isMounted = false, curUser = null, photoCall = '', photoKpp = '', stockCache = [], pickedFiles = [], mapTimer = null, clkTimer = null, earthTimer = null, spdTimer = null, cometTimer = null;
   let activeTasks = 0, fetchHooked = false, startOpen = false, notifOpen = false, calOpen = false, winMax = false, curExtKey = '', activeWinId = '';
   let lastEarthKey = '', liveSpeed = '';
   const notifs = [
@@ -63,14 +64,31 @@
     renderNotifs();
   };
 
+  const SAT_SVG = `<svg viewBox="0 0 64 40" width="22" height="14" aria-hidden="true">
+    <g stroke="#0f172a" stroke-width=".6">
+      <polygon points="2,11 22,17 19,26 0,20" fill="#1e3a8a"/><line x1="6" y1="12.5" x2="4" y2="21" stroke="#60a5fa"/><line x1="12" y1="14.2" x2="10" y2="23" stroke="#60a5fa"/><line x1="17" y1="15.8" x2="15" y2="24.5" stroke="#60a5fa"/>
+      <polygon points="41,22 61,28 58,36 38,30" fill="#1e3a8a"/><line x1="46" y1="23.5" x2="44" y2="31.5" stroke="#60a5fa"/><line x1="51" y1="25" x2="49" y2="33" stroke="#60a5fa"/><line x1="56" y1="26.5" x2="54" y2="34.5" stroke="#60a5fa"/>
+    </g>
+    <g transform="rotate(-24 32 20)">
+      <rect x="21" y="15" width="22" height="10" rx="2.5" fill="#e2e8f0" stroke="#475569" stroke-width=".7"/>
+      <rect x="21" y="15" width="8" height="10" rx="1.5" fill="#94a3b8"/>
+      <ellipse cx="43" cy="20" rx="2.2" ry="5" fill="#f8fafc" stroke="#475569" stroke-width=".6"/>
+      <line x1="29" y1="15" x2="29" y2="25" stroke="#64748b" stroke-width=".7"/>
+      <line x1="36" y1="15" x2="36" y2="25" stroke="#64748b" stroke-width=".7"/>
+      <line x1="33" y1="15" x2="33" y2="9" stroke="#e2e8f0" stroke-width=".9"/><circle cx="33" cy="8.5" r="1.4" fill="#f8fafc"/>
+      <line x1="41" y1="15" x2="43" y2="10" stroke="#cbd5e1" stroke-width=".7"/><circle cx="43.2" cy="9.5" r="1" fill="#e2e8f0"/>
+    </g>
+  </svg>`;
+
   const CSS = `
   @keyframes msSpin{to{transform:rotate(360deg)}}
-  @keyframes msPulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(2.8);opacity:0}}
+  @keyframes msPulse{0%{transform:scale(1);opacity:.78}100%{transform:scale(3.1);opacity:0}}
+  @keyframes msPinFadeIn{0%{opacity:0;transform:scale(.5)}100%{opacity:1;transform:scale(1)}}
   @keyframes msTwinkle{0%,100%{opacity:.4}50%{opacity:.9}}
   @keyframes msEarthArrive{0%{transform:scale(.52) rotate(-52deg) translate(-14%,-18%);opacity:.65}70%{transform:scale(1.03) rotate(2deg) translate(0,0);opacity:1}100%{transform:scale(1) rotate(0deg) translate(0,0);opacity:1}}
   @keyframes msAurora{0%,100%{transform:translateX(-6%) rotate(-8deg) scaleY(1);opacity:.26}50%{transform:translateX(6%) rotate(-4deg) scaleY(1.18);opacity:.44}}
-  @keyframes msComet{0%,72%{transform:translate(0,0) rotate(-32deg);opacity:0}74%{opacity:.9}88%{transform:translate(-180px,112px) rotate(-32deg);opacity:0}100%{opacity:0}}
   @keyframes msSatOrbit{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+  @keyframes msSatCounter{from{transform:translate(-50%,-50%) rotate(0deg)}to{transform:translate(-50%,-50%) rotate(-360deg)}}
   .ms-spin{animation:msSpin .75s linear infinite}
   #mobShell{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 55% 40%,#071428 0%,#030712 65%,#010206 100%);color:#eef2ff;font-family:'Courier New',Courier,monospace;z-index:50;overflow:hidden}
   #mobShell *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -81,12 +99,10 @@
     radial-gradient(1.3px 1.3px at 72% 14%,#fff,transparent),radial-gradient(1px 1px at 86% 28%,#bae6fd,transparent),
     radial-gradient(1.4px 1.4px at 18% 39%,#fff,transparent),radial-gradient(1px 1px at 82% 40%,#e0f2fe,transparent),
     radial-gradient(1.2px 1.2px at 48% 36%,#fff,transparent),radial-gradient(1px 1px at 92% 16%,#fff,transparent)}
-  /* SOFT-EDGE AURORA */
   .w12-aurora{position:absolute;left:-20%;right:-20%;top:6%;height:150px;border-radius:50%;filter:blur(34px);background:linear-gradient(90deg,transparent 0%,rgba(16,185,129,.22) 28%,rgba(56,189,248,.24) 55%,rgba(139,92,246,.2) 78%,transparent 100%);animation:msAurora 18s ease-in-out infinite;z-index:0}
-  /* DISTANT SMALL FALLING COMET */
-  .w12-comet{position:absolute;right:12%;top:14%;width:42px;height:1.2px;border-radius:99px;background:linear-gradient(90deg,rgba(255,255,255,.95),rgba(186,230,253,.45),transparent);box-shadow:0 0 6px rgba(186,230,253,.7);opacity:0;animation:msComet 14s ease-in infinite;z-index:1}
-  /* SOFTENED REAL-TIME SUN & MOON (TIDAK MENYILAUKAN TEKS) */
-  .w12-sun{position:absolute;width:12px;height:12px;border-radius:50%;margin:-6px 0 0 -6px;background:radial-gradient(circle,rgba(255,251,235,.88) 0%,rgba(253,224,71,.62) 52%,rgba(245,158,11,0) 100%);box-shadow:0 0 12px 3px rgba(253,224,71,.28),0 0 28px 8px rgba(245,158,11,.12);opacity:.55;display:none;z-index:1}
+  .w12-comet{position:absolute;width:44px;height:1.3px;border-radius:99px;background:linear-gradient(90deg,rgba(255,255,255,.95),rgba(186,230,253,.45),transparent);box-shadow:0 0 6px rgba(186,230,253,.75);opacity:0;z-index:1;pointer-events:none}
+  /* SUN (SLIGHTLY BRIGHTER, STILL SOFT) & MOON */
+  .w12-sun{position:absolute;width:13px;height:13px;border-radius:50%;margin:-6.5px 0 0 -6.5px;background:radial-gradient(circle,rgba(255,253,242,.98) 0%,rgba(253,224,71,.82) 50%,rgba(245,158,11,0) 100%);box-shadow:0 0 14px 4px rgba(254,240,138,.48),0 0 34px 11px rgba(245,158,11,.22);opacity:.78;display:none;z-index:1}
   .w12-moon{position:absolute;width:14px;height:14px;border-radius:50%;margin:-7px 0 0 -7px;background:radial-gradient(circle at 34% 34%,rgba(248,250,252,.9) 0%,rgba(203,213,225,.65) 60%,rgba(100,116,139,.4) 100%);box-shadow:0 0 10px 2px rgba(226,232,240,.3);opacity:.72;display:none;z-index:1}
   .w12-glow{position:absolute;inset:0;background:radial-gradient(circle at 22% 76%,rgba(56,189,248,.18),transparent 48%)}
   /* EARTH RAISED HIGHER (LEFT-BOTTOM) + SLOW SMOOTH INTRO */
@@ -97,23 +113,22 @@
   .w12-earth-grid img{width:256px;height:256px;display:block;filter:brightness(.8) contrast(1.22) saturate(1.16) hue-rotate(-6deg)}
   .w12-earth-shade{position:absolute;inset:0;background:radial-gradient(circle at 46% 36%,rgba(186,230,253,.16) 0%,rgba(29,78,216,.18) 36%,rgba(2,8,23,.68) 74%,rgba(1,4,12,.94) 100%);pointer-events:none}
   .w12-earth-rim{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 18px 34px -8px rgba(125,211,252,.62),inset -10px 6px 24px rgba(56,189,248,.2);pointer-events:none}
-  .w12-earth-pin{position:absolute;left:48%;top:38%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fbbf24;border:1.5px solid #fff;box-shadow:0 0 10px #fbbf24,0 0 22px rgba(251,191,36,.9);pointer-events:none}
-  .w12-earth-pin::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:1.5px solid #fbbf24;animation:msPulse 1.8s ease-out infinite}
-  /* TINY ORBITING SATELLITE */
-  .w12-sat-orbit{position:absolute;inset:-14px;border-radius:50%;animation:msSatOrbit 26s linear infinite;pointer-events:none}
-  .w12-sat{position:absolute;top:0;left:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#e0f2fe;box-shadow:0 0 6px #7dd3fc}
-  .w12-sat::before,.w12-sat::after{content:"";position:absolute;top:1.5px;width:4px;height:1px;background:#38bdf8}
-  .w12-sat::before{right:4px}.w12-sat::after{left:4px}
+  /* GOOGLE MAPS STYLE BLUE RADAR PIN (DELAYED SMOOTH FADE-IN) */
+  .w12-earth-pin{position:absolute;left:48%;top:38%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 10px rgba(66,133,244,.95),0 0 22px rgba(26,115,232,.75);opacity:0;animation:msPinFadeIn 1.8s ease 4.6s forwards;pointer-events:none}
+  .w12-earth-pin::after{content:"";position:absolute;inset:-4px;border-radius:50%;background:rgba(66,133,244,.42);border:1px solid rgba(138,180,248,.85);animation:msPulse 2.2s ease-out 5.2s infinite}
+  /* TINY ORBITING DETAILED SATELLITE */
+  .w12-sat-orbit{position:absolute;inset:-16px;border-radius:50%;animation:msSatOrbit 28s linear infinite;pointer-events:none}
+  .w12-sat{position:absolute;top:0;left:50%;width:22px;height:14px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 0 4px rgba(186,230,253,.85));animation:msSatCounter 28s linear infinite}
   .w12-logo{position:absolute;left:50%;top:48%;width:82%;max-width:320px;height:auto;transform:translate(-50%,-50%);object-fit:contain;opacity:.94;filter:drop-shadow(0 0 26px rgba(56,189,248,.52));pointer-events:none;user-select:none;z-index:2}
   .w12-desk{position:relative;z-index:2;flex:1;overflow:hidden;touch-action:none}
   .w12-icons{position:absolute;inset:0;z-index:2}
   .w12-ptr{position:fixed;left:50%;top:-62px;transform:translateX(-50%);width:42px;height:42px;border-radius:50%;background:rgba(14,165,233,.28);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1.5px solid rgba(186,230,253,.7);box-shadow:0 8px 24px rgba(2,132,199,.5),inset 0 1px 0 rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;z-index:130;pointer-events:none;transition:top .18s ease}
   .w12-ptr.on{top:18px}
   .w12-ptr i{width:22px;height:22px;border-radius:50%;border:2.5px solid rgba(186,230,253,.3);border-top-color:#e0f2fe;border-right-color:#38bdf8;display:block;animation:msSpin .7s linear infinite}
-  /* CLEAN REAL-TIME GREETING WIDGET */
-  .w12-greet{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.92);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  /* CLEAN ENGLISH LOWERCASE GREETING + USER + DAY */
+  .w12-greet{position:absolute;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:4px;background:transparent;border:none;color:#f8fafc;cursor:pointer;touch-action:none;user-select:none;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.92);transition:left .18s ease,top .18s ease,transform .15s;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
   .w12-greet.dragging{z-index:120!important;transition:none!important;transform:scale(1.05);filter:drop-shadow(0 0 10px rgba(56,189,248,.6))}
-  .w12-greet-hi{font-size:15px;font-weight:400;color:#bae6fd;letter-spacing:.03em}
+  .w12-greet-hi,.w12-greet-day{font-size:15px;font-weight:400;color:#bae6fd;letter-spacing:.02em;text-transform:lowercase}
   .w12-greet-nm{font-size:18px;font-weight:700;color:#fff;max-width:100%;line-height:1.15;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
   /* DESKTOP ICONS */
   .w12-ico{position:relative;background:transparent;border:1px solid transparent;border-radius:8px;padding:4px 1px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:#f1f5f9;font-family:inherit;transition:left .18s ease,top .18s ease,background .15s,transform .12s;user-select:none;-webkit-user-select:none;width:64px}
@@ -169,7 +184,9 @@
   .ms-fcard img{width:100%;height:78px;object-fit:cover;border-radius:5px;margin-bottom:5px;display:block}
   .ms-fcard b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#f8fafc}
   .ms-map{width:100%;height:230px;border-radius:9px;overflow:hidden;background:#050b16;position:relative;border:1px solid rgba(147,197,253,.28)}
-  .ms-map img{width:100%;height:100%;object-fit:cover;display:block}.ms-pin{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#38bdf8;border:2px solid #fff;box-shadow:0 0 12px #38bdf8}
+  .ms-map img{width:100%;height:100%;object-fit:cover;display:block}
+  .ms-pin{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#1a73e8;border:2px solid #fff;box-shadow:0 0 12px rgba(66,133,244,.95)}
+  .ms-pin::after{content:"";position:absolute;inset:-6px;border-radius:50%;background:rgba(66,133,244,.38);animation:msPulse 2s ease-out infinite}
   /* WINDOWS 11 TASKBAR */
   .w11-tb{position:fixed;left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));height:46px;padding:0 7px;border-radius:99px;background:rgba(255,255,255,.11);backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);border:1px solid rgba(255,255,255,.24);box-shadow:0 10px 30px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.28);display:flex;align-items:center;justify-content:space-between;gap:3px;z-index:90}
   .w11-tb-left{display:flex;align-items:center;gap:4px;min-width:0}
@@ -264,7 +281,7 @@
     <div class="w12-bg">
       <div class="w12-stars"></div>
       <div class="w12-aurora"></div>
-      <div class="w12-comet"></div>
+      <div id="msComet" class="w12-comet"></div>
       <div id="msSun" class="w12-sun"></div>
       <div id="msMoon" class="w12-moon"></div>
       <div class="w12-glow"></div>
@@ -275,14 +292,15 @@
           <div class="w12-earth-rim"></div>
           <span class="w12-earth-pin"></span>
         </div>
-        <div class="w12-sat-orbit"><span class="w12-sat"></span></div>
+        <div class="w12-sat-orbit"><span class="w12-sat">${SAT_SVG}</span></div>
       </div>
       <img class="w12-logo" src="qmapsportal.png" alt="Q-MAPS">
     </div>
     <div class="w12-desk" id="winDesk">
       <div class="w12-greet" id="w12Greet">
-        <div class="w12-greet-hi" id="greetHi">Selamat Pagi</div>
+        <div class="w12-greet-hi" id="greetHi">good morning</div>
         <div class="w12-greet-nm" id="greetName">-</div>
+        <div class="w12-greet-day" id="greetDay">friday</div>
       </div>
       <div class="w12-icons" id="winDeskIcons"></div>
     </div>
@@ -425,13 +443,28 @@
   };
 
   function updateGreeting() {
-    const hr = new Date().getHours();
-    const hi = hr >= 4 && hr < 10 ? 'Selamat Pagi' : hr < 15 ? 'Selamat Siang' : hr < 18 ? 'Selamat Sore' : 'Selamat Malam';
+    const now = new Date(), hr = now.getHours();
+    const hi = hr >= 5 && hr < 12 ? 'good morning' : hr < 17 ? 'good afternoon' : hr < 21 ? 'good evening' : 'good night';
     if ($('greetHi')) $('greetHi').textContent = hi;
     if ($('greetName')) $('greetName').textContent = curUser?.name || curUser?.nik || '-';
+    if ($('greetDay')) $('greetDay').textContent = DAYS_EN[now.getDay()];
   }
 
-  // Sun (06:00-18:00) & Moon (18:00-06:00) shifting continuously across sky by actual hour
+  function launchRandomComet() {
+    const el = $('msComet'); if (!el) return;
+    const x = 18 + Math.random() * 76, y = 4 + Math.random() * 34;
+    const ang = -18 - Math.random() * 28, dx = -(120 + Math.random() * 140), dy = 70 + Math.random() * 90;
+    const dur = 1100 + Math.random() * 700;
+    el.style.left = x + '%'; el.style.top = y + '%';
+    el.animate([
+      { transform:`translate(0,0) rotate(${ang}deg)`, opacity:0 },
+      { transform:`translate(${dx*0.15}px,${dy*0.15}px) rotate(${ang}deg)`, opacity:.9, offset:.15 },
+      { transform:`translate(${dx}px,${dy}px) rotate(${ang}deg)`, opacity:0 }
+    ], { duration: dur, easing:'ease-out', fill:'none' });
+    clearTimeout(cometTimer);
+    cometTimer = setTimeout(launchRandomComet, 7000 + Math.random() * 12000);
+  }
+
   function updateSkyBodies() {
     const sunEl = $('msSun'), moonEl = $('msMoon'); if (!sunEl || !moonEl) return;
     const now = new Date(), hr = now.getHours() + now.getMinutes() / 60;
@@ -450,7 +483,6 @@
     }
   }
 
-  // Exact Web Mercator 3x3 Earth aligned under pin (left:48%, top:38%)
   function updateEarthBg() {
     const box = $('msEarthBox'), grid = $('msEarthGrid'); if (!box || !grid) return;
     const { lat, lng, has } = getCoords(), z = has ? 7 : 5, n = Math.pow(2, z);
@@ -784,6 +816,7 @@
       document.body.insertAdjacentHTML('beforeend', HTML);
       installFetchHook(); buildIcons(); bindGreetDrag(); renderNotifs(); renderRecs(); renderCalendar(); bindPullToRefresh();
       updateEarthBg(); sampleSpeed(); updateSkyBodies();
+      cometTimer = setTimeout(launchRandomComet, 2200);
       if (!earthTimer) earthTimer = setInterval(() => { updateEarthBg(); updateSkyBodies(); updateGreeting(); }, 8000);
       if (!spdTimer) spdTimer = setInterval(sampleSpeed, 3000);
       window.addEventListener('resize', () => { buildIcons(); updateEarthBg(); });

@@ -1,10 +1,10 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (TAPERED SHARP CRACKS + NO UI OVERLAP + DEEP DISTORTION + NO SHAKE)
+// (TAPERED CRACKS AVOID CLAWS + TRANSFORMER.MP3 AT 30% WELCOME + NO SHAKE)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
-  const VOL = { welcome: 0.20, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, holoClick: 0.16, crack: 0.14, tts: 0.12, sub: 0.035, rasp: 0.018 };
+  const VOL = { welcome: 0.20, transformer: 0.14, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, holoClick: 0.16, crack: 0.14, tts: 0.12, sub: 0.035, rasp: 0.018 };
 
   const CINEMATIC_CSS = `
     #qmapsBootOverlay, #qmapsVerifyOverlay { position: fixed; inset: 0; z-index: 2147483647; background: radial-gradient(circle at 50% 46%, #112236 0%, #070f1b 60%, #03060c 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; transition: opacity 0.22s ease-out, visibility 0.22s ease-out; }
@@ -92,6 +92,7 @@
     if (document.getElementById('bootWelcomeSfx')) return;
     document.body.insertAdjacentHTML('beforeend', `
       <audio id="bootWelcomeSfx" preload="auto"><source src="assets/welcome.mp3" type="audio/mpeg"><source src="/assets/welcome.mp3" type="audio/mpeg"></audio>
+      <audio id="bootTransformerMp3" preload="auto"><source src="qmaps/transformer.mp3" type="audio/mpeg"><source src="/qmaps/transformer.mp3" type="audio/mpeg"><source src="transformer.mp3" type="audio/mpeg"></audio>
       <audio id="bootTransformSfx" preload="auto"><source src="transform.mp3" type="audio/mpeg"><source src="/transform.mp3" type="audio/mpeg"><source src="qmaps/transform.mp3" type="audio/mpeg"></audio>
       <audio id="bootWhooshSfx" preload="auto"><source src="boot-whoosh.mp3" type="audio/mpeg"><source src="/boot-whoosh.mp3" type="audio/mpeg"><source src="qmaps/boot-whoosh.mp3" type="audio/mpeg"></audio>
       <audio id="bootHoloLoadSfx" preload="auto"><source src="assets/holo-load.mp3" type="audio/mpeg"><source src="/assets/holo-load.mp3" type="audio/mpeg"><source src="qmaps/assets/holo-load.mp3" type="audio/mpeg"></audio>
@@ -151,7 +152,7 @@
 
   const stopAudioId = id => { const el = document.getElementById(id); if (!el) return; if (el.__fadeRaf) { cancelAnimationFrame(el.__fadeRaf); el.__fadeRaf = null; } try { el.pause(); el.currentTime = 0; } catch (_) {} };
   const stopHoloLoadAudio = () => stopAudioId('bootHoloLoadSfx');
-  const stopOtherVerifyAudio = () => { ['bootWhooshSfx', 'bootTransformSfx', 'bootWelcomeSfx', 'bootHoloClickSfx'].forEach(stopAudioId); try { window.speechSynthesis?.cancel(); } catch (_) {} };
+  const stopOtherVerifyAudio = () => { ['bootWhooshSfx', 'bootTransformSfx', 'bootTransformerMp3', 'bootWelcomeSfx', 'bootHoloClickSfx'].forEach(stopAudioId); try { window.speechSynthesis?.cancel(); } catch (_) {} };
 
   function playLongHoloClick() {
     ensureAudioElements();
@@ -163,35 +164,26 @@
     } catch (_) {}
   }
 
-  // Suara retakan lebih DEEP + distorsi merambat halus TANPA hentakan pukulan
   function playDeepCrackBurst(intensity = 1, panVal = 0) {
     const ctx = getQuakeCtx(); if (!ctx) return;
     try {
       const now = ctx.currentTime, dur = 0.56 + Math.random() * 0.18;
       const pan = ctx.createStereoPanner(); pan.pan.value = Math.max(-0.9, Math.min(0.9, panVal)); pan.connect(ctx.destination);
-
-      // Noise retakan terdistorsi dengan serangan lembut (fade-in 0.085s agar tanpa suara pukulan)
       const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate), data = buf.getChannelData(0);
       for (let i = 0; i < data.length; i++) {
         const k = i / data.length;
-        const grain = Math.sin(k * 90 + Math.random() * 1.4) > 0.35 ? 1.0 : 0.42;
-        data[i] = (Math.random() * 2 - 1) * grain * Math.pow(1 - k, 1.15);
+        data[i] = (Math.random() * 2 - 1) * (Math.sin(k * 90 + Math.random() * 1.4) > 0.35 ? 1.0 : 0.42) * Math.pow(1 - k, 1.15);
       }
       const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), ws = ctx.createWaveShaper(), ng = ctx.createGain();
       src.buffer = buf; lp.type = 'lowpass'; lp.frequency.setValueAtTime(240 + intensity * 120, now); lp.frequency.exponentialRampToValueAtTime(62, now + dur); lp.Q.value = 2.2;
       ws.curve = makeDistCurve(88); ws.oversample = '2x';
-      ng.gain.setValueAtTime(0.001, now);
-      ng.gain.linearRampToValueAtTime(VOL.crack * intensity, now + 0.085);
-      ng.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      ng.gain.setValueAtTime(0.001, now); ng.gain.linearRampToValueAtTime(VOL.crack * intensity, now + 0.085); ng.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       src.connect(lp); lp.connect(ws); ws.connect(ng); ng.connect(pan); src.start(now);
 
-      // Sub-bass retakan lebih dalam (44Hz -> 18Hz) tanpa transient klik/pukulan
       const sub = ctx.createOscillator(), subLp = ctx.createBiquadFilter(), sg = ctx.createGain();
       sub.type = 'sawtooth'; sub.frequency.setValueAtTime(44 + Math.random() * 8, now); sub.frequency.exponentialRampToValueAtTime(18, now + dur);
       subLp.type = 'lowpass'; subLp.frequency.value = 88;
-      sg.gain.setValueAtTime(0.001, now);
-      sg.gain.linearRampToValueAtTime(VOL.crack * 0.9 * intensity, now + 0.095);
-      sg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      sg.gain.setValueAtTime(0.001, now); sg.gain.linearRampToValueAtTime(VOL.crack * 0.9 * intensity, now + 0.095); sg.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       sub.connect(subLp); subLp.connect(sg); sg.connect(pan); sub.start(now); sub.stop(now + dur + 0.04);
     } catch (_) {}
   }
@@ -269,22 +261,21 @@
       `);
     }
 
-    let whooshStarted = false, transformStarted = false, voiceStarted = false, quakeStarted = false, exitStarted = false, bootDismissed = false, exitTimer = null, fallbackDismissTimer = null, welcomeFadeOutStarted = false;
+    let whooshStarted = false, transformStarted = false, voiceStarted = false, transformer30Started = false, quakeStarted = false, exitStarted = false, bootDismissed = false, exitTimer = null, fallbackDismissTimer = null, welcomeFadeOutStarted = false;
 
     const triggerElegantLogoEnergize = () => document.querySelectorAll('#qmapsBootOverlay .boot-real-logo').forEach(img => { img.classList.remove('is-energized'); void img.offsetWidth; img.classList.add('is-energized'); });
 
-    // Retakan lancip merata di seluruh layar, berhenti otomatis sebelum menyentuh logo/teks/cube (tanpa kotak masking & tanpa shake)
+    // Retakan lancip merata di seluruh layar, bebas tumpuk dengan 3 cakar, logo, teks & cube
     function startEarthquakeCracksSequence() {
       if (quakeStarted || bootDismissed) return;
       quakeStarted = true;
-      const cv = document.getElementById('bootEarthCrackCanvas');
-      if (!cv) return;
+      const cv = document.getElementById('bootEarthCrackCanvas'); if (!cv) return;
       const ctx = cv.getContext('2d'), dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = window.innerWidth, h = window.innerHeight;
       cv.width = Math.floor(w * dpr); cv.height = Math.floor(h * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const PAD = 18;
-      const masks = [...document.querySelectorAll('#qmapsBootOverlay .boot-real-logo, #qmapsBootOverlay .boot-subtitle, #qmapsBootOverlay .boot-ry-cube-wrap, #qmapsBootOverlay .boot-hud-spinner-wrap, #qmapsBootOverlay .boot-swipe-bar')]
+      const PAD = 24;
+      const masks = [...document.querySelectorAll('#qmapsBootOverlay .boot-stage, #qmapsBootOverlay .boot-real-logo, #qmapsBootOverlay .boot-divider-morph, #qmapsBootOverlay #bootClawGroup, #qmapsBootOverlay .boot-subtitle, #qmapsBootOverlay .boot-ry-cube-wrap, #qmapsBootOverlay .boot-hud-spinner-wrap, #qmapsBootOverlay .boot-swipe-bar')]
         .map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0);
       const hitsUI = (x, y) => masks.some(r => x > r.left - PAD && x < r.right + PAD && y > r.top - PAD && y < r.bottom + PAD);
 
@@ -294,9 +285,8 @@
         for (let i = 1; i <= segs; i++) {
           a += (Math.random() - 0.5) * 0.28;
           const p = a + Math.PI / 2, off = (Math.random() - 0.5) * jit;
-          const nx = cx + Math.cos(a) * step + Math.cos(p) * off;
-          const ny = cy + Math.sin(a) * step + Math.sin(p) * off;
-          if (hitsUI(nx, ny)) break; // Berhenti lancip sebelum menyentuh objek
+          const nx = cx + Math.cos(a) * step + Math.cos(p) * off, ny = cy + Math.sin(a) * step + Math.sin(p) * off;
+          if (hitsUI(nx, ny)) break;
           pts.push({ x: nx, y: ny }); cx = nx; cy = ny;
         }
         return pts;
@@ -307,60 +297,44 @@
         if (pts.length >= 2) fissures.push({ pts, baseW, startMs, drawDur: 230 + Math.random() * 140 });
         return pts;
       };
-
-      // Gambar satu polyline meruncing tajam (lebar di pangkal -> 0px lancip di ujung)
       const drawTaper = (pts, endFrac, w0, ox, oy, fill) => {
         const maxSeg = Math.max(0.05, Math.min(pts.length - 1, endFrac * (pts.length - 1)));
-        const full = Math.floor(maxSeg), frac = maxSeg - full;
-        const sub = pts.slice(0, full + 1);
-        if (full < pts.length - 1 && frac > 0.01) {
-          sub.push({ x: pts[full].x + (pts[full + 1].x - pts[full].x) * frac, y: pts[full].y + (pts[full + 1].y - pts[full].y) * frac });
-        }
+        const full = Math.floor(maxSeg), frac = maxSeg - full, sub = pts.slice(0, full + 1);
+        if (full < pts.length - 1 && frac > 0.01) sub.push({ x: pts[full].x + (pts[full + 1].x - pts[full].x) * frac, y: pts[full].y + (pts[full + 1].y - pts[full].y) * frac });
         if (sub.length < 2) return;
         const left = [], right = [], denom = Math.max(1, sub.length - 1);
         for (let i = 0; i < sub.length; i++) {
           const prev = sub[Math.max(0, i - 1)], next = sub[Math.min(sub.length - 1, i + 1)];
-          const dx = next.x - prev.x, dy = next.y - prev.y, d = Math.hypot(dx, dy) || 1;
-          const nx = -dy / d, ny = dx / d;
-          const t = i / denom, hw = Math.pow(1 - t, 1.35) * w0 * 0.5;
+          const dx = next.x - prev.x, dy = next.y - prev.y, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d;
+          const hw = Math.pow(1 - i / denom, 1.35) * w0 * 0.5;
           left.push([sub[i].x + ox + nx * hw, sub[i].y + oy + ny * hw]);
           right.push([sub[i].x + ox - nx * hw, sub[i].y + oy - ny * hw]);
         }
-        ctx.beginPath();
-        ctx.moveTo(left[0][0], left[0][1]);
+        ctx.beginPath(); ctx.moveTo(left[0][0], left[0][1]);
         for (let i = 1; i < left.length; i++) ctx.lineTo(left[i][0], left[i][1]);
         for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
-        ctx.closePath();
-        ctx.fillStyle = fill;
-        ctx.fill();
+        ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
       };
-
       const branch = (pts, parentAng, baseW, startMs) => {
         if (pts.length < 5) return;
         [Math.floor(pts.length * 0.36), Math.floor(pts.length * 0.66)].forEach((idx, k) => {
           const p = pts[idx]; if (!p) return;
           const bAng = parentAng + (k % 2 ? 0.58 : -0.58) + (Math.random() - 0.5) * 0.2;
           const bPts = addFissure(p.x, p.y, bAng, Math.min(w, h) * (0.24 + Math.random() * 0.14), 7, 18, baseW * 0.62, startMs + 110 + k * 60);
-          if (bPts.length >= 4) {
-            const mp = bPts[Math.floor(bPts.length * 0.5)];
-            addFissure(mp.x, mp.y, bAng + (k % 2 ? -0.52 : 0.52), Math.min(w, h) * 0.13, 5, 12, baseW * 0.38, startMs + 190 + k * 50);
-          }
+          if (bPts.length >= 4) { const mp = bPts[Math.floor(bPts.length * 0.5)]; addFissure(mp.x, mp.y, bAng + (k % 2 ? -0.52 : 0.52), Math.min(w, h) * 0.13, 5, 12, baseW * 0.38, startMs + 190 + k * 50); }
         });
       };
 
-      // 6 gelombang merata di seluruh sisi layar (kiri bawah -> kanan atas & sekeliling tepi)
       const diag = Math.hypot(w, h), diagAng = Math.atan2(-h, w);
-      const waves = [
+      [
         { delay: 0,    pan: -0.85, int: 1.0,  x: 0,        y: h,        ang: diagAng - 0.24, len: diag * 0.36, bw: 4.8 },
         { delay: 320,  pan: -0.60, int: 0.88, x: 0,        y: h * 0.42, ang: -0.18,          len: w * 0.34,    bw: 4.2 },
         { delay: 640,  pan: -0.25, int: 0.82, x: w * 0.08, y: 0,        ang: 0.42,           len: diag * 0.28, bw: 4.0 },
         { delay: 960,  pan:  0.22, int: 0.85, x: w * 0.62, y: 0,        ang: 2.38,           len: diag * 0.26, bw: 4.2 },
         { delay: 1280, pan:  0.62, int: 0.90, x: w,        y: h * 0.22, ang: 2.95,           len: w * 0.32,    bw: 4.4 },
         { delay: 1600, pan:  0.85, int: 0.92, x: w,        y: h * 0.92, ang: -2.42,          len: diag * 0.34, bw: 4.6 }
-      ];
-      waves.forEach(wv => {
-        const main = addFissure(wv.x, wv.y, wv.ang, wv.len, 11, 28, wv.bw, wv.delay);
-        branch(main, wv.ang, wv.bw, wv.delay);
+      ].forEach(wv => {
+        branch(addFissure(wv.x, wv.y, wv.ang, wv.len, 11, 28, wv.bw, wv.delay), wv.ang, wv.bw, wv.delay);
         setTimeout(() => { if (!bootDismissed) playDeepCrackBurst(wv.int, wv.pan); }, wv.delay);
       });
 
@@ -446,6 +420,18 @@
       requestAnimationFrame(render);
     }
 
+    const triggerTransformerBehindWelcome = () => {
+      if (transformer30Started || bootDismissed) return;
+      transformer30Started = true;
+      const tAudio = document.getElementById('bootTransformerMp3'); if (!tAudio) return;
+      try {
+        tAudio.currentTime = 0; tAudio.volume = 0.004;
+        const p = tAudio.play();
+        if (p?.then) p.then(() => fadeAudioVolume(tAudio, VOL.transformer, 380)).catch(() => {});
+        else fadeAudioVolume(tAudio, VOL.transformer, 380);
+      } catch (_) {}
+    };
+
     const triggerFastExitToRiseUp = () => {
       if (exitStarted || bootDismissed) return;
       exitStarted = true; clearTimeout(fallbackDismissTimer); clearTimeout(exitTimer);
@@ -455,8 +441,7 @@
       playLongHoloClick();
       setTimeout(() => {
         if (bootDismissed) return; bootDismissed = true;
-        const wAudio = document.getElementById('bootWelcomeSfx');
-        if (wAudio && !wAudio.paused) fadeAudioVolume(wAudio, 0, 180, () => stopAudioId('bootWelcomeSfx'));
+        ['bootWelcomeSfx', 'bootTransformerMp3'].forEach(id => { const a = document.getElementById(id); if (a && !a.paused) fadeAudioVolume(a, 0, 220, () => stopAudioId(id)); });
         triggerVisualFlash('fast');
         setTimeout(() => {
           el.classList.add('boot-fade-out');
@@ -489,15 +474,21 @@
         try {
           window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Welcome to the Q-MAPS System.');
           u.lang = 'en-US'; u.pitch = 0.16; u.rate = 0.90; u.volume = VOL.tts;
-          u.onstart = duckAndResonance; u.onend = u.onerror = () => { fadeAudioVolume(aTransform, 0, 320); scheduleExitAfterWelcome(120); };
+          u.onstart = () => { duckAndResonance(); setTimeout(triggerTransformerBehindWelcome, 650); };
+          u.onend = u.onerror = () => { fadeAudioVolume(aTransform, 0, 320); scheduleExitAfterWelcome(120); };
           window.speechSynthesis.speak(u);
         } catch (_) { scheduleExitAfterWelcome(600); }
       };
       if (wAudio) {
         try {
-          wAudio.currentTime = 0; wAudio.volume = 0.003; welcomeFadeOutStarted = false;
+          wAudio.currentTime = 0; wAudio.volume = 0.003; welcomeFadeOutStarted = false; transformer30Started = false;
           wAudio.ontimeupdate = () => {
-            if (!welcomeFadeOutStarted && isFinite(wAudio.duration) && wAudio.duration > 0.8 && wAudio.currentTime >= wAudio.duration - 0.65) {
+            if (!isFinite(wAudio.duration) || wAudio.duration <= 0.5) return;
+            // Saat welcome.mp3 mencapai 30%, sambut dengan qmaps/transformer.mp3 di belakangnya
+            if (!transformer30Started && (wAudio.currentTime / wAudio.duration) >= 0.30) {
+              triggerTransformerBehindWelcome();
+            }
+            if (!welcomeFadeOutStarted && wAudio.duration > 0.8 && wAudio.currentTime >= wAudio.duration - 0.65) {
               welcomeFadeOutStarted = true;
               fadeAudioVolume(wAudio, 0, 520); fadeAudioVolume(aTransform, 0, 460); fadeAudioVolume(aWhoosh, 0, 460);
               scheduleExitAfterWelcome(80);

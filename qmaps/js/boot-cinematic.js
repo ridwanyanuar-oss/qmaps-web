@@ -1,10 +1,10 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (TAPERED CRACKS AVOID CLAWS + TRANSFORMER.MP3 AT 30% WELCOME + NO SHAKE)
+// (TAPERED CRACKS AVOID CLAWS + TRANSFORM.MP3 AT 30% WELCOME + NO HOLO-CLICK)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
-  const VOL = { welcome: 0.20, transformer: 0.14, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, holoClick: 0.16, crack: 0.14, tts: 0.12, sub: 0.035, rasp: 0.018 };
+  const VOL = { welcome: 0.20, transformer: 0.14, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, crack: 0.20, tts: 0.12, sub: 0.035, rasp: 0.018 };
 
   const CINEMATIC_CSS = `
     #qmapsBootOverlay, #qmapsVerifyOverlay { position: fixed; inset: 0; z-index: 2147483647; background: radial-gradient(circle at 50% 46%, #112236 0%, #070f1b 60%, #03060c 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; transition: opacity 0.22s ease-out, visibility 0.22s ease-out; }
@@ -92,11 +92,10 @@
     if (document.getElementById('bootWelcomeSfx')) return;
     document.body.insertAdjacentHTML('beforeend', `
       <audio id="bootWelcomeSfx" preload="auto"><source src="assets/welcome.mp3" type="audio/mpeg"><source src="/assets/welcome.mp3" type="audio/mpeg"></audio>
-      <audio id="bootTransformerMp3" preload="auto"><source src="qmaps/transformer.mp3" type="audio/mpeg"><source src="/qmaps/transformer.mp3" type="audio/mpeg"><source src="transformer.mp3" type="audio/mpeg"></audio>
+      <audio id="bootTransformerMp3" preload="auto"><source src="qmaps/transform.mp3" type="audio/mpeg"><source src="/qmaps/transform.mp3" type="audio/mpeg"><source src="transform.mp3" type="audio/mpeg"></audio>
       <audio id="bootTransformSfx" preload="auto"><source src="transform.mp3" type="audio/mpeg"><source src="/transform.mp3" type="audio/mpeg"><source src="qmaps/transform.mp3" type="audio/mpeg"></audio>
       <audio id="bootWhooshSfx" preload="auto"><source src="boot-whoosh.mp3" type="audio/mpeg"><source src="/boot-whoosh.mp3" type="audio/mpeg"><source src="qmaps/boot-whoosh.mp3" type="audio/mpeg"></audio>
       <audio id="bootHoloLoadSfx" preload="auto"><source src="assets/holo-load.mp3" type="audio/mpeg"><source src="/assets/holo-load.mp3" type="audio/mpeg"><source src="qmaps/assets/holo-load.mp3" type="audio/mpeg"></audio>
-      <audio id="bootHoloClickSfx" preload="auto"><source src="assets/holo-click.mp3" type="audio/mpeg"><source src="/assets/holo-click.mp3" type="audio/mpeg"><source src="qmaps/assets/holo-click.mp3" type="audio/mpeg"></audio>
     `);
   };
 
@@ -152,17 +151,7 @@
 
   const stopAudioId = id => { const el = document.getElementById(id); if (!el) return; if (el.__fadeRaf) { cancelAnimationFrame(el.__fadeRaf); el.__fadeRaf = null; } try { el.pause(); el.currentTime = 0; } catch (_) {} };
   const stopHoloLoadAudio = () => stopAudioId('bootHoloLoadSfx');
-  const stopOtherVerifyAudio = () => { ['bootWhooshSfx', 'bootTransformSfx', 'bootTransformerMp3', 'bootWelcomeSfx', 'bootHoloClickSfx'].forEach(stopAudioId); try { window.speechSynthesis?.cancel(); } catch (_) {} };
-
-  function playLongHoloClick() {
-    ensureAudioElements();
-    const a = document.getElementById('bootHoloClickSfx'); if (!a) return;
-    try {
-      a.pause(); a.currentTime = 0; a.volume = 0.01; a.playbackRate = 0.72;
-      const p = a.play(), go = () => fadeAudioVolume(a, VOL.holoClick, 80, () => setTimeout(() => fadeAudioVolume(a, 0, 260), 420));
-      p?.then ? p.then(go).catch(() => {}) : go();
-    } catch (_) {}
-  }
+  const stopOtherVerifyAudio = () => { ['bootWhooshSfx', 'bootTransformSfx', 'bootTransformerMp3', 'bootWelcomeSfx'].forEach(stopAudioId); try { window.speechSynthesis?.cancel(); } catch (_) {} };
 
   function playDeepCrackBurst(intensity = 1, panVal = 0) {
     const ctx = getQuakeCtx(); if (!ctx) return;
@@ -438,7 +427,6 @@
       const el = document.getElementById('qmapsBootOverlay');
       if (!el) return window.onQmapsBootComplete?.(true);
       document.getElementById('bootClawGroup')?.classList.add('is-shattering');
-      playLongHoloClick();
       setTimeout(() => {
         if (bootDismissed) return; bootDismissed = true;
         ['bootWelcomeSfx', 'bootTransformerMp3'].forEach(id => { const a = document.getElementById(id); if (a && !a.paused) fadeAudioVolume(a, 0, 220, () => stopAudioId(id)); });
@@ -484,10 +472,7 @@
           wAudio.currentTime = 0; wAudio.volume = 0.003; welcomeFadeOutStarted = false; transformer30Started = false;
           wAudio.ontimeupdate = () => {
             if (!isFinite(wAudio.duration) || wAudio.duration <= 0.5) return;
-            // Saat welcome.mp3 mencapai 30%, sambut dengan qmaps/transformer.mp3 di belakangnya
-            if (!transformer30Started && (wAudio.currentTime / wAudio.duration) >= 0.30) {
-              triggerTransformerBehindWelcome();
-            }
+            if (!transformer30Started && (wAudio.currentTime / wAudio.duration) >= 0.30) triggerTransformerBehindWelcome();
             if (!welcomeFadeOutStarted && wAudio.duration > 0.8 && wAudio.currentTime >= wAudio.duration - 0.65) {
               welcomeFadeOutStarted = true;
               fadeAudioVolume(wAudio, 0, 520); fadeAudioVolume(aTransform, 0, 460); fadeAudioVolume(aWhoosh, 0, 460);

@@ -1,6 +1,6 @@
 // ==========================================================================
 // QMAPS MODULE: MOBILE CINEMATIC BOOT LOADER & VERIFICATION OVERLAY
-// (PORTRAIT NATIVE + 3 CLAW + SHOCKWAVE/SUPERNOVA + OPTIMUS 1.03x AT 15%)
+// (PORTRAIT NATIVE + 3 CLAW + SHOCKWAVE/SUPERNOVA + LOGO FIXED)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
@@ -25,7 +25,7 @@
     .mb-logo.kt{max-width:44vw;max-height:34px}
     .mb-logo-top{opacity:0;transform:translateY(-46px) scale(.9);animation:mbInY .82s cubic-bezier(.16,1,.3,1) .05s forwards}
     .mb-logo-bot{opacity:0;transform:translateY(46px) scale(.9);animation:mbInY .82s cubic-bezier(.16,1,.3,1) .05s forwards}
-    .mb-logo.pulse{animation:mbLogoPulse .95s cubic-bezier(.22,1,.36,1) forwards}
+    .mb-logo.pulse{opacity:1!important;transform:translateY(0) scale(1);animation:mbLogoPulse .95s cubic-bezier(.22,1,.36,1) forwards}
     .mb-claw-slot{position:relative;width:36px;height:86px;display:flex;align-items:center;justify-content:center;z-index:7;pointer-events:none}
     .mb-beat-line{position:absolute;width:2.5px;height:0;border-radius:99px;background:linear-gradient(180deg,transparent,rgba(56,189,248,.85),#fff,rgba(56,189,248,.85),transparent);box-shadow:0 0 16px rgba(125,211,252,.95);opacity:0;animation:mbBeatIn .5s cubic-bezier(.22,1,.36,1) .82s forwards}
     .mb-beat-line.beat{animation:mbBeatPulse .15s ease-out forwards;height:52px;opacity:1}
@@ -63,7 +63,7 @@
     .mv-lbl{width:100%;display:flex;justify-content:space-between;font-size:13px;font-weight:900;letter-spacing:.12em;color:#a7f3d0;text-shadow:0 0 12px rgba(16,185,129,.7)}
     .mv-log{width:100%;font-size:9px;letter-spacing:.14em;color:#7dd3fc;text-align:left;opacity:.9}
     @keyframes mbInY{to{opacity:1;transform:translateY(0) scale(1)}}
-    @keyframes mbLogoPulse{0%{transform:scale(1)}35%{transform:scale(1.05);filter:drop-shadow(0 0 22px rgba(186,230,253,.9)) brightness(1.22)}100%{transform:scale(1)}}
+    @keyframes mbLogoPulse{0%{opacity:1;transform:translateY(0) scale(1)}35%{opacity:1;transform:translateY(0) scale(1.05);filter:drop-shadow(0 0 22px rgba(186,230,253,.9)) brightness(1.22)}100%{opacity:1;transform:translateY(0) scale(1)}}
     @keyframes mbCubeIn{to{opacity:1;transform:scale(1)}}
     @keyframes mbBeatIn{from{height:0;opacity:0}to{height:52px;opacity:1}}
     @keyframes mbBeatPulse{0%{transform:scaleY(1.28) scaleX(2.1);box-shadow:0 0 24px #fff,0 0 36px #38bdf8}100%{transform:scaleY(.95) scaleX(1)}}

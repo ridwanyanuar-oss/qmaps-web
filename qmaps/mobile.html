@@ -62,22 +62,14 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
 #togglePassVisibilityBtn{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;color:#fde68a;cursor:pointer;padding:4px}
 #loginErrorBox{text-align:center;font-weight:700;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 2px 8px #000}
 #loginSubmitBtn{width:100%;padding:13px;border-radius:10px;background:rgba(14,165,233,.35);border:2px solid #7dd3fc;color:#fff;font-weight:700;font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
-/* FOOTER: RY CUBE KIRI + PETA SATELIT SOFT-EDGES TANPA GARIS KOTAK */
+/* FOOTER: RY CUBE KIRI + REAL 3D EARTH GLOBE KANAN (TANPA TEKS LOCATION ACTIVE) */
 #loginGpsBox{position:relative;z-index:10;padding:8px 14px calc(8px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:space-between;gap:10px}
 .ry-wrap{position:relative;width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 #ryCubeElectricCanvas{position:absolute;width:76px;height:76px;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
 #ryCubeSpinner{width:100%;height:100%;object-fit:contain;position:relative;z-index:1}
-.loc-mini-wrap{display:flex;align-items:center;gap:6px;flex-shrink:0}
-.loc-mini-info{text-align:right;line-height:1.15}
-.loc-mini-lbl{font-size:8px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;display:block}
-.loc-mini-lbl.is-on{color:#38bdf8;text-shadow:0 0 8px rgba(56,189,248,.6)}
-.loc-mini-lbl.is-off{color:#f87171;text-shadow:0 0 8px rgba(248,113,113,.5)}
-.loc-mini-box{position:relative;width:52px;height:52px;border:none;outline:none;border-radius:50%;overflow:hidden;background:transparent;flex-shrink:0;-webkit-mask-image:radial-gradient(circle,#000 48%,transparent 98%);mask-image:radial-gradient(circle,#000 48%,transparent 98%)}
-.loc-mini-box.is-on{border:none;box-shadow:none}
-.loc-mini-box img{width:100%;height:100%;object-fit:cover;display:block;filter:brightness(.92) contrast(1.08)}
-.loc-mini-dark{width:100%;height:100%;background:radial-gradient(circle at center,#111827 0%,#05070c 68%,transparent 100%)}
-.loc-mini-pin{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#38bdf8;border:1.5px solid #fff;box-shadow:0 0 10px #38bdf8}
-.loc-mini-pin.is-off{background:#ef4444;border-color:#fecaca;box-shadow:0 0 8px #ef4444}
+.mob-globe-wrap{position:relative;width:38px;height:38px;flex-shrink:0;cursor:grab;touch-action:none;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:none;overflow:visible}
+.mob-globe-wrap:active{cursor:grabbing}
+#mobGlobeCanvas{width:100%;height:100%;display:block;border-radius:50%;filter:drop-shadow(0 0 7px rgba(56,189,248,.48))}
 /* TOAST */
 #toastBox{position:fixed;top:14px;left:50%;transform:translate(-50%,-16px);z-index:1100;width:92%;max-width:360px;opacity:0;pointer-events:none;transition:all .25s}
 #toastBox.show{opacity:1;transform:translate(-50%,0)}
@@ -134,13 +126,8 @@ body.face-active #mobFaceBackBtn{display:inline-flex}
           <div style="font-size:6px;letter-spacing:.1em;color:#cbd5e1;font-weight:700">ARCHITECTING FUTURE SYSTEMS</div>
         </div>
       </div>
-      <div class="loc-mini-wrap">
-        <div class="loc-mini-info"><span id="locMiniLabel" class="loc-mini-lbl is-off">LOCATION<br>NOT FOUND</span></div>
-        <div id="locMiniBox" class="loc-mini-box">
-          <div id="locMiniDark" class="loc-mini-dark"></div>
-          <img id="locMiniImg" class="hide" alt="Map">
-          <span id="locMiniPin" class="loc-mini-pin is-off"></span>
-        </div>
+      <div class="mob-globe-wrap" id="mobGlobeWrap" title="Geser untuk memutar globe • Klik 2x untuk fokus lokasi GPS">
+        <canvas id="mobGlobeCanvas" aria-label="3D Globe Bumi Nyata"></canvas>
       </div>
     </footer>
   </div>
@@ -173,22 +160,82 @@ const updateClock = () => {
 };
 updateClock(); setInterval(updateClock, 1000);
 
-function updateFooterMiniMap() {
-  const box = $('locMiniBox'), img = $('locMiniImg'), dark = $('locMiniDark'), lbl = $('locMiniLabel'), pin = $('locMiniPin');
-  if (!box || !lbl) return;
-  const lat = Number(window.state?.lat), lng = Number(window.state?.lng);
-  const ok = Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
-  if (ok) {
-    const z = 16, n = Math.pow(2, z), x = Math.floor(((lng + 180) / 360) * n);
-    const y = Math.floor(((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2) * n);
-    const url = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
-    if (img.dataset.src !== url) { img.dataset.src = url; img.onload = () => { img.classList.remove('hide'); dark.classList.add('hide'); }; img.onerror = () => { img.classList.add('hide'); dark.classList.remove('hide'); }; img.src = url; }
-    box.classList.add('is-on'); pin.classList.remove('is-off'); lbl.className = 'loc-mini-lbl is-on'; lbl.innerHTML = 'LOCATION<br>ACTIVE';
-  } else {
-    box.classList.remove('is-on'); pin.classList.add('is-off'); img.classList.add('hide'); dark.classList.remove('hide'); lbl.className = 'loc-mini-lbl is-off'; lbl.innerHTML = 'LOCATION<br>NOT FOUND';
-  }
-}
-setInterval(updateFooterMiniMap, 1500); updateFooterMiniMap();
+// Real 3D Satellite Earth Globe (ArcGIS World_Imagery, statis di lokasi user, bisa diputar manual)
+(function setupMobileReal3DGlobe() {
+  const DEF_LAT = -3.410452, DEF_LNG = 114.672451, RAD = Math.PI / 180;
+  const TILE_Z = 2, GRID = 1 << TILE_Z, TEX_SZ = GRID * 256;
+  let yaw = -DEF_LNG * RAD, pitch = DEF_LAT * RAD, drag = false, lx = 0, ly = 0, userDragged = false, lastLocKey = '', texData = null;
+
+  const loadTex = () => {
+    const off = document.createElement('canvas'); off.width = off.height = TEX_SZ;
+    const octx = off.getContext('2d'); let done = 0, total = GRID * GRID;
+    for (let ty = 0; ty < GRID; ty++) for (let tx = 0; tx < GRID; tx++) {
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => { octx.drawImage(im, tx * 256, ty * 256, 256, 256); if (++done === total) try { texData = octx.getImageData(0, 0, TEX_SZ, TEX_SZ).data; } catch {} };
+      im.onerror = () => { if (++done === total && !texData) try { texData = octx.getImageData(0, 0, TEX_SZ, TEX_SZ).data; } catch {} };
+      im.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${TILE_Z}/${ty}/${tx}`;
+    }
+  };
+  const curCoords = () => {
+    const la = Number(window.state?.lat), ln = Number(window.state?.lng);
+    const ok = Number.isFinite(la) && Number.isFinite(ln) && (la !== 0 || ln !== 0);
+    return { lat: ok ? la : DEF_LAT, lng: ok ? ln : DEF_LNG };
+  };
+  const init = () => {
+    const wrap = $('mobGlobeWrap'), cv = $('mobGlobeCanvas'); if (!wrap || !cv) return;
+    loadTex();
+    const ctx = cv.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, 2), offS = document.createElement('canvas');
+    let W = 0, imgBuf = null;
+    const resize = () => { const s = wrap.clientWidth || 38; W = Math.round(s * dpr); cv.width = cv.height = offS.width = offS.height = W; imgBuf = offS.getContext('2d').createImageData(W, W); };
+    resize(); window.addEventListener('resize', resize);
+    wrap.addEventListener('pointerdown', e => { drag = true; userDragged = true; lx = e.clientX; ly = e.clientY; wrap.setPointerCapture?.(e.pointerId); });
+    wrap.addEventListener('pointermove', e => { if (!drag) return; yaw += (e.clientX - lx) * 0.032; pitch = Math.max(-1.25, Math.min(1.25, pitch + (e.clientY - ly) * 0.028)); lx = e.clientX; ly = e.clientY; });
+    ['pointerup','pointercancel'].forEach(ev => wrap.addEventListener(ev, () => (drag = false)));
+    wrap.addEventListener('dblclick', () => { userDragged = false; const c = curCoords(); yaw = -c.lng * RAD; pitch = c.lat * RAD; window.startLiveGpsTracking?.(true); showToast('Fokus kembali ke lokasi terkini...', 'info'); });
+
+    const draw = now => {
+      const sc = $('loginScreen'); if (!sc || sc.classList.contains('hide')) return;
+      if (!document.hidden && W > 0) {
+        const c = curCoords(), key = `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`;
+        if (!userDragged && lastLocKey !== key) { lastLocKey = key; yaw = -c.lng * RAD; pitch = c.lat * RAD; }
+        ctx.clearRect(0, 0, W, W);
+        const cx = W / 2, cy = W / 2, R = W * 0.46, cP = Math.cos(pitch), sP = Math.sin(pitch), px = imgBuf.data;
+        for (let py = 0; py < W; py++) {
+          const ny = -(py - cy) / R;
+          for (let pxx = 0; pxx < W; pxx++) {
+            const idx = (py * W + pxx) * 4, nx = (pxx - cx) / R, d2 = nx * nx + ny * ny;
+            if (d2 > 1) { px[idx + 3] = 0; continue; }
+            const nz = Math.sqrt(1 - d2), y0 = ny * cP + nz * sP, z0 = -ny * sP + nz * cP;
+            const lat = Math.asin(Math.max(-1, Math.min(1, y0)));
+            let lng = Math.atan2(nx, z0) - yaw; lng = ((lng + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+            const u = ((lng + Math.PI) / (Math.PI * 2)) * (TEX_SZ - 1), mLat = Math.max(-1.4844, Math.min(1.4844, lat));
+            const v = ((1 - Math.log(Math.tan(Math.PI / 4 + mLat / 2)) / Math.PI) * 0.5) * (TEX_SZ - 1);
+            const shade = 0.42 + 0.65 * Math.max(0, nx * -0.35 + ny * 0.35 + nz * 0.87), rim = Math.pow(1 - nz, 3.2) * 0.55;
+            if (texData) {
+              const ti = (Math.round(v) * TEX_SZ + Math.round(u)) * 4;
+              px[idx] = Math.min(255, texData[ti] * shade + 40 * rim); px[idx + 1] = Math.min(255, texData[ti + 1] * shade + 145 * rim); px[idx + 2] = Math.min(255, texData[ti + 2] * shade + 245 * rim);
+            } else {
+              px[idx] = Math.min(255, 14 * shade + 40 * rim); px[idx + 1] = Math.min(255, 58 * shade + 145 * rim); px[idx + 2] = Math.min(255, 118 * shade + 245 * rim);
+            }
+            px[idx + 3] = 255;
+          }
+        }
+        offS.getContext('2d').putImageData(imgBuf, 0, 0); ctx.drawImage(offS, 0, 0);
+        const φ = c.lat * RAD, λ = c.lng * RAD + yaw, ux = Math.cos(φ) * Math.sin(λ), uy0 = Math.sin(φ), uz0 = Math.cos(φ) * Math.cos(λ);
+        const uy = uy0 * cP - uz0 * sP, uz = uy0 * sP + uz0 * cP;
+        if (uz > 0) {
+          const sx = cx + ux * R, sy = cy - uy * R, pulse = (now % 1600) / 1600;
+          ctx.beginPath(); ctx.arc(sx, sy, (2.0 + pulse * 6.0) * dpr, 0, Math.PI * 2); ctx.strokeStyle = `rgba(56,189,248,${(1 - pulse).toFixed(2)})`; ctx.lineWidth = 1.1 * dpr; ctx.stroke();
+          ctx.beginPath(); ctx.arc(sx, sy, 2.5 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#1a73e8'; ctx.fill();
+          ctx.beginPath(); ctx.arc(sx, sy, 1.05 * dpr, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+        }
+      }
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  };
+  document.addEventListener('DOMContentLoaded', init);
+})();
 
 function closeFaceModalBack() {
   const m = $('qmapsFaceAuthModal');

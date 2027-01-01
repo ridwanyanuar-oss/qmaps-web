@@ -1,10 +1,10 @@
 // ==========================================================================
 // QMAPS MODULE: CINEMATIC BOOT LOADER & CREDENTIAL VERIFICATION OVERLAY
-// (SPATIAL L->R->L SPREAD WELCOME.MP3 + ULTRA-SMOOTH LOW VOL + STATIC RY-CUBE)
+// (SPATIAL L->R->L WELCOME.MP3 + HOLO-CLICK EXIT BRIDGE + STATIC RY-CUBE)
 // ==========================================================================
 (function () {
   window.__QMAPS_BOOT_CINEMATIC_LOADED__ = true;
-  const VOL = { welcome: 0.20, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, tts: 0.12, sub: 0.035, rasp: 0.018 };
+  const VOL = { welcome: 0.20, whoosh: 0.06, whooshExit: 0.08, transform: 0.09, duckWhoosh: 0.01, duckTransform: 0.018, holoLoad: 0.15, holoClick: 0.16, tts: 0.12, sub: 0.035, rasp: 0.018 };
 
   const CINEMATIC_CSS = `
     #qmapsBootOverlay, #qmapsVerifyOverlay { position: fixed; inset: 0; z-index: 2147483647; background: radial-gradient(circle at 50% 46%, #112236 0%, #070f1b 60%, #03060c 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.85s ease; }
@@ -101,6 +101,7 @@
       <audio id="bootTransformSfx" preload="auto"><source src="transform.mp3" type="audio/mpeg"><source src="/transform.mp3" type="audio/mpeg"><source src="qmaps/transform.mp3" type="audio/mpeg"></audio>
       <audio id="bootWhooshSfx" preload="auto"><source src="boot-whoosh.mp3" type="audio/mpeg"><source src="/boot-whoosh.mp3" type="audio/mpeg"><source src="qmaps/boot-whoosh.mp3" type="audio/mpeg"></audio>
       <audio id="bootHoloLoadSfx" preload="auto"><source src="assets/holo-load.mp3" type="audio/mpeg"><source src="/assets/holo-load.mp3" type="audio/mpeg"><source src="qmaps/assets/holo-load.mp3" type="audio/mpeg"></audio>
+      <audio id="bootHoloClickSfx" preload="auto"><source src="assets/holo-click.mp3" type="audio/mpeg"><source src="/assets/holo-click.mp3" type="audio/mpeg"><source src="qmaps/assets/holo-click.mp3" type="audio/mpeg"></audio>
     `);
   }
 
@@ -118,7 +119,6 @@
     audioEl.__fadeRaf = requestAnimationFrame(step);
   }
 
-  // Routing Web Audio stereo sweep (Kiri -> Kanan -> Kiri -> Menyebar) untuk welcome.mp3
   let welcomeSpatial = null;
   function attachWelcomeSpatial(el) {
     if (welcomeSpatial || !el) return welcomeSpatial;
@@ -141,14 +141,8 @@
       const dur = isFinite(el.duration) && el.duration > 0.6 ? el.duration : 2.8;
       const t = sp.ctx.currentTime, p = sp.pan.pan, s = sp.spreadG.gain;
       p.cancelScheduledValues(t); s.cancelScheduledValues(t);
-      p.setValueAtTime(-0.88, t);
-      p.linearRampToValueAtTime(0.88, t + dur * 0.34);   // Kiri -> Kanan
-      p.linearRampToValueAtTime(-0.72, t + dur * 0.64);  // Kanan -> Kiri
-      p.linearRampToValueAtTime(0, t + dur * 0.88);      // Kembali tengah & menyebar
-      s.setValueAtTime(0.001, t);
-      s.linearRampToValueAtTime(0.14, t + dur * 0.45);
-      s.linearRampToValueAtTime(0.32, t + dur * 0.78);   // Efek menyebar halus di akhir
-      s.linearRampToValueAtTime(0.001, t + dur + 0.15);
+      p.setValueAtTime(-0.88, t); p.linearRampToValueAtTime(0.88, t + dur * 0.34); p.linearRampToValueAtTime(-0.72, t + dur * 0.64); p.linearRampToValueAtTime(0, t + dur * 0.88);
+      s.setValueAtTime(0.001, t); s.linearRampToValueAtTime(0.14, t + dur * 0.45); s.linearRampToValueAtTime(0.32, t + dur * 0.78); s.linearRampToValueAtTime(0.001, t + dur + 0.15);
     } catch (_) {}
   }
 
@@ -159,8 +153,15 @@
   };
   const stopHoloLoadAudio = () => stopAudioId('bootHoloLoadSfx');
   function stopOtherVerifyAudio() {
-    ['bootWhooshSfx', 'bootTransformSfx', 'bootWelcomeSfx'].forEach(stopAudioId);
+    ['bootWhooshSfx', 'bootTransformSfx', 'bootWelcomeSfx', 'bootHoloClickSfx'].forEach(stopAudioId);
     try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (_) {}
+  }
+
+  function playBootEndHoloClick() {
+    ensureAudioElements();
+    const aClick = document.getElementById('bootHoloClickSfx');
+    if (!aClick) return;
+    try { aClick.pause(); aClick.currentTime = 0; aClick.volume = VOL.holoClick; aClick.play().catch(() => {}); } catch (_) {}
   }
 
   function playSynthFallback(mode) {
@@ -193,9 +194,7 @@
     if (aWhoosh && aWhoosh.readyState >= 2) {
       try {
         aWhoosh.pause(); aWhoosh.currentTime = 0; aWhoosh.volume = 0.003; aWhoosh.playbackRate = 1.1;
-        aWhoosh.play().then(() => {
-          fadeAudioVolume(aWhoosh, VOL.whooshExit, 200, () => setTimeout(() => fadeAudioVolume(aWhoosh, 0, 550), 140));
-        }).catch(() => playSynthFallback('whoosh'));
+        aWhoosh.play().then(() => { fadeAudioVolume(aWhoosh, VOL.whooshExit, 200, () => setTimeout(() => fadeAudioVolume(aWhoosh, 0, 550), 140)); }).catch(() => playSynthFallback('whoosh'));
         return;
       } catch (_) {}
     }
@@ -322,10 +321,13 @@
       if (wAudio && !wAudio.paused) fadeAudioVolume(wAudio, 0, 480, () => stopAudioId('bootWelcomeSfx'));
       const el = document.getElementById('qmapsBootOverlay');
       if (!el) return window.onQmapsBootComplete?.(true);
-      triggerElegantLogoEnergize(); playPortalExitWhoosh(); triggerVisualFlash('exit');
-      setTimeout(() => { el.classList.add('boot-fade-out'); window.onQmapsBootComplete?.(true); setTimeout(() => el.parentNode?.removeChild(el), 850); }, 120);
+      triggerElegantLogoEnergize();
+      playBootEndHoloClick();
+      playPortalExitWhoosh();
+      triggerVisualFlash('exit');
+      setTimeout(() => { el.classList.add('boot-fade-out'); window.onQmapsBootComplete?.(true); setTimeout(() => el.parentNode?.removeChild(el), 850); }, 220);
     };
-    const scheduleExitAfterWelcome = (delayMs = 300) => { clearTimeout(exitTimer); exitTimer = setTimeout(dismissBoot, delayMs); };
+    const scheduleExitAfterWelcome = (delayMs = 260) => { clearTimeout(exitTimer); exitTimer = setTimeout(dismissBoot, delayMs); };
 
     function startLogoSlideWhoosh() {
       if (whooshStarted) return;
@@ -372,17 +374,10 @@
           wAudio.ontimeupdate = () => {
             if (!welcomeFadeOutStarted && isFinite(wAudio.duration) && wAudio.duration > 0.8 && wAudio.currentTime >= wAudio.duration - 0.7) {
               welcomeFadeOutStarted = true;
-              fadeAudioVolume(wAudio, 0, 620);
-              fadeAudioVolume(aTransform, 0, 520);
-              fadeAudioVolume(aWhoosh, 0, 520);
+              fadeAudioVolume(wAudio, 0, 620); fadeAudioVolume(aTransform, 0, 520); fadeAudioVolume(aWhoosh, 0, 520);
             }
           };
-          wAudio.onended = () => {
-            wAudio.ontimeupdate = null;
-            fadeAudioVolume(aTransform, 0, 380);
-            fadeAudioVolume(aWhoosh, 0, 380);
-            scheduleExitAfterWelcome(260);
-          };
+          wAudio.onended = () => { wAudio.ontimeupdate = null; fadeAudioVolume(aTransform, 0, 380); fadeAudioVolume(aWhoosh, 0, 380); scheduleExitAfterWelcome(180); };
           wAudio.onerror = fallbackTts;
           const p = wAudio.play();
           if (p?.then) p.then(() => { duckAndResonance(); runWelcomeSpatialSweep(wAudio); fadeAudioVolume(wAudio, VOL.welcome, 720); }).catch(fallbackTts);

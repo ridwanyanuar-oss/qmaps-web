@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: TARGET GOAL MNT. (ORG_USERS TARGETS 2027 + L3M DEFAULT BIO)
+// QMAPS MODULE: TARGET GOAL MNT. (ORG_USERS TARGETS 2027 + L3M_BY_SR)
 // File: qmaps/js/org-targets-2027.js
 // =========================================================================
 (function () {
@@ -64,32 +64,19 @@
 
   async function loadL3mSummary() {
     l3mMap = {}; l3mLabel = '-';
-    const urls = [`${API_BASE}/api/sales_l3m_summary?_t=${Date.now()}`, `${API_BASE}/api/sales_detail/l3m_summary?_t=${Date.now()}`];
-    let rows = [];
-    for (const u of urls) {
-      try {
-        const r = await fetch(u, { cache:'no-store' }); if (!r.ok) continue;
-        const j = await r.json().catch(() => ({}));
-        const arr = Array.isArray(j) ? j : (j.rows || j.data || j.items || []);
-        if (arr.length) { rows = arr; l3mLabel = j.window_label || arr[0]?.window_label || 'L3M'; break; }
-      } catch {}
-    }
-    const push = (key, src) => {
-      const k = String(key || '').trim().toUpperCase(); if (!k) return;
-      l3mMap[k] = l3mMap[k] || zeroObj();
-      ALL_KEYS.forEach(c => {
-        const v = src[c] ?? src[c.toLowerCase()] ?? src[c.replace(/_/g, ' ')];
-        if (v !== undefined) l3mMap[k][c] = n(l3mMap[k][c]) + n(v);
+    try {
+      const r = await fetch(`${API_BASE}/api/sales_detail/l3m_by_sr?_t=${Date.now()}`, { cache:'no-store' });
+      const j = await r.json().catch(() => ({}));
+      const rows = Array.isArray(j.rows) ? j.rows : [];
+      l3mLabel = j.window_label || '-';
+      rows.forEach(row => {
+        const keys = [row.nik, row.name, row.region].map(v => String(v || '').trim().toUpperCase()).filter(Boolean);
+        keys.forEach(k => {
+          l3mMap[k] = l3mMap[k] || zeroObj();
+          ALL_KEYS.forEach(c => { l3mMap[k][c] = n(l3mMap[k][c]) + n(row[c]); });
+        });
       });
-      if (!sumFac(l3mMap[k]) && src.total_vol_l3m !== undefined) {
-        const tv = n(src.total_vol_l3m);
-        l3mMap[k].TSPM = tv;
-      }
-    };
-    rows.forEach(r => {
-      const id = r.nik || r.sales_man || r.sr_nik || r.sales_man_name || r.sr_name || r.region || r.customer_code;
-      if (id) push(id, r);
-    });
+    } catch (_) {}
     l3mLoaded = true;
   }
 
@@ -323,7 +310,7 @@
   }
 
   async function loadUsers(showMsg = false) {
-    $('otBody').innerHTML = `<tr><td colspan="15" class="p-4 text-center text-slate-500">Memuat org_users &amp; sales_l3m_summary dari Cloudflare D1...</td></tr>`;
+    $('otBody').innerHTML = `<tr><td colspan="15" class="p-4 text-center text-slate-500">Memuat org_users &amp; L3M dari Cloudflare...</td></tr>`;
     if ($('otFoot')) $('otFoot').innerHTML = '';
     try {
       const [d] = await Promise.all([

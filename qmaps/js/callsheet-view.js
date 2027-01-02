@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: DAILY CALLSHEET (FREEZE COLS + LEADER SUBTOTAL + GOAL SYNC)
+// QMAPS MODULE: DAILY CALLSHEET (FREEZE COLS + CH STD TARGET + SUMMARIZE)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
@@ -10,6 +10,15 @@
   const FAC_KEYS = ['TSPM', 'PARTNER'];
   const FAM_KEYS = ['ESSE_FAM', 'JUARA_FAM', 'OTHER_TSPM', 'WIN_FAM', 'CLIMAX_FAM', 'OTHER_PARTNER'];
   const BIO_KEYS = [...FAC_KEYS, ...FAM_KEYS];
+
+  // Standar target bulanan (Bio) untuk outlet tanpa riwayat L3M per Channel
+  const NEW_OUTLET_STD_BY_CH = {
+    WS:  { TSPM: 0.50, PARTNER: 0, ESSE_FAM: 0.40, JUARA_FAM: 0.10, OTHER_TSPM: 0, WIN_FAM: 0, CLIMAX_FAM: 0, OTHER_PARTNER: 0 },
+    MO:  { TSPM: 0.25, PARTNER: 0, ESSE_FAM: 0.20, JUARA_FAM: 0.05, OTHER_TSPM: 0, WIN_FAM: 0, CLIMAX_FAM: 0, OTHER_PARTNER: 0 },
+    SPO: { TSPM: 0.25, PARTNER: 0, ESSE_FAM: 0.20, JUARA_FAM: 0.05, OTHER_TSPM: 0, WIN_FAM: 0, CLIMAX_FAM: 0, OTHER_PARTNER: 0 },
+    RT:  { TSPM: 0.10, PARTNER: 0, ESSE_FAM: 0.08, JUARA_FAM: 0.02, OTHER_TSPM: 0, WIN_FAM: 0, CLIMAX_FAM: 0, OTHER_PARTNER: 0 }
+  };
+
   const GROUPS = [
     { k:'TSPM', l:'TSPM' }, { k:'PARTNER', l:'PARTNER' }, { k:'_FAC', l:'TOTAL FACTORY', tot:true },
     { k:'ESSE_FAM', l:'ESSE FAM' }, { k:'JUARA_FAM', l:'JUARA FAM' }, { k:'OTHER_TSPM', l:'OTHER TSPM' },
@@ -42,6 +51,18 @@
   const parseT = v => { try { return typeof v === 'string' ? JSON.parse(v || '{}') : (v || {}); } catch { return {}; } };
   const normWh = s => String(s || '').trim().toUpperCase().replace(/_WH$/i, '');
   const fzCss = (f, bg, z) => `position:sticky;left:${f.left}px;z-index:${z};width:${f.w}px;min-width:${f.w}px;max-width:${f.w}px;background:${bg};${f.last ? 'box-shadow:2px 0 4px rgba(15,23,42,.12);border-right:2px solid #94a3b8;' : 'border-right:1px solid #a5b7cd;'}`;
+
+  const getStdByCh = ch => {
+    const c = String(ch || '').trim().toUpperCase();
+    if (c.includes('WS')) return NEW_OUTLET_STD_BY_CH.WS;
+    if (c.includes('SPO')) return NEW_OUTLET_STD_BY_CH.SPO;
+    if (c.includes('MO')) return NEW_OUTLET_STD_BY_CH.MO;
+    return NEW_OUTLET_STD_BY_CH.RT;
+  };
+  const getOutletTarget = r => {
+    const l3m = l3mOutletMap[r.customer];
+    return (l3m && sumFac(l3m) > 0) ? l3m : getStdByCh(r.ch);
+  };
 
   const nowD = new Date(Date.now() + 8 * 36e5), curY = nowD.getUTCFullYear(), curM = nowD.getUTCMonth();
   const curYm = `${curY}-${String(curM + 1).padStart(2, '0')}`;
@@ -201,7 +222,7 @@
     main.insertAdjacentHTML('beforeend', `
       <section id="tab-callsheet" class="hidden flex-1 flex-col min-w-0 min-h-0 overflow-hidden p-2.5 gap-2 bg-[#eef3f8] text-[10.5px]">
         <div class="bg-[#dce6f2] border border-[#a5b7cd] rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <span class="text-[11px] font-extrabold text-[#16345d]">▸ Daily Callsheet — Target (L3M), Ach &amp; Gap Bio Per Outlet</span>
+          <span class="text-[11px] font-extrabold text-[#16345d]">▸ Daily Callsheet — Target (L3M / Std CH), Ach &amp; Gap Bio Per Outlet</span>
           <div class="flex items-center gap-1.5 flex-wrap">
             <button type="button" id="csInqBtn" class="px-2.5 py-1 bg-[#1d4b8a] text-white text-[10px] font-bold rounded-xs cursor-pointer">Inquiry</button>
             <button type="button" id="csSumBtn" class="px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs"><span class="font-extrabold text-[11px] leading-none">Σ</span><span>Summarize</span></button>
@@ -242,10 +263,14 @@
         </div>
       </div>`);
 
+    const closeSumModal = () => { const m = $('csSumModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
     $('csPerSel').onchange = () => { cfg.period = $('csPerSel').value; saveCfg(cfg); window.runCallsheetInquiry(false, false); };
     $('csInqBtn').onclick = () => window.runCallsheetInquiry(true, true);
     $('csSumBtn').onclick = () => { renderSummarize(); const m = $('csSumModal'); m.classList.remove('hidden'); m.classList.add('flex'); };
-    $('csSumClose').onclick = () => { const m = $('csSumModal'); m.classList.add('hidden'); m.classList.remove('flex'); };
+    $('csSumClose').onclick = closeSumModal;
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && $('csSumModal') && !$('csSumModal').classList.contains('hidden')) closeSumModal();
+    });
     $('csSumExpBtn').onclick = exportSummarizeExcel;
     $('csExpBtn').onclick = exportExcel;
     $('csBd').onchange = () => { cfg.targetMode = $('csBd').value; saveCfg(cfg); renderRows(); };
@@ -316,7 +341,7 @@
     let cntOA = 0, cntTA = 0, tFac = 0, aFac = 0;
     for (let i = 0; i < filtered.length; i++) {
       const r = filtered[i]; if (isOutletActive(r)) cntOA++; if (isTspmActive(r)) cntTA++;
-      tFac += sumFac(l3mOutletMap[r.customer]) / div; aFac += sumFac(txBioMap[r.customer]);
+      tFac += sumFac(getOutletTarget(r)) / div; aFac += sumFac(txBioMap[r.customer]);
     }
     const gCells = (tO, aO) => GROUPS.map(g => {
       const t = gVal(tO, g.k) / div, a = gVal(aO, g.k), gp = a - t;
@@ -331,10 +356,10 @@
         ${FREEZE.map(f => `<td class="px-1.5 py-0.5 text-${f.al} truncate ${f.k === 'customer' ? 'font-mono font-bold' : f.k === 'company' ? 'font-bold' : ''}" style="${fzCss(f, bg, 5)}" title="${esc(r[f.k])}">${esc(r[f.k])}</td>`).join('')}
         <td class="px-1.5 py-0.5 border-r text-center">${badgeHtml(isOutletActive(r))}</td>
         <td class="px-1.5 py-0.5 border-r border-[#a5b7cd] text-center">${badgeHtml(isTspmActive(r))}</td>
-        ${gCells(l3mOutletMap[r.customer] || {}, txBioMap[r.customer] || {})}
+        ${gCells(getOutletTarget(r), txBioMap[r.customer] || {})}
       </tr>`;
     }).join('') || `<tr><td colspan="39" class="p-4 text-center text-slate-400">Tidak ada outlet sesuai filter.</td></tr>`;
-    $('csSummary').innerHTML = `<span>Outlet: ${Math.min(renderLimit, filtered.length)}/${filtered.length} (Master ${rows.length}) | <span class="text-emerald-700">Active: ${fmtPct(cntOA, filtered.length)}</span> | <span class="text-emerald-700">TSPM: ${fmtPct(cntTA, filtered.length)}</span> | L3M: ${esc(l3mLabel)} | TX: ${txRawCount.toLocaleString('id-ID')} [${txSrc}]</span><span class="px-2 py-0.5 rounded-xs text-white" style="background:#15803d;">TGT: ${fmtBio(tFac)} • ACH: ${fmtBio(aFac)} • GAP: ${fmtBio(aFac - tFac)}</span>`;
+    $('csSummary').innerHTML = `<span>Outlet: ${Math.min(renderLimit, filtered.length)}/${filtered.length} (Master ${rows.length}) | <span class="text-emerald-700">Active: ${fmtPct(cntOA, filtered.length)}</span> | <span class="text-emerald-700">TSPM: ${fmtPct(cntTA, filtered.length)}</span> | L3M: ${esc(l3mLabel)} | Std: WS ${fmtBio(NEW_OUTLET_STD_BY_CH.WS.TSPM)} / MO ${fmtBio(NEW_OUTLET_STD_BY_CH.MO.TSPM)} / RT ${fmtBio(NEW_OUTLET_STD_BY_CH.RT.TSPM)} | TX: ${txRawCount.toLocaleString('id-ID')} [${txSrc}]</span><span class="px-2 py-0.5 rounded-xs text-white" style="background:#15803d;">TGT: ${fmtBio(tFac)} • ACH: ${fmtBio(aFac)} • GAP: ${fmtBio(aFac - tFac)}</span>`;
   }
 
   function renderSummarize() {
@@ -373,13 +398,12 @@
       const ldr = r.leader || regToLeader[r.region.toUpperCase()] || '-';
       const k = `${r.wh}||${ldr}||${r.region}`;
       if (!regMap.has(k)) regMap.set(k, newAgg(r.wh, ldr, r.region));
-      const g = regMap.get(k), tO = l3mOutletMap[r.customer] || {}, aO = txBioMap[r.customer] || {};
+      const g = regMap.get(k), tO = getOutletTarget(r), aO = txBioMap[r.customer] || {};
       g.cnt++; if (r.ch && r.ch !== '-') g.chSet.add(r.ch);
       if (isOutletActive(r)) g.act++; if (isTspmActive(r)) g.tspm++;
       BIO_KEYS.forEach(c => { g.t[c] += n(tO[c]); g.a[c] += n(aO[c]); });
     });
 
-    // Override Target (TGT) per Region dengan Target Goal MNT. jika tersedia
     const regList = [...regMap.values()].map(g => {
       const goalT = getGoalBioForWhReg(g.wh, g.reg);
       if (goalT) g.t = goalT;
@@ -453,7 +477,7 @@
     const hdr = ['WH','REGION','CITY','CH','KPP','CUSTOMER','COMPANY','OUTLET_ACTIVE','TSPM_ACTIVE', ...GROUPS.flatMap(g => [`${g.l}_TGT`,`${g.l}_ACH`,`${g.l}_GAP`])];
     const lines = [hdr.join(',')];
     filtered.forEach(r => {
-      const tO = l3mOutletMap[r.customer] || {}, aO = txBioMap[r.customer] || {};
+      const tO = getOutletTarget(r), aO = txBioMap[r.customer] || {};
       const vals = GROUPS.flatMap(g => { const t = gVal(tO, g.k) / div, a = gVal(aO, g.k); return [t.toFixed(2), a.toFixed(2), (a - t).toFixed(2)]; });
       lines.push([r.wh, r.region, r.city, r.ch, r.kpp, r.customer, r.company, isOutletActive(r)?'Active':'Inactive', isTspmActive(r)?'Active':'Inactive', ...vals].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
     });

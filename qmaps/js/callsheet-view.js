@@ -1,14 +1,15 @@
 // =========================================================================
-// QMAPS MODULE: DAILY CALLSHEET (FREEZE BASE COLS + FULLSCREEN SUMMARIZE %)
+// QMAPS MODULE: DAILY CALLSHEET (FREEZE COLS + LEADER SUBTOTAL + GOAL SYNC)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_CALLSHEET_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
-  const K_CFG = 'qm_cs_cfg_v7', BATCH = 120;
+  const K_CFG = 'qm_cs_cfg_v8', BATCH = 120;
   const MONS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const FAC_KEYS = ['TSPM', 'PARTNER'];
   const FAM_KEYS = ['ESSE_FAM', 'JUARA_FAM', 'OTHER_TSPM', 'WIN_FAM', 'CLIMAX_FAM', 'OTHER_PARTNER'];
+  const BIO_KEYS = [...FAC_KEYS, ...FAM_KEYS];
   const GROUPS = [
     { k:'TSPM', l:'TSPM' }, { k:'PARTNER', l:'PARTNER' }, { k:'_FAC', l:'TOTAL FACTORY', tot:true },
     { k:'ESSE_FAM', l:'ESSE FAM' }, { k:'JUARA_FAM', l:'JUARA FAM' }, { k:'OTHER_TSPM', l:'OTHER TSPM' },
@@ -35,16 +36,16 @@
   const sumFac = o => n(o?.TSPM) + n(o?.PARTNER);
   const sumFam = o => FAM_KEYS.reduce((a, k) => a + n(o?.[k]), 0);
   const gVal = (o, k) => k === '_FAC' ? sumFac(o) : k === '_FAM' ? sumFam(o) : n(o?.[k]);
-  const zeroBio = () => Object.fromEntries([...FAC_KEYS, ...FAM_KEYS].map(k => [k, 0]));
+  const zeroBio = () => Object.fromEntries(BIO_KEYS.map(k => [k, 0]));
   const fmtCust8 = v => { const s = String(v ?? '').trim(); return /^\d+$/.test(s) && s.length < 8 ? s.padStart(8, '0') : s; };
   const extractList = j => Array.isArray(j) ? j : (j?.rows || j?.data || j?.items || j?.records || []);
+  const parseT = v => { try { return typeof v === 'string' ? JSON.parse(v || '{}') : (v || {}); } catch { return {}; } };
+  const normWh = s => String(s || '').trim().toUpperCase().replace(/_WH$/i, '');
   const fzCss = (f, bg, z) => `position:sticky;left:${f.left}px;z-index:${z};width:${f.w}px;min-width:${f.w}px;max-width:${f.w}px;background:${bg};${f.last ? 'box-shadow:2px 0 4px rgba(15,23,42,.12);border-right:2px solid #94a3b8;' : 'border-right:1px solid #a5b7cd;'}`;
 
   const nowD = new Date(Date.now() + 8 * 36e5), curY = nowD.getUTCFullYear(), curM = nowD.getUTCMonth();
   const curYm = `${curY}-${String(curM + 1).padStart(2, '0')}`;
-  const PERIOD_OPTS = [curY, curY - 1].flatMap(y => MONS.map((mn, i) => ({
-    label: `${mn}-${y}`, ym: `${y}-${String(i + 1).padStart(2, '0')}`
-  })));
+  const PERIOD_OPTS = [curY, curY - 1].flatMap(y => MONS.map((mn, i) => ({ label: `${mn}-${y}`, ym: `${y}-${String(i + 1).padStart(2, '0')}` })));
   const curLabel = `${MONS[curM]}-${curY}`;
 
   const loadCfg = () => {
@@ -57,7 +58,7 @@
 
   let cfg = loadCfg(), rows = [], filtered = [], prodMap = null, renderLimit = BATCH;
   let txAnySet = new Set(), txTspmSet = new Set(), txBioMap = {}, txRawCount = 0, txSrc = '-';
-  let l3mOutletMap = {}, l3mLabel = '-', regToLeader = {}, sumExportData = [];
+  let l3mOutletMap = {}, l3mLabel = '-', regToLeader = {}, tgUsers = [], sumExportData = [];
   const monthTxCache = new Map();
 
   const curOpt = () => PERIOD_OPTS.find(o => o.label === cfg.period) || PERIOD_OPTS[0];
@@ -111,17 +112,31 @@
     } catch {}
   }
 
-  async function loadLeaderMap() {
-    regToLeader = {};
+  async function loadOrgTargets() {
+    regToLeader = {}; tgUsers = [];
     try {
       const r = await fetch(`${API_BASE}/api/org-structure?_t=${Date.now()}`, { cache:'no-store' });
       const d = await r.json().catch(() => ({}));
       (d.users || []).forEach(u => {
-        const region = String(u.region || '').trim().toUpperCase();
-        const leader = String(u.leader || u.leader_name || '-').trim();
-        if (region && leader && leader !== '-') regToLeader[region] = leader;
+        const reg = String(u.region || '').trim().toUpperCase(), ldr = String(u.leader || u.leader_name || '-').trim();
+        if (reg && ldr && ldr !== '-') regToLeader[reg] = ldr;
+        const pos = String(u.position || u.role || '').trim().toUpperCase();
+        if (/^(SR-WS|SR-MO|SR-RT|SR)$/.test(pos)) tgUsers.push({ wh: normWh(u.wh), reg, ldr, _t: parseT(u.targets_2027) });
       });
     } catch {}
+  }
+
+  function getGoalBioForWhReg(wh, reg) {
+    const ym = curOpt().ym, w = normWh(wh), rg = String(reg || '').trim().toUpperCase(), acc = zeroBio();
+    let hit = false;
+    tgUsers.forEach(u => {
+      if (u.reg !== rg) return;
+      if (w && u.wh && !w.includes(u.wh) && !u.wh.includes(w)) return;
+      const m = u._t?.[ym];
+      if (!m) return;
+      BIO_KEYS.forEach(k => { const v = n(m[k]); if (v) { acc[k] += v; hit = true; } });
+    });
+    return hit ? acc : null;
   }
 
   async function fetchMonthTxSummary(ym, force = false) {
@@ -256,15 +271,14 @@
     company: String(r.company || r.Company || r['Company'] || r.cust_name || r['Cust. Name'] || r.outlet_name || '-').trim()
   });
 
-  // Murni sesuai transaksi pada filter bulan terpilih
   const isOutletActive = r => txAnySet.has(r.customer);
   const isTspmActive = r => txTspmSet.has(r.customer);
 
   window.runCallsheetInquiry = async function (showMsg = false, force = false) {
-    $('csBody').innerHTML = `<tr><td colspan="39" class="p-4 text-center text-slate-500">Memuat cust_detail, L3M &amp; realisasi ${esc(cfg.period)}...</td></tr>`;
+    $('csBody').innerHTML = `<tr><td colspan="39" class="p-4 text-center text-slate-500">Memuat cust_detail, L3M, Target Goal MNT. &amp; realisasi ${esc(cfg.period)}...</td></tr>`;
     try {
       const custP = (!force && rows.length) ? Promise.resolve(null) : fetch(`${API_BASE}/api/cust_detail`, { cache:'no-store' }).then(r => r.json()).catch(() => ({}));
-      const [custJson] = await Promise.all([custP, loadSalesTxSets(force), (!Object.keys(l3mOutletMap).length || force) ? loadL3mByOutlet() : Promise.resolve(), (!Object.keys(regToLeader).length || force) ? loadLeaderMap() : Promise.resolve()]);
+      const [custJson] = await Promise.all([custP, loadSalesTxSets(force), (!Object.keys(l3mOutletMap).length || force) ? loadL3mByOutlet() : Promise.resolve(), (!tgUsers.length || force) ? loadOrgTargets() : Promise.resolve()]);
       if (custJson) {
         rows = extractList(custJson).map(normRow).filter(x => x.customer || x.company !== '-');
         $('csWh').innerHTML = `<option value="ALL">ALL</option>` + [...new Set(rows.map(x => x.wh).filter(Boolean))].sort().map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join('');
@@ -324,14 +338,16 @@
   }
 
   function renderSummarize() {
-    const div = BD_DIV[cfg.targetMode] || 1, TOTAL_COLS = 37;
+    const div = BD_DIV[cfg.targetMode] || 1, TOTAL_COLS = 38;
     $('csSumTitle').textContent = `Σ Summarize — Daily Callsheet (${cfg.period} • ${cfg.targetMode})`;
-    const stWh = 'position:sticky;left:0px;z-index:30;width:110px;min-width:110px;';
-    const stLbl = 'position:sticky;left:110px;z-index:30;width:130px;min-width:130px;box-shadow:2px 0 4px rgba(15,23,42,.12);border-right:2px solid #94a3b8;';
+    const stWh = 'position:sticky;left:0px;z-index:30;width:105px;min-width:105px;';
+    const stReg = 'position:sticky;left:105px;z-index:30;width:125px;min-width:125px;';
+    const stCh = 'position:sticky;left:230px;z-index:30;width:68px;min-width:68px;box-shadow:2px 0 4px rgba(15,23,42,.12);border-right:2px solid #94a3b8;';
 
     $('csSumHead').innerHTML = `<tr>
       <th rowspan="2" class="px-2 py-1 border-r border-b border-[#a5b7cd] text-left" style="${stWh}background:#dce6f2;">WH</th>
-      <th rowspan="2" class="px-2 py-1 border-b border-[#a5b7cd] text-left" style="${stLbl}background:#dce6f2;">REGION / LEADER / CH</th>
+      <th rowspan="2" class="px-2 py-1 border-r border-b border-[#a5b7cd] text-left" style="${stReg}background:#dce6f2;">REGION / LEADER</th>
+      <th rowspan="2" class="px-1.5 py-1 border-b border-[#a5b7cd] text-center" style="${stCh}background:#dce6f2;">CH</th>
       <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">RO</th>
       <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">%OUTLET<br>ACTIVE</th>
       <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">%TSPM<br>ACTIVE</th>
@@ -343,93 +359,84 @@
       <th class="px-1 py-0.5" style="background:#e0f2fe;color:#0c4a6e;">%PARTNER</th>
     </tr>`;
 
-    const newAgg = (c1 = '', c2 = '') => ({ c1, c2, cnt:0, act:0, tspm:0, t:zeroBio(), a:zeroBio() });
-    const addAgg = (g, r, tO, aO) => {
-      g.cnt++; if (isOutletActive(r)) g.act++; if (isTspmActive(r)) g.tspm++;
-      [...FAC_KEYS, ...FAM_KEYS].forEach(c => { g.t[c] += n(tO[c]); g.a[c] += n(aO[c]); });
+    const newAgg = (wh = '', ldr = '', reg = '') => ({ wh, ldr, reg, chSet: new Set(), cnt:0, act:0, tspm:0, t:zeroBio(), a:zeroBio() });
+    const addInto = (dst, src) => {
+      dst.cnt += src.cnt; dst.act += src.act; dst.tspm += src.tspm;
+      src.chSet.forEach(c => dst.chSet.add(c));
+      BIO_KEYS.forEach(k => { dst.t[k] += src.t[k]; dst.a[k] += src.a[k]; });
     };
-    // Volume Contribution MURNI dari ACH
+    const chTxt = o => [...o.chSet].sort().join(', ') || '-';
     const vcPct = o => { const tot = sumFac(o.a); return [fmtPct(o.a.TSPM, tot), fmtPct(o.a.PARTNER, tot)]; };
 
-    const regMap = new Map(), ldrMap = new Map(), chMap = new Map(), grand = newAgg('TOTAL AMO', '');
+    const regMap = new Map();
     filtered.forEach(r => {
-      const tO = l3mOutletMap[r.customer] || {}, aO = txBioMap[r.customer] || {};
-      const rk = `${r.wh}||${r.region}`; if (!regMap.has(rk)) regMap.set(rk, newAgg(r.wh, r.region));
-      const ldr = r.leader || regToLeader[r.region.toUpperCase()] || '-'; if (!ldrMap.has(ldr)) ldrMap.set(ldr, newAgg('BY LEADER', ldr));
-      const ch = r.ch || '-'; if (!chMap.has(ch)) chMap.set(ch, newAgg('BY CH', ch));
-      addAgg(regMap.get(rk), r, tO, aO); addAgg(ldrMap.get(ldr), r, tO, aO); addAgg(chMap.get(ch), r, tO, aO); addAgg(grand, r, tO, aO);
+      const ldr = r.leader || regToLeader[r.region.toUpperCase()] || '-';
+      const k = `${r.wh}||${ldr}||${r.region}`;
+      if (!regMap.has(k)) regMap.set(k, newAgg(r.wh, ldr, r.region));
+      const g = regMap.get(k), tO = l3mOutletMap[r.customer] || {}, aO = txBioMap[r.customer] || {};
+      g.cnt++; if (r.ch && r.ch !== '-') g.chSet.add(r.ch);
+      if (isOutletActive(r)) g.act++; if (isTspmActive(r)) g.tspm++;
+      BIO_KEYS.forEach(c => { g.t[c] += n(tO[c]); g.a[c] += n(aO[c]); });
     });
 
-    sumExportData = [['WH','REGION / LEADER / CH','RO','%OUTLET ACTIVE','%TSPM ACTIVE', ...GROUPS.flatMap(g => [`${g.l} TGT`,`${g.l} ACH`,`${g.l} GAP`]), 'VC %TSPM (ACH)','VC %PARTNER (ACH)']];
+    // Override Target (TGT) per Region dengan Target Goal MNT. jika tersedia
+    const regList = [...regMap.values()].map(g => {
+      const goalT = getGoalBioForWhReg(g.wh, g.reg);
+      if (goalT) g.t = goalT;
+      return g;
+    }).sort((a, b) => a.wh.localeCompare(b.wh) || a.ldr.localeCompare(b.ldr) || a.reg.localeCompare(b.reg));
+
+    sumExportData = [['WH','REGION / LEADER','CH','RO','%OUTLET ACTIVE','%TSPM ACTIVE', ...GROUPS.flatMap(g => [`${g.l} TGT`,`${g.l} ACH`,`${g.l} GAP`]), 'VC %TSPM (ACH)','VC %PARTNER (ACH)']];
     const pushExp = (c1, c2, o) => {
       const [vpT, vpP] = vcPct(o);
-      sumExportData.push([c1, c2, o.cnt, fmtPct(o.act, o.cnt), fmtPct(o.tspm, o.cnt), ...GROUPS.flatMap(gr => { const t = gVal(o.t, gr.k) / div, a = gVal(o.a, gr.k); return [t.toFixed(2), a.toFixed(2), (a - t).toFixed(2)]; }), vpT, vpP]);
+      sumExportData.push([c1, c2, chTxt(o), o.cnt, fmtPct(o.act, o.cnt), fmtPct(o.tspm, o.cnt), ...GROUPS.flatMap(gr => { const t = gVal(o.t, gr.k) / div, a = gVal(o.a, gr.k); return [t.toFixed(2), a.toFixed(2), (a - t).toFixed(2)]; }), vpT, vpP]);
     };
 
-    const makeRow = (o, bg, tc, totBg, isMerge = false, labelTxt = '') => {
+    const makeRow = (o, bg, tc, totBg, isSub = false, lbl1 = o.wh, lbl2 = o.reg) => {
       const [vpT, vpP] = vcPct(o);
+      const vcStyle = isSub ? 'background:#0c4a6e;color:#bae6fd;' : 'background:#f0f9ff;color:#0369a1;';
       return `<tr style="background:${bg};${tc}">
-        ${isMerge
-          ? `<td colspan="2" class="px-2 py-1 font-extrabold" style="position:sticky;left:0;z-index:6;background:${bg};border-right:2px solid #0f172a;">${esc(labelTxt)}</td>`
-          : `<td class="px-2 py-0.5 border-r" style="${stWh.replace('z-index:30','z-index:5')}background:${bg};">${esc(o.c1)}</td><td class="px-2 py-0.5 font-bold" style="${stLbl.replace('z-index:30','z-index:5')}background:${bg};">${esc(o.c2)}</td>`}
+        <td class="px-2 py-0.5 border-r" style="${stWh.replace('z-index:30','z-index:5')}background:${bg};">${esc(lbl1)}</td>
+        <td class="px-2 py-0.5 border-r font-bold truncate" style="${stReg.replace('z-index:30','z-index:5')}background:${bg};" title="${esc(lbl2)}">${esc(lbl2)}</td>
+        <td class="px-1.5 py-0.5 text-center font-semibold truncate" style="${stCh.replace('z-index:30','z-index:5')}background:${bg};" title="${esc(chTxt(o))}">${esc(chTxt(o))}</td>
         <td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono">${o.cnt}</td>
         <td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold">${fmtPct(o.act, o.cnt)}</td>
         <td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold">${fmtPct(o.tspm, o.cnt)}</td>
         ${GROUPS.map(gr => {
           const t = gVal(o.t, gr.k) / div, a = gVal(o.a, gr.k), gp = a - t;
-          const tb = gr.tot ? totBg : '', gc = isMerge ? '' : (gp >= 0 ? 'color:#059669;' : 'color:#dc2626;');
+          const tb = gr.tot ? totBg : '', gc = isSub ? '' : (gp >= 0 ? 'color:#059669;' : 'color:#dc2626;');
           return `<td class="px-1 py-0.5 border-r border-slate-300/60 text-right font-mono" style="${tb}">${fmtBio(t)}</td><td class="px-1 py-0.5 border-r border-slate-300/60 text-right font-mono" style="${tb}">${fmtBio(a)}</td><td class="px-1 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold" style="${tb}${gc}">${fmtBio(gp)}</td>`;
         }).join('')}
-        <td class="px-1 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold" style="${isMerge ? 'background:#0c4a6e;color:#bae6fd;' : 'background:#f0f9ff;color:#0369a1;'}">${vpT}</td>
-        <td class="px-1 py-0.5 text-right font-mono font-bold" style="${isMerge ? 'background:#0c4a6e;color:#bae6fd;' : 'background:#f0f9ff;color:#0369a1;'}">${vpP}</td>
+        <td class="px-1 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold" style="${vcStyle}">${vpT}</td>
+        <td class="px-1 py-0.5 text-right font-mono font-bold" style="${vcStyle}">${vpP}</td>
       </tr>`;
     };
-    const spacer = () => `<tr style="height:18px;background:#eef3f8;"><td colspan="${TOTAL_COLS}"></td></tr>`;
-    const secBanner = txt => `<tr style="background:#1e3a5f;color:#ffffff;"><td colspan="${TOTAL_COLS}" class="px-2 py-1 font-extrabold tracking-wide" style="position:sticky;left:0;">${esc(txt)}</td></tr>`;
 
-    // 1. Summary By Region + Subtotal By WH + Total AMO
-    const regList = [...regMap.values()].sort((a, b) => a.c1.localeCompare(b.c1) || a.c2.localeCompare(b.c2));
-    let html = '', whSub = null;
+    const grand = newAgg('TOTAL AMO', '', ''), flushLeader = (ls) => {
+      const h = makeRow(ls, '#dbeafe', 'color:#1e3a8a;font-weight:800;', 'background:#bfdbfe;color:#1e3a8a;font-weight:800;', true, ls.wh, `SUB: ${ls.ldr}`);
+      pushExp(ls.wh, `SUBTOTAL LEADER: ${ls.ldr}`, ls);
+      return h;
+    };
+    const flushWh = (ws) => {
+      const h = makeRow(ws, '#1e3a5f', 'color:#ffffff;font-weight:800;', 'background:#16345d;color:#fde68a;', true, `SUBTOTAL`, ws.wh);
+      pushExp(`SUBTOTAL ${ws.wh}`, '', ws);
+      return h;
+    };
+
+    let html = '', ldrSub = null, whSub = null;
     regList.forEach((g, ri) => {
-      if (whSub && whSub.c1 !== g.c1) {
-        html += makeRow(whSub, '#1e3a5f', 'color:#ffffff;font-weight:800;', 'background:#16345d;color:#fde68a;', true, `SUBTOTAL ${whSub.c1}`);
-        pushExp(`SUBTOTAL ${whSub.c1}`, '', whSub);
-        whSub = null;
-      }
-      if (!whSub) whSub = newAgg(g.c1);
-      whSub.cnt += g.cnt; whSub.act += g.act; whSub.tspm += g.tspm;
-      [...FAC_KEYS, ...FAM_KEYS].forEach(c => { whSub.t[c] += g.t[c]; whSub.a[c] += g.a[c]; });
+      if (ldrSub && (ldrSub.wh !== g.wh || ldrSub.ldr !== g.ldr)) { html += flushLeader(ldrSub); ldrSub = null; }
+      if (whSub && whSub.wh !== g.wh) { html += flushWh(whSub); whSub = null; }
+      if (!whSub) whSub = newAgg(g.wh);
+      if (!ldrSub) ldrSub = newAgg(g.wh, g.ldr);
+      addInto(ldrSub, g); addInto(whSub, g); addInto(grand, g);
       html += makeRow(g, ri % 2 ? '#f8fafc' : '#ffffff', '', 'background:#dcfce7;color:#065f46;font-weight:800;');
-      pushExp(g.c1, g.c2, g);
+      pushExp(g.wh, g.reg, g);
     });
-    if (whSub) {
-      html += makeRow(whSub, '#1e3a5f', 'color:#ffffff;font-weight:800;', 'background:#16345d;color:#fde68a;', true, `SUBTOTAL ${whSub.c1}`);
-      pushExp(`SUBTOTAL ${whSub.c1}`, '', whSub);
-    }
-    html += makeRow(grand, '#15803d', 'color:#ffffff;font-weight:800;', 'background:#166534;color:#fef08a;', true, `★ TOTAL AMO (${regList.length} Region)`);
+    if (ldrSub) html += flushLeader(ldrSub);
+    if (whSub) html += flushWh(whSub);
+    html += makeRow(grand, '#15803d', 'color:#ffffff;font-weight:800;', 'background:#166534;color:#fef08a;', true, '★ TOTAL AMO', `${regList.length} Region`);
     pushExp(`TOTAL AMO (${regList.length} Region)`, '', grand);
-
-    // 2. Space 1 baris + Summary By Leader
-    const ldrList = [...ldrMap.values()].sort((a, b) => a.c2.localeCompare(b.c2));
-    html += spacer() + secBanner('▸ SUMMARY BY LEADER');
-    sumExportData.push([], ['SUMMARY BY LEADER']);
-    ldrList.forEach((g, i) => {
-      html += makeRow(g, i % 2 ? '#eff6ff' : '#ffffff', '', 'background:#dcfce7;color:#065f46;font-weight:800;');
-      pushExp('BY LEADER', g.c2, g);
-    });
-    html += makeRow(grand, '#15803d', 'color:#ffffff;font-weight:800;', 'background:#166534;color:#fef08a;', true, `TOTAL BY LEADER (${ldrList.length})`);
-    pushExp(`TOTAL BY LEADER (${ldrList.length})`, '', grand);
-
-    // 3. Space 1 baris + Summary By CH
-    const chList = [...chMap.values()].sort((a, b) => a.c2.localeCompare(b.c2));
-    html += spacer() + secBanner('▸ SUMMARY BY CH');
-    sumExportData.push([], ['SUMMARY BY CH']);
-    chList.forEach((g, i) => {
-      html += makeRow(g, i % 2 ? '#f8fafc' : '#ffffff', '', 'background:#dcfce7;color:#065f46;font-weight:800;');
-      pushExp('BY CH', g.c2, g);
-    });
-    html += makeRow(grand, '#15803d', 'color:#ffffff;font-weight:800;', 'background:#166534;color:#fef08a;', true, `TOTAL BY CH (${chList.length})`);
-    pushExp(`TOTAL BY CH (${chList.length})`, '', grand);
 
     $('csSumBody').innerHTML = regList.length ? html : `<tr><td colspan="${TOTAL_COLS}" class="p-4 text-center text-slate-400">Tidak ada data.</td></tr>`;
   }

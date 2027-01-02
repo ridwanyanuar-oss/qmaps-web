@@ -38,7 +38,6 @@
   const zeroBio = () => Object.fromEntries([...FAC_KEYS, ...FAM_KEYS].map(k => [k, 0]));
   const fmtCust8 = v => { const s = String(v ?? '').trim(); return /^\d+$/.test(s) && s.length < 8 ? s.padStart(8, '0') : s; };
   const extractList = j => Array.isArray(j) ? j : (j?.rows || j?.data || j?.items || j?.records || []);
-  const parseT = v => { try { return typeof v === 'string' ? JSON.parse(v || '{}') : (v || {}); } catch { return {}; } };
   const fzCss = (f, bg, z) => `position:sticky;left:${f.left}px;z-index:${z};width:${f.w}px;min-width:${f.w}px;max-width:${f.w}px;background:${bg};${f.last ? 'box-shadow:2px 0 4px rgba(15,23,42,.12);border-right:2px solid #94a3b8;' : 'border-right:1px solid #a5b7cd;'}`;
 
   const nowD = new Date(Date.now() + 8 * 36e5), curY = nowD.getUTCFullYear(), curM = nowD.getUTCMonth();
@@ -56,9 +55,9 @@
   };
   const saveCfg = c => { try { localStorage.setItem(K_CFG, JSON.stringify(c)); } catch {} };
 
-  let cfg = loadCfg(), rows = [], filtered = [], prodMap = null, renderLimit = BATCH, sumTab = 'region';
+  let cfg = loadCfg(), rows = [], filtered = [], prodMap = null, renderLimit = BATCH;
   let txAnySet = new Set(), txTspmSet = new Set(), txBioMap = {}, txRawCount = 0, txSrc = '-';
-  let l3mOutletMap = {}, l3mLabel = '-', tgUsers = [], regToLeader = {};
+  let l3mOutletMap = {}, l3mLabel = '-', regToLeader = {}, sumExportData = [];
   const monthTxCache = new Map();
 
   const curOpt = () => PERIOD_OPTS.find(o => o.label === cfg.period) || PERIOD_OPTS[0];
@@ -112,31 +111,18 @@
     } catch {}
   }
 
-  async function loadTargetGoalRef() {
+  async function loadLeaderMap() {
     regToLeader = {};
     try {
       const r = await fetch(`${API_BASE}/api/org-structure?_t=${Date.now()}`, { cache:'no-store' });
       const d = await r.json().catch(() => ({}));
-      tgUsers = (d.users || []).filter(u => /^(SR-WS|SR-MO|SR-RT|SR)$/.test(String(u.position || u.role || '').trim().toUpperCase()))
-        .map(u => {
-          const wh = String(u.wh || '').trim().toUpperCase(), region = String(u.region || '').trim().toUpperCase();
-          const leader = String(u.leader || u.leader_name || '-').trim();
-          if (region && leader && leader !== '-') regToLeader[region] = leader;
-          return { wh, region, leader, _t: parseT(u.targets_2027) };
-        });
-    } catch { tgUsers = []; }
+      (d.users || []).forEach(u => {
+        const region = String(u.region || '').trim().toUpperCase();
+        const leader = String(u.leader || u.leader_name || '-').trim();
+        if (region && leader && leader !== '-') regToLeader[region] = leader;
+      });
+    } catch {}
   }
-
-  function calcGoal(matchFn) {
-    const ym = curOpt().ym, div = BD_DIV[cfg.targetMode] || 1; let fac = 0, fam = 0;
-    tgUsers.forEach(u => { if (!matchFn(u)) return; const m = u._t?.[ym] || {}; fac += sumFac(m); fam += sumFam(m); });
-    return { fac: fac / div, fam: fam / div };
-  }
-  const calcGoalByWhReg = (wh = $('csWh')?.value || 'ALL', reg = $('csReg')?.value || 'ALL') => calcGoal(u => {
-    const w = wh.toUpperCase().replace(/_WH$/i, ''), uw = u.wh.replace(/_WH$/i, '');
-    return (wh === 'ALL' || w.includes(uw) || uw.includes(w)) && (reg === 'ALL' || u.region === reg.toUpperCase());
-  });
-  const calcGoalByLeader = ldr => calcGoal(u => u.leader.toUpperCase() === String(ldr || '').toUpperCase());
 
   async function fetchMonthTxSummary(ym, force = false) {
     if (!force && monthTxCache.has(ym)) return monthTxCache.get(ym);
@@ -228,17 +214,15 @@
       <div id="csSumModal" class="hidden fixed inset-0 z-[9995] bg-white w-screen h-screen flex-col overflow-hidden text-[10px]">
         <div class="bg-[#1E3A5F] text-white px-3.5 py-2 flex items-center justify-between gap-2 shrink-0">
           <span id="csSumTitle" class="text-[12px] font-extrabold">Σ Summarize — Daily Callsheet</span>
-          <button type="button" id="csSumClose" class="px-3 py-1 bg-[#d65a5a] hover:bg-rose-600 text-white rounded-xs text-[10px] font-bold cursor-pointer">Close</button>
-        </div>
-        <div class="bg-[#EDF2F7] border-b border-slate-300 px-3 py-1.5 flex items-center gap-1.5 shrink-0">
-          <button type="button" data-sum-tab="region" class="px-2.5 py-1 rounded-xs font-bold cursor-pointer">Summary By Region</button>
-          <button type="button" data-sum-tab="leader" class="px-2.5 py-1 rounded-xs font-bold cursor-pointer">Summary By Leader</button>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="csSumExpBtn" class="px-3 py-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-xs text-[10px] font-bold cursor-pointer">Excel</button>
+            <button type="button" id="csSumClose" class="px-3 py-1 bg-[#d65a5a] hover:bg-rose-600 text-white rounded-xs text-[10px] font-bold cursor-pointer">Close</button>
+          </div>
         </div>
         <div class="flex-1 min-h-0 overflow-auto bg-[#F8FAFC]">
           <table class="border-collapse whitespace-nowrap w-max min-w-full bg-white">
             <thead id="csSumHead" class="sticky top-0 z-20 font-extrabold" style="background:#dce6f2;color:#16345d;"></thead>
             <tbody id="csSumBody" class="divide-y divide-slate-200"></tbody>
-            <tfoot id="csSumFoot" class="sticky bottom-0 z-20"></tfoot>
           </table>
         </div>
       </div>`);
@@ -247,7 +231,7 @@
     $('csInqBtn').onclick = () => window.runCallsheetInquiry(true, true);
     $('csSumBtn').onclick = () => { renderSummarize(); const m = $('csSumModal'); m.classList.remove('hidden'); m.classList.add('flex'); };
     $('csSumClose').onclick = () => { const m = $('csSumModal'); m.classList.add('hidden'); m.classList.remove('flex'); };
-    $('csSumModal').querySelectorAll('[data-sum-tab]').forEach(b => b.onclick = () => { sumTab = b.dataset.sumTab; renderSummarize(); });
+    $('csSumExpBtn').onclick = exportSummarizeExcel;
     $('csExpBtn').onclick = exportExcel;
     $('csBd').onchange = () => { cfg.targetMode = $('csBd').value; saveCfg(cfg); renderRows(); };
     ['csWh','csReg'].forEach(id => $(id).onchange = applyFilter);
@@ -280,7 +264,7 @@
     $('csBody').innerHTML = `<tr><td colspan="39" class="p-4 text-center text-slate-500">Memuat cust_detail, L3M &amp; realisasi ${esc(cfg.period)}...</td></tr>`;
     try {
       const custP = (!force && rows.length) ? Promise.resolve(null) : fetch(`${API_BASE}/api/cust_detail`, { cache:'no-store' }).then(r => r.json()).catch(() => ({}));
-      const [custJson] = await Promise.all([custP, loadSalesTxSets(force), (!Object.keys(l3mOutletMap).length || force) ? loadL3mByOutlet() : Promise.resolve(), (!tgUsers.length || force) ? loadTargetGoalRef() : Promise.resolve()]);
+      const [custJson] = await Promise.all([custP, loadSalesTxSets(force), (!Object.keys(l3mOutletMap).length || force) ? loadL3mByOutlet() : Promise.resolve(), (!Object.keys(regToLeader).length || force) ? loadLeaderMap() : Promise.resolve()]);
       if (custJson) {
         rows = extractList(custJson).map(normRow).filter(x => x.customer || x.company !== '-');
         $('csWh').innerHTML = `<option value="ALL">ALL</option>` + [...new Set(rows.map(x => x.wh).filter(Boolean))].sort().map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join('');
@@ -336,106 +320,125 @@
         ${gCells(l3mOutletMap[r.customer] || {}, txBioMap[r.customer] || {})}
       </tr>`;
     }).join('') || `<tr><td colspan="39" class="p-4 text-center text-slate-400">Tidak ada outlet sesuai filter.</td></tr>`;
-    const tg = calcGoalByWhReg();
-    $('csSummary').innerHTML = `<span>Outlet: ${Math.min(renderLimit, filtered.length)}/${filtered.length} (Master ${rows.length}) | <span class="text-emerald-700">Active: ${fmtPct(cntOA, filtered.length)}</span> | <span class="text-emerald-700">TSPM: ${fmtPct(cntTA, filtered.length)}</span> | L3M: ${esc(l3mLabel)} | TX: ${txRawCount.toLocaleString('id-ID')} [${txSrc}]</span><span class="px-2 py-0.5 rounded-xs text-white" style="background:#15803d;">TGT: ${fmtBio(tFac)} • ACH: ${fmtBio(aFac)} • GAP: ${fmtBio(aFac - tFac)} | Goal: ${fmtBio(tg.fac)}</span>`;
+    $('csSummary').innerHTML = `<span>Outlet: ${Math.min(renderLimit, filtered.length)}/${filtered.length} (Master ${rows.length}) | <span class="text-emerald-700">Active: ${fmtPct(cntOA, filtered.length)}</span> | <span class="text-emerald-700">TSPM: ${fmtPct(cntTA, filtered.length)}</span> | L3M: ${esc(l3mLabel)} | TX: ${txRawCount.toLocaleString('id-ID')} [${txSrc}]</span><span class="px-2 py-0.5 rounded-xs text-white" style="background:#15803d;">TGT: ${fmtBio(tFac)} • ACH: ${fmtBio(aFac)} • GAP: ${fmtBio(aFac - tFac)}</span>`;
   }
 
   function renderSummarize() {
-    const isLdr = sumTab === 'leader', div = BD_DIV[cfg.targetMode] || 1;
-    $('csSumTitle').textContent = `Σ Summarize — ${isLdr ? 'By Leader' : 'By Region'} (${cfg.period} • ${cfg.targetMode})`;
-    $('csSumModal').querySelectorAll('[data-sum-tab]').forEach(b => {
-      const act = b.dataset.sumTab === sumTab;
-      b.style.background = act ? '#2B547E' : '#ffffff'; b.style.color = act ? '#ffffff' : '#1e3a5f';
-      b.style.border = `1px solid ${act ? '#1E3A5F' : '#cbd5e1'}`;
-    });
+    const div = BD_DIV[cfg.targetMode] || 1, TOTAL_COLS = 37;
+    $('csSumTitle').textContent = `Σ Summarize — Daily Callsheet (${cfg.period} • ${cfg.targetMode})`;
     const stWh = 'position:sticky;left:0px;z-index:30;width:110px;min-width:110px;';
     const stLbl = 'position:sticky;left:110px;z-index:30;width:130px;min-width:130px;box-shadow:2px 0 4px rgba(15,23,42,.12);border-right:2px solid #94a3b8;';
+
     $('csSumHead').innerHTML = `<tr>
       <th rowspan="2" class="px-2 py-1 border-r border-b border-[#a5b7cd] text-left" style="${stWh}background:#dce6f2;">WH</th>
-      <th rowspan="2" class="px-2 py-1 border-b border-[#a5b7cd] text-left" style="${stLbl}background:#dce6f2;">${isLdr ? 'LEADER' : 'REGION'}</th>
+      <th rowspan="2" class="px-2 py-1 border-b border-[#a5b7cd] text-left" style="${stLbl}background:#dce6f2;">REGION / LEADER / CH</th>
       <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">RO</th>
       <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">%OUTLET<br>ACTIVE</th>
       <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">%TSPM<br>ACTIVE</th>
       ${GROUPS.map(g => `<th colspan="3" class="px-1.5 py-0.5 border-r border-b border-[#a5b7cd] text-center" style="${g.tot ? 'background:#dcfce7;color:#065f46;' : ''}">${g.l}</th>`).join('')}
-      <th colspan="2" class="px-1.5 py-0.5 border-r border-b border-[#a5b7cd] text-center" style="background:#e0f2fe;color:#0c4a6e;">Volume Contribution</th>
-      <th rowspan="2" class="px-1.5 py-1 border-b border-[#a5b7cd] text-right">GOAL</th>
+      <th colspan="2" class="px-1.5 py-0.5 border-b border-[#a5b7cd] text-center" style="background:#e0f2fe;color:#0c4a6e;">Volume Contribution</th>
     </tr><tr class="text-[8.5px]" style="background:#f1f5f9;">
       ${GROUPS.map(g => { const bg = g.tot ? 'background:#dcfce7;color:#065f46;' : ''; return `<th class="px-1 py-0.5 border-r border-[#cbd5e1]" style="${bg}">TGT</th><th class="px-1 py-0.5 border-r border-[#cbd5e1]" style="${bg}">ACH</th><th class="px-1 py-0.5 border-r border-[#a5b7cd]" style="${bg}">GAP</th>`; }).join('')}
       <th class="px-1 py-0.5 border-r border-[#cbd5e1]" style="background:#e0f2fe;color:#0c4a6e;">%TSPM</th>
-      <th class="px-1 py-0.5 border-r border-[#a5b7cd]" style="background:#e0f2fe;color:#0c4a6e;">%PARTNER</th>
+      <th class="px-1 py-0.5" style="background:#e0f2fe;color:#0c4a6e;">%PARTNER</th>
     </tr>`;
-    const newAgg = (wh = '', label = '') => ({ wh, label, cnt:0, act:0, tspm:0, t:zeroBio(), a:zeroBio(), goal:0 });
-    const vcPct = o => { const src = sumFac(o.a) > 0 ? o.a : o.t, tot = sumFac(src); return [fmtPct(src.TSPM, tot), fmtPct(src.PARTNER, tot)]; };
-    const map = new Map(), grand = newAgg();
+
+    const newAgg = (c1 = '', c2 = '') => ({ c1, c2, cnt:0, act:0, tspm:0, t:zeroBio(), a:zeroBio() });
+    const addAgg = (g, r, tO, aO) => {
+      g.cnt++; if (isOutletActive(r)) g.act++; if (isTspmActive(r)) g.tspm++;
+      [...FAC_KEYS, ...FAM_KEYS].forEach(c => { g.t[c] += n(tO[c]); g.a[c] += n(aO[c]); });
+    };
+    // Volume Contribution MURNI dari ACH
+    const vcPct = o => { const tot = sumFac(o.a); return [fmtPct(o.a.TSPM, tot), fmtPct(o.a.PARTNER, tot)]; };
+
+    const regMap = new Map(), ldrMap = new Map(), chMap = new Map(), grand = newAgg('TOTAL AMO', '');
     filtered.forEach(r => {
-      const label = isLdr ? (r.leader || regToLeader[r.region.toUpperCase()] || '-') : r.region, k = `${r.wh}||${label}`;
-      if (!map.has(k)) map.set(k, newAgg(r.wh, label));
-      const g = map.get(k), tO = l3mOutletMap[r.customer] || {}, aO = txBioMap[r.customer] || {};
-      g.cnt++; grand.cnt++;
-      if (isOutletActive(r)) { g.act++; grand.act++; }
-      if (isTspmActive(r)) { g.tspm++; grand.tspm++; }
-      [...FAC_KEYS, ...FAM_KEYS].forEach(c => { g.t[c] += n(tO[c]); g.a[c] += n(aO[c]); grand.t[c] += n(tO[c]); grand.a[c] += n(aO[c]); });
+      const tO = l3mOutletMap[r.customer] || {}, aO = txBioMap[r.customer] || {};
+      const rk = `${r.wh}||${r.region}`; if (!regMap.has(rk)) regMap.set(rk, newAgg(r.wh, r.region));
+      const ldr = r.leader || regToLeader[r.region.toUpperCase()] || '-'; if (!ldrMap.has(ldr)) ldrMap.set(ldr, newAgg('BY LEADER', ldr));
+      const ch = r.ch || '-'; if (!chMap.has(ch)) chMap.set(ch, newAgg('BY CH', ch));
+      addAgg(regMap.get(rk), r, tO, aO); addAgg(ldrMap.get(ldr), r, tO, aO); addAgg(chMap.get(ch), r, tO, aO); addAgg(grand, r, tO, aO);
     });
-    const list = [...map.values()].sort((a, b) => a.wh.localeCompare(b.wh) || a.label.localeCompare(b.label));
-    const subRowHtml = (s) => {
-      const [vpT, vpP] = vcPct(s);
-      return `<tr class="font-extrabold text-white" style="background:#1e3a5f;border-top:1px solid #0f172a;border-bottom:2px solid #0f172a;">
-        <td colspan="2" class="px-2 py-1" style="position:sticky;left:0;z-index:6;background:#1e3a5f;border-right:2px solid #0f172a;">SUBTOTAL ${esc(s.wh)}</td>
-        <td class="px-1.5 py-1 border-r border-[#334155] text-right font-mono">${s.cnt}</td>
-        <td class="px-1.5 py-1 border-r border-[#334155] text-right font-mono">${fmtPct(s.act, s.cnt)}</td>
-        <td class="px-1.5 py-1 border-r border-[#334155] text-right font-mono">${fmtPct(s.tspm, s.cnt)}</td>
+
+    sumExportData = [['WH','REGION / LEADER / CH','RO','%OUTLET ACTIVE','%TSPM ACTIVE', ...GROUPS.flatMap(g => [`${g.l} TGT`,`${g.l} ACH`,`${g.l} GAP`]), 'VC %TSPM (ACH)','VC %PARTNER (ACH)']];
+    const pushExp = (c1, c2, o) => {
+      const [vpT, vpP] = vcPct(o);
+      sumExportData.push([c1, c2, o.cnt, fmtPct(o.act, o.cnt), fmtPct(o.tspm, o.cnt), ...GROUPS.flatMap(gr => { const t = gVal(o.t, gr.k) / div, a = gVal(o.a, gr.k); return [t.toFixed(2), a.toFixed(2), (a - t).toFixed(2)]; }), vpT, vpP]);
+    };
+
+    const makeRow = (o, bg, tc, totBg, isMerge = false, labelTxt = '') => {
+      const [vpT, vpP] = vcPct(o);
+      return `<tr style="background:${bg};${tc}">
+        ${isMerge
+          ? `<td colspan="2" class="px-2 py-1 font-extrabold" style="position:sticky;left:0;z-index:6;background:${bg};border-right:2px solid #0f172a;">${esc(labelTxt)}</td>`
+          : `<td class="px-2 py-0.5 border-r" style="${stWh.replace('z-index:30','z-index:5')}background:${bg};">${esc(o.c1)}</td><td class="px-2 py-0.5 font-bold" style="${stLbl.replace('z-index:30','z-index:5')}background:${bg};">${esc(o.c2)}</td>`}
+        <td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono">${o.cnt}</td>
+        <td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold">${fmtPct(o.act, o.cnt)}</td>
+        <td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold">${fmtPct(o.tspm, o.cnt)}</td>
         ${GROUPS.map(gr => {
-          const t = gVal(s.t, gr.k) / div, a = gVal(s.a, gr.k), gp = a - t, tb = gr.tot ? 'background:#16345d;color:#fde68a;' : '';
-          return `<td class="px-1 py-1 border-r border-[#334155] text-right font-mono" style="${tb}">${fmtBio(t)}</td><td class="px-1 py-1 border-r border-[#334155] text-right font-mono" style="${tb}">${fmtBio(a)}</td><td class="px-1 py-1 border-r border-[#334155] text-right font-mono" style="${tb}">${fmtBio(gp)}</td>`;
+          const t = gVal(o.t, gr.k) / div, a = gVal(o.a, gr.k), gp = a - t;
+          const tb = gr.tot ? totBg : '', gc = isMerge ? '' : (gp >= 0 ? 'color:#059669;' : 'color:#dc2626;');
+          return `<td class="px-1 py-0.5 border-r border-slate-300/60 text-right font-mono" style="${tb}">${fmtBio(t)}</td><td class="px-1 py-0.5 border-r border-slate-300/60 text-right font-mono" style="${tb}">${fmtBio(a)}</td><td class="px-1 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold" style="${tb}${gc}">${fmtBio(gp)}</td>`;
         }).join('')}
-        <td class="px-1 py-1 border-r border-[#334155] text-right font-mono" style="background:#0c4a6e;color:#bae6fd;">${vpT}</td>
-        <td class="px-1 py-1 border-r border-[#334155] text-right font-mono" style="background:#0c4a6e;color:#bae6fd;">${vpP}</td>
-        <td class="px-1.5 py-1 text-right font-mono">${fmtBio(s.goal)}</td>
+        <td class="px-1 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold" style="${isMerge ? 'background:#0c4a6e;color:#bae6fd;' : 'background:#f0f9ff;color:#0369a1;'}">${vpT}</td>
+        <td class="px-1 py-0.5 text-right font-mono font-bold" style="${isMerge ? 'background:#0c4a6e;color:#bae6fd;' : 'background:#f0f9ff;color:#0369a1;'}">${vpP}</td>
       </tr>`;
     };
+    const spacer = () => `<tr style="height:18px;background:#eef3f8;"><td colspan="${TOTAL_COLS}"></td></tr>`;
+    const secBanner = txt => `<tr style="background:#1e3a5f;color:#ffffff;"><td colspan="${TOTAL_COLS}" class="px-2 py-1 font-extrabold tracking-wide" style="position:sticky;left:0;">${esc(txt)}</td></tr>`;
+
+    // 1. Summary By Region + Subtotal By WH + Total AMO
+    const regList = [...regMap.values()].sort((a, b) => a.c1.localeCompare(b.c1) || a.c2.localeCompare(b.c2));
     let html = '', whSub = null;
-    list.forEach((g, ri) => {
-      if (whSub && whSub.wh !== g.wh) { html += subRowHtml(whSub); whSub = null; }
-      if (!whSub) whSub = newAgg(g.wh);
-      const goal = (isLdr ? calcGoalByLeader(g.label) : calcGoalByWhReg(g.wh, g.label)).fac;
-      grand.goal += goal; whSub.goal += goal;
+    regList.forEach((g, ri) => {
+      if (whSub && whSub.c1 !== g.c1) {
+        html += makeRow(whSub, '#1e3a5f', 'color:#ffffff;font-weight:800;', 'background:#16345d;color:#fde68a;', true, `SUBTOTAL ${whSub.c1}`);
+        pushExp(`SUBTOTAL ${whSub.c1}`, '', whSub);
+        whSub = null;
+      }
+      if (!whSub) whSub = newAgg(g.c1);
       whSub.cnt += g.cnt; whSub.act += g.act; whSub.tspm += g.tspm;
       [...FAC_KEYS, ...FAM_KEYS].forEach(c => { whSub.t[c] += g.t[c]; whSub.a[c] += g.a[c]; });
-      const bg = isLdr ? '#1d4b8a' : (ri % 2 ? '#f8fafc' : '#ffffff'), tc = isLdr ? 'color:#ffffff;font-weight:700;' : '';
-      const [vpT, vpP] = vcPct(g);
-      html += `<tr style="background:${bg};${tc}">
-        <td class="px-2 py-0.5 border-r" style="${stWh.replace('z-index:30','z-index:5')}background:${bg};">${esc(g.wh)}</td>
-        <td class="px-2 py-0.5 font-bold" style="${stLbl.replace('z-index:30','z-index:5')}background:${bg};">${esc(g.label)}</td>
-        <td class="px-1.5 py-0.5 border-r text-right font-mono">${g.cnt}</td>
-        <td class="px-1.5 py-0.5 border-r text-right font-mono font-bold">${fmtPct(g.act, g.cnt)}</td>
-        <td class="px-1.5 py-0.5 border-r text-right font-mono font-bold">${fmtPct(g.tspm, g.cnt)}</td>
-        ${GROUPS.map(gr => {
-          const t = gVal(g.t, gr.k) / div, a = gVal(g.a, gr.k), gp = a - t;
-          const tb = gr.tot ? (isLdr ? 'background:#16345d;color:#fde68a;font-weight:800;' : 'background:#dcfce7;color:#065f46;font-weight:800;') : '';
-          return `<td class="px-1 py-0.5 border-r text-right font-mono" style="${tb}">${fmtBio(t)}</td><td class="px-1 py-0.5 border-r text-right font-mono" style="${tb}">${fmtBio(a)}</td><td class="px-1 py-0.5 border-r text-right font-mono font-bold" style="${tb}${isLdr ? '' : (gp >= 0 ? 'color:#059669;' : 'color:#dc2626;')}">${fmtBio(gp)}</td>`;
-        }).join('')}
-        <td class="px-1 py-0.5 border-r text-right font-mono font-bold" style="${isLdr ? '' : 'background:#f0f9ff;color:#0369a1;'}">${vpT}</td>
-        <td class="px-1 py-0.5 border-r text-right font-mono font-bold" style="${isLdr ? '' : 'background:#f0f9ff;color:#0369a1;'}">${vpP}</td>
-        <td class="px-1.5 py-0.5 text-right font-mono">${fmtBio(goal)}</td>
-      </tr>`;
+      html += makeRow(g, ri % 2 ? '#f8fafc' : '#ffffff', '', 'background:#dcfce7;color:#065f46;font-weight:800;');
+      pushExp(g.c1, g.c2, g);
     });
-    if (whSub) html += subRowHtml(whSub);
-    $('csSumBody').innerHTML = html || `<tr><td colspan="38" class="p-4 text-center text-slate-400">Tidak ada data.</td></tr>`;
-    const [gVpT, gVpP] = vcPct(grand);
-    $('csSumFoot').innerHTML = `<tr class="font-extrabold text-white" style="background:#15803d;">
-      <td colspan="2" class="px-2 py-1" style="position:sticky;left:0;z-index:30;background:#15803d;border-right:2px solid #14532d;">★ TOTAL AMO (${list.length} ${isLdr ? 'Leader' : 'Region'})</td>
-      <td class="px-1.5 py-1 border-r border-[#14532d] text-right font-mono">${grand.cnt}</td>
-      <td class="px-1.5 py-1 border-r border-[#14532d] text-right font-mono">${fmtPct(grand.act, grand.cnt)}</td>
-      <td class="px-1.5 py-1 border-r border-[#14532d] text-right font-mono">${fmtPct(grand.tspm, grand.cnt)}</td>
-      ${GROUPS.map(gr => {
-        const t = gVal(grand.t, gr.k) / div, a = gVal(grand.a, gr.k), gp = a - t;
-        const tb = gr.tot ? 'background:#166534;color:#fef08a;' : '';
-        return `<td class="px-1 py-1 border-r border-[#14532d] text-right font-mono" style="${tb}">${fmtBio(t)}</td><td class="px-1 py-1 border-r border-[#14532d] text-right font-mono" style="${tb}">${fmtBio(a)}</td><td class="px-1 py-1 border-r border-[#14532d] text-right font-mono" style="${tb}">${fmtBio(gp)}</td>`;
-      }).join('')}
-      <td class="px-1 py-1 border-r border-[#14532d] text-right font-mono" style="background:#166534;color:#fef08a;">${gVpT}</td>
-      <td class="px-1 py-1 border-r border-[#14532d] text-right font-mono" style="background:#166534;color:#fef08a;">${gVpP}</td>
-      <td class="px-1.5 py-1 text-right font-mono">${fmtBio(grand.goal)}</td>
-    </tr>`;
+    if (whSub) {
+      html += makeRow(whSub, '#1e3a5f', 'color:#ffffff;font-weight:800;', 'background:#16345d;color:#fde68a;', true, `SUBTOTAL ${whSub.c1}`);
+      pushExp(`SUBTOTAL ${whSub.c1}`, '', whSub);
+    }
+    html += makeRow(grand, '#15803d', 'color:#ffffff;font-weight:800;', 'background:#166534;color:#fef08a;', true, `★ TOTAL AMO (${regList.length} Region)`);
+    pushExp(`TOTAL AMO (${regList.length} Region)`, '', grand);
+
+    // 2. Space 1 baris + Summary By Leader
+    const ldrList = [...ldrMap.values()].sort((a, b) => a.c2.localeCompare(b.c2));
+    html += spacer() + secBanner('▸ SUMMARY BY LEADER');
+    sumExportData.push([], ['SUMMARY BY LEADER']);
+    ldrList.forEach((g, i) => {
+      html += makeRow(g, i % 2 ? '#eff6ff' : '#ffffff', '', 'background:#dcfce7;color:#065f46;font-weight:800;');
+      pushExp('BY LEADER', g.c2, g);
+    });
+    html += makeRow(grand, '#15803d', 'color:#ffffff;font-weight:800;', 'background:#166534;color:#fef08a;', true, `TOTAL BY LEADER (${ldrList.length})`);
+    pushExp(`TOTAL BY LEADER (${ldrList.length})`, '', grand);
+
+    // 3. Space 1 baris + Summary By CH
+    const chList = [...chMap.values()].sort((a, b) => a.c2.localeCompare(b.c2));
+    html += spacer() + secBanner('▸ SUMMARY BY CH');
+    sumExportData.push([], ['SUMMARY BY CH']);
+    chList.forEach((g, i) => {
+      html += makeRow(g, i % 2 ? '#f8fafc' : '#ffffff', '', 'background:#dcfce7;color:#065f46;font-weight:800;');
+      pushExp('BY CH', g.c2, g);
+    });
+    html += makeRow(grand, '#15803d', 'color:#ffffff;font-weight:800;', 'background:#166534;color:#fef08a;', true, `TOTAL BY CH (${chList.length})`);
+    pushExp(`TOTAL BY CH (${chList.length})`, '', grand);
+
+    $('csSumBody').innerHTML = regList.length ? html : `<tr><td colspan="${TOTAL_COLS}" class="p-4 text-center text-slate-400">Tidak ada data.</td></tr>`;
+  }
+
+  function exportSummarizeExcel() {
+    if (!sumExportData.length) renderSummarize();
+    const csv = sumExportData.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type:'text/csv;charset=utf-8;' }));
+    a.download = `Daily_Callsheet_Summarize_${cfg.period}.csv`; a.click();
   }
 
   function exportExcel() {

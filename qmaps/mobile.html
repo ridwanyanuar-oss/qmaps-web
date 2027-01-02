@@ -455,23 +455,28 @@ async function enterMobileApp(u) {
 
 (function initMobileBackExitGuard() {
   const modal = $('qmExitModal'); let allowExit = false;
-  const trap = () => { if (!history.state?.qmGuard) history.pushState({ qmGuard: true }, '', location.href); };
-  const resetGuard = () => { allowExit = false; modal?.classList.remove('show'); trap(); };
-  resetGuard();
-  window.addEventListener('pageshow', resetGuard);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) resetGuard(); });
+  const arm = () => {
+    allowExit = false; modal?.classList.remove('show');
+    if (history.state?.qmGuard) return;
+    history.replaceState({ qmBase: true }, '', location.href);
+    history.pushState({ qmGuard: true }, '', location.href);
+  };
+  arm();
+  window.addEventListener('pageshow', e => e.persisted ? location.reload() : arm());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && allowExit) location.reload(); });
   window.addEventListener('popstate', () => {
     if (allowExit) return;
-    if ($('qmapsFaceAuthModal')) { closeFaceModalBack(); return trap(); }
+    if ($('qmapsFaceAuthModal')) { closeFaceModalBack(); return history.pushState({ qmGuard: true }, '', location.href); }
     const win = $('winApp');
-    if (win && !win.classList.contains('closed')) { win.classList.add('closed'); return trap(); }
-    trap(); modal?.classList.add('show');
+    if (win && !win.classList.contains('closed')) { win.classList.add('closed'); return history.pushState({ qmGuard: true }, '', location.href); }
+    history.pushState({ qmGuard: true }, '', location.href); modal?.classList.add('show');
   });
-  $('qmExitNo')?.addEventListener('click', () => { modal?.classList.remove('show'); trap(); });
+  $('qmExitNo')?.addEventListener('click', () => modal?.classList.remove('show'));
   $('qmExitYes')?.addEventListener('click', () => {
     modal?.classList.remove('show'); allowExit = true;
-    if (window.AndroidApp?.exit) { setTimeout(() => { allowExit = false; }, 1000); return window.AndroidApp.exit(); }
-    history.go(-2); setTimeout(() => { window.close(); allowExit = false; }, 250);
+    if (window.AndroidApp?.exit) return window.AndroidApp.exit();
+    window.close(); history.go(-Math.max(1, history.length - 1));
+    setTimeout(() => { if (!document.hidden) location.replace('about:blank'); }, 200);
   });
 })();
 

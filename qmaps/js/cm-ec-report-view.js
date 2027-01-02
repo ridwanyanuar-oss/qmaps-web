@@ -36,6 +36,7 @@
   const formatProperAmo = a => { const r = String(a || '').trim(); return (!r || r === '-') ? 'Banjarmasin' : toTitleCaseWords(r); };
   const parseNum = v => { if (typeof v === 'number') return Number.isFinite(v) ? v : 0; const s = String(v ?? '').trim(); if (!s) return 0; const n = Number(/,\d{1,4}$/.test(s) && !s.includes('.') ? s.replace(',', '.') : s.replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
   const compareWhOrder = (a, b) => { const ia = ALLOWED_WH_LIST.indexOf(a), ib = ALLOWED_WH_LIST.indexOf(b); return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib); };
+  const ensureXlsxLoaded = () => window.XLSX ? Promise.resolve(window.XLSX) : new Promise((ok, fail) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = () => ok(window.XLSX); s.onerror = () => fail(new Error('Gagal memuat SheetJS dari CDN.')); document.head.appendChild(s); });
   function normalizeDateParts(raw) {
     if (typeof raw === 'number' && raw > 25000) { const d = new Date(Math.round((raw - 25569) * 86400 * 1000)); if (!isNaN(d)) { const iso = d.toISOString().slice(0, 10), [y, mo, da] = iso.split('-'); return { display:`${da}/${mo}/${y}`, iso, ym:`${y}-${mo}` }; } }
     const s = String(raw || '').trim(); if (!s) return { display:'-', iso:'', ym:'' };
@@ -176,7 +177,7 @@
       if (/\.csv$/i.test(file.name)) {
         matrix = parseCsvText(await file.text());
       } else {
-        if (!window.XLSX) throw new Error('Library XLSX belum dimuat di halaman ini. Gunakan file .csv atau muat SheetJS (xlsx).');
+        await ensureXlsxLoaded();
         const wb = window.XLSX.read(await file.arrayBuffer(), { type:'array', cellDates:false });
         const sheetName = wb.SheetNames.find(s => /cm[_\s-]?ec/i.test(s)) || wb.SheetNames[0];
         matrix = window.XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header:1, defval:'', raw:true });

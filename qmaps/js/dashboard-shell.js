@@ -5,7 +5,7 @@
 (function () {
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
 
-  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202701020002';
+  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202701020003';
   const SPEC_ALLOWED_NIK = '20210005';
   let holoBaseAudio = null, portalSparkCanvas = null, portalSparkCtx = null, portalSparks = [], portalSparkRafId = null;
   let __clickCombo = 0, __lastComboTs = 0, __activeSyncTasks = 0, __logoSparkTimer = null;
@@ -258,7 +258,7 @@
                     <div onclick="toggleSidebarMenuGroup('fieldOperationSubmenu','fieldOperationToggleIcon',this)" class="gnis-tree-group-bar"><span id="fieldOperationToggleIcon" class="gnis-pm-icon">+</span><span class="whitespace-nowrap">Field Operation MNT.</span></div>
                     <ul id="fieldOperationSubmenu" class="gnis-tree-leaf-list hidden">
                       <li><button type="button" data-sidebar-leaf="utama" onclick="selectSidebarLeaf(this); switchTab('utama'); window.playEarthToUserZoomIntro?.(true);" class="gnis-tree-node is-active w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Live Map Tracking</span></button></li>
-                      <li><button type="button" data-sidebar-leaf="callsheet" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openCallsheetView();" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Callsheet</span></button></li>
+                      <li><button type="button" data-sidebar-leaf="callsheet" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openCallsheetView();" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Daily Callsheet</span></button></li>
                       <li><button type="button" data-sidebar-leaf="target-goal" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openTargetGoalMntView();" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Target Goal MNT.</span></button></li>
                     </ul>
                   </li>

@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: DASHBOARD SHELL & CORE WORKSPACE (SAP UI/UX THEME)
+// QMAPS MODULE: DASHBOARD SHELL & CORE WORKSPACE (CHROMIUM BEVEL GLASS)
 // File: qmaps/js/dashboard-shell.js
 // =========================================================================
 (function () {
@@ -59,11 +59,7 @@
 
   const bindGlobalMenuClickSound = () => {
     if (window.__QMAPS_PORTAL_MENU_AUDIO_BOUND__) return; window.__QMAPS_PORTAL_MENU_AUDIO_BOUND__ = true;
-    document.addEventListener('pointerdown', e => {
-      const btn = e.target?.closest?.('button, [role="button"]');
-      if (!btn || btn.disabled) return;
-      window.playPortalWakeupSound(false, e.clientX, e.clientY, 'click');
-    }, true);
+    document.addEventListener('pointerdown', e => { const btn = e.target?.closest?.('button, [role="button"]'); if (!btn || btn.disabled) return; window.playPortalWakeupSound(false, e.clientX, e.clientY, 'click'); }, true);
   };
   const bindTabVisibilityGuard = () => { if (!window.__QMAPS_VISIBILITY_GUARD_BOUND__) { window.__QMAPS_VISIBILITY_GUARD_BOUND__ = true; document.addEventListener('visibilitychange', () => { if (document.hidden) { window.stopOrgTeamAutoplay?.(false, false); window.QmapsFaceFX?.stopHeartbeatAudio?.(); } }); } };
   const releaseStuckBootOverlay = () => {
@@ -85,17 +81,14 @@
     fetchHookInstalled = true;
     const orig = window.fetch;
     const wrap = function () {
-      updateSyncTaskIndicator(1);
-      const p = orig.apply(this, arguments);
+      updateSyncTaskIndicator(1); const p = orig.apply(this, arguments);
       if (p && typeof p.finally === 'function') return p.finally(() => updateSyncTaskIndicator(-1));
       updateSyncTaskIndicator(-1); return p;
     };
     wrap.__qmapsHooked = true; window.fetch = wrap;
   }
 
-  function setActiveTopRibbon(key = null) {
-    document.querySelectorAll('#topModuleRibbon [data-ribbon-key]').forEach(btn => btn.classList.toggle('is-active', Boolean(key && btn.dataset.ribbonKey === key)));
-  }
+  function setActiveTopRibbon(key = null) { document.querySelectorAll('#topModuleRibbon [data-ribbon-key]').forEach(btn => btn.classList.toggle('is-active', Boolean(key && btn.dataset.ribbonKey === key))); }
   window.setActiveTopRibbon = setActiveTopRibbon;
 
   async function executeInPlaceSync() {
@@ -137,46 +130,48 @@
   window.setActiveLeftStrip = setActiveLeftStrip;
   window.switchLeftSidebarMode = window.switchLeftSidebarMode || setActiveLeftStrip;
 
+  // ===== CHROMIUM BEVEL GLASS THEME (ORIGINAL PALETTE PRESERVED) =====
   const SAP_STYLE_CSS = `
     html,body{margin:0;padding:0;overflow:hidden;width:100%;height:100%;}
     @keyframes sapBubbleFloat{0%,100%{transform:translateY(0) scale(1);opacity:.48;}50%{transform:translateY(-6px) scale(1.08);opacity:.82;}}
-    #appShell.sap-shell{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-height:100dvh;background:#dfe7f1;color:#1b2b44;font-family:Consolas,"Courier New",monospace;overflow:hidden;}
+    #appShell.sap-shell{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-height:100dvh;background:linear-gradient(145deg,#e6edf6 0%,#d7e1ef 55%,#ccd8e8 100%);color:#1b2b44;font-family:Consolas,"Courier New",monospace;overflow:hidden;}
     #appShell .ry-cube-clean-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;cursor:pointer;background:transparent;border:none;box-shadow:none;}
-    #appShell .ry-cube-clean-img{height:22px;width:22px;object-fit:contain;display:block;filter:none;box-shadow:none;background:transparent;}
-    #appShell .sap-topbar{background:linear-gradient(120deg,rgba(12,34,68,.95) 0%,rgba(23,61,116,.9) 48%,rgba(37,99,235,.82) 100%)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid rgba(191,219,254,.45);color:#f1f6fd!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 2px 8px rgba(9,22,46,.22);padding-top:max(7px,env(safe-area-inset-top));}
-    #appShell .sap-bubble{position:absolute;border-radius:9999px;pointer-events:none;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.62),rgba(147,197,253,.18) 58%,rgba(59,130,246,.04) 100%);border:1px solid rgba(255,255,255,.28);box-shadow:inset 0 1px 2px rgba(255,255,255,.42);animation:sapBubbleFloat 5.5s ease-in-out infinite;}
-    #appShell .sap-sync-btn{background:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.10) 100%)!important;border:1px solid rgba(191,219,254,.5)!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25);border-radius:3px;transition:all .15s;}
-    #appShell .sap-sync-btn:hover{background:linear-gradient(180deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,.18) 100%)!important;border-color:#93c5fd!important;}
-    #appShell .sap-ribbon{background:linear-gradient(180deg,#f3f6fb 0%,#e1e9f4 52%,#ced9e8 100%)!important;border-bottom:1px solid #9eb1c8;box-shadow:inset 0 1px 0 #fff,0 1px 2px rgba(15,23,42,.08);overflow:hidden;}
-    #appShell .sap-tile-btn{background:linear-gradient(180deg,#fff 0%,#edf2f8 65%,#dbe4f0 100%)!important;border:1px solid #a9b9cd!important;color:#1e3a5f!important;box-shadow:inset 0 1px 0 #fff,0 1px 1px rgba(15,23,42,.06);border-radius:3px;transition:all .15s;}
-    #appShell .sap-tile-btn:hover{background:linear-gradient(180deg,#fff9e6 0%,#ffeeb8 100%)!important;border-color:#c99a2e!important;color:#1a2d47!important;}
-    #appShell .sap-tile-btn.is-active,#appShell .sap-brand-pill{background:linear-gradient(180deg,#2d64ab 0%,#1d4b8a 55%,#123568 100%)!important;border:1px solid #0e2a54!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.35);}
+    #appShell .ry-cube-clean-img{height:22px;width:22px;object-fit:contain;display:block;filter:drop-shadow(0 1px 1px rgba(15,23,42,.25));background:transparent;}
+    #appShell .sap-topbar{background:linear-gradient(180deg,rgba(44,98,176,.92) 0%,rgba(23,61,116,.94) 47%,rgba(12,34,68,.97) 52%,rgba(19,54,108,.93) 100%)!important;backdrop-filter:blur(16px) saturate(155%);-webkit-backdrop-filter:blur(16px) saturate(155%);border-top:1px solid rgba(255,255,255,.38);border-bottom:1px solid rgba(191,219,254,.55);color:#f1f6fd!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(2,6,23,.55),0 3px 10px rgba(9,22,46,.3);padding-top:max(7px,env(safe-area-inset-top));}
+    #appShell .sap-bubble{position:absolute;border-radius:9999px;pointer-events:none;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.68),rgba(147,197,253,.2) 58%,rgba(59,130,246,.05) 100%);border:1px solid rgba(255,255,255,.34);box-shadow:inset 0 1px 2px rgba(255,255,255,.52);animation:sapBubbleFloat 5.5s ease-in-out infinite;}
+    #appShell .sap-sync-btn{background:linear-gradient(180deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.14) 48%,rgba(148,187,233,.1) 52%,rgba(255,255,255,.2) 100%)!important;border:1px solid rgba(219,234,254,.6)!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(12,34,68,.4),0 1px 3px rgba(2,6,23,.28);border-radius:3px;transition:all .15s;}
+    #appShell .sap-sync-btn:hover{background:linear-gradient(180deg,rgba(255,255,255,.44) 0%,rgba(255,255,255,.22) 48%,rgba(147,197,253,.18) 52%,rgba(255,255,255,.28) 100%)!important;border-color:#bae6fd!important;}
+    #appShell .sap-sync-btn:active{box-shadow:inset 0 1px 3px rgba(2,6,23,.45);transform:translateY(.5px);}
+    #appShell .sap-ribbon{background:linear-gradient(180deg,rgba(255,255,255,.94) 0%,rgba(235,241,249,.92) 46%,rgba(206,219,235,.94) 50%,rgba(220,230,243,.95) 100%)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid rgba(255,255,255,.9);border-bottom:1px solid #8ea3be;box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(255,255,255,.5),0 2px 6px rgba(15,23,42,.12);overflow:hidden;}
+    #appShell .sap-tile-btn{background:linear-gradient(180deg,#ffffff 0%,#f1f5fb 46%,#d8e3f0 51%,#e7eef7 100%)!important;border:1px solid #96abc4!important;color:#1e3a5f!important;box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(148,163,184,.35),0 1px 2px rgba(15,23,42,.1);border-radius:3px;transition:all .14s;}
+    #appShell .sap-tile-btn:hover{background:linear-gradient(180deg,#fffdf2 0%,#fff4cc 46%,#ffe69c 51%,#fff0bd 100%)!important;border-color:#c99a2e!important;color:#132a47!important;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(198,152,42,.25);}
+    #appShell .sap-tile-btn.is-active,#appShell .sap-brand-pill{background:linear-gradient(180deg,#4480cc 0%,#2459a0 46%,#123568 51%,#1e4d8e 100%)!important;border:1px solid #0e2a54!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.48),inset 0 -1px 0 rgba(2,6,23,.45),0 1px 3px rgba(12,34,68,.28);}
     #appShell .sap-tile-btn .sap-arrow{color:#1d4b8a;}
     #appShell .sap-tile-btn.is-active .sap-arrow{color:#bae6fd;}
-    #appShell .sap-strip{width:24px!important;background:linear-gradient(180deg,#2a5c9e 0%,#173d74 52%,#0f2952 100%);border-right:1px solid #0c2244;}
-    #appShell .sap-strip .gnis-vertical-strip{width:20px!important;padding:8px 0!important;display:flex!important;align-items:center!important;justify-content:center!important;font-size:11px!important;line-height:1!important;white-space:nowrap!important;color:#dbeafe!important;background:transparent!important;border:1px solid transparent;border-radius:2px;box-sizing:border-box;}
-    #appShell .sap-strip .gnis-vertical-strip:hover{background:rgba(255,255,255,.14)!important;color:#fff!important;}
-    #appShell .sap-strip .gnis-vertical-strip.is-strip-active{background:linear-gradient(180deg,#e9f1fb 0%,#cddcf0 100%)!important;color:#123462!important;border-color:#7d9abf!important;box-shadow:inset 0 1px 0 #fff;}
-    #appShell .sap-sidebar{background:linear-gradient(180deg,#1d5091 0%,#153c73 48%,#0d274d 100%);border-right:1px solid #8ea3bd;color:#eaf2fc;}
-    #appShell .sap-sidebar-search{background:linear-gradient(180deg,#255ba1 0%,#1a4680 100%);border-bottom:1px solid rgba(255,255,255,.18);}
-    #appShell .sap-sidebar-head{background:linear-gradient(180deg,#133564 0%,#0f2a50 100%);border-bottom:1px solid rgba(255,255,255,.16);color:#f8fafc;}
+    #appShell .sap-strip{width:24px!important;background:linear-gradient(90deg,#2e63a8 0%,#18407a 46%,#0f2952 58%,#163a70 100%);border-right:1px solid #0c2244;box-shadow:inset -1px 0 0 rgba(191,219,254,.22),inset 1px 0 0 rgba(255,255,255,.18);}
+    #appShell .sap-strip .gnis-vertical-strip{width:20px!important;padding:8px 0!important;display:flex!important;align-items:center!important;justify-content:center!important;font-size:11px!important;line-height:1!important;white-space:nowrap!important;color:#dbeafe!important;background:transparent!important;border:1px solid transparent;border-radius:2px;box-sizing:border-box;transition:all .14s;}
+    #appShell .sap-strip .gnis-vertical-strip:hover{background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.08))!important;border-color:rgba(255,255,255,.24);color:#fff!important;}
+    #appShell .sap-strip .gnis-vertical-strip.is-strip-active{background:linear-gradient(90deg,#f8fbff 0%,#dde8f7 50%,#c6d7ee 100%)!important;color:#123462!important;border-color:#7d9abf!important;box-shadow:inset 0 1px 0 #fff,inset -1px 0 0 rgba(255,255,255,.65),0 1px 2px rgba(2,6,23,.25);}
+    #appShell .sap-sidebar{background:linear-gradient(180deg,rgba(32,84,152,.96) 0%,rgba(21,60,115,.96) 46%,rgba(13,39,77,.98) 100%);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-right:1px solid #8ea3bd;color:#eaf2fc;box-shadow:inset -1px 0 0 rgba(255,255,255,.18),inset 1px 0 0 rgba(255,255,255,.1),2px 0 8px rgba(15,23,42,.14);}
+    #appShell .sap-sidebar-search{background:linear-gradient(180deg,#306bb5 0%,#1f5191 48%,#163d73 100%);border-bottom:1px solid rgba(191,219,254,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.24);}
+    #appShell .sap-sidebar-head{background:linear-gradient(180deg,#1a447d 0%,#102c56 50%,#0c2347 100%);border-top:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(191,219,254,.24);color:#f8fafc;box-shadow:inset 0 1px 0 rgba(255,255,255,.16);}
     #appShell .sap-tree-wrap,#appShell .sap-tree-wrap *{font-family:Consolas,"Courier New",monospace!important;}
     #appShell .sap-tree-wrap{background:transparent!important;color:#eaf2fc!important;font-size:11px!important;line-height:1.3!important;}
     #appShell .sap-tree-wrap .gnis-tree-sub{padding-left:6px!important;margin-left:2px!important;}
     #appShell .sap-tree-wrap .gnis-tree-leaf-list{padding-left:7px!important;margin-left:2px!important;}
     #appShell .sap-tree-wrap .gnis-tree-node{color:#dbeafe!important;font-size:11px!important;border-radius:2px;padding:2px 3px;border:1px solid transparent;gap:4px!important;}
-    #appShell .sap-tree-wrap .gnis-tree-node:hover{background:rgba(255,255,255,.14)!important;color:#fff!important;}
-    #appShell .sap-tree-wrap .gnis-tree-node.is-active{background:linear-gradient(180deg,#fff 0%,#e5eef9 100%)!important;color:#10305e!important;border-color:#88a4c7!important;font-weight:700;box-shadow:inset 0 1px 0 #fff;}
-    #appShell .sap-tree-wrap .gnis-tree-group-bar{background:rgba(255,255,255,.08)!important;color:#f1f6fd!important;font-size:11px!important;border:1px solid rgba(255,255,255,.12);border-radius:2px;padding:2px 4px;margin-bottom:2px;font-weight:700;gap:4px!important;}
-    #appShell .sap-tree-wrap .gnis-tree-group-bar:hover,#appShell .sap-tree-wrap .gnis-tree-group-bar.is-expanded{background:rgba(255,255,255,.16)!important;color:#fff!important;}
-    #appShell .sap-tree-wrap .gnis-pm-icon{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:#fff;width:12px;height:12px;line-height:10px;display:inline-flex;align-items:center;justify-content:center;border-radius:2px;font-size:9px;margin-right:1px;flex-shrink:0;}
-    #appShell .sap-tab-bar{background:linear-gradient(180deg,#eef3f9 0%,#dce6f2 55%,#c9d6e7 100%)!important;border-bottom:1px solid #96abc4;color:#16345d!important;box-shadow:inset 0 1px 0 #fff;}
-    #appShell #bottomStatusBar.sap-statusbar{background:linear-gradient(90deg,#0f2952 0%,#173d74 45%,#2a5c9e 100%)!important;border-top:1px solid #4a7db8!important;color:#f1f6fd!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);padding-bottom:max(4px,env(safe-area-inset-bottom));}
-    #appShell #bottomStatusBar .sap-statusbar-btn{background:linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.10) 100%)!important;border:1px solid rgba(191,219,254,.45)!important;color:#fff!important;border-radius:2px;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);transition:background .15s;}
-    #appShell #bottomStatusBar .sap-statusbar-btn:hover{background:linear-gradient(180deg,rgba(255,255,255,.32) 0%,rgba(255,255,255,.18) 100%)!important;}
-    #appShell .sap-btn{background:linear-gradient(180deg,#fffdf4 0%,#f7f9fc 60%,#dce5f0 100%)!important;border:1px solid #8ea3be!important;color:#16345d!important;box-shadow:inset 0 1px 0 #fff;}
-    #appShell .sap-btn:hover{background:linear-gradient(180deg,#fff6d6 0%,#ffe7a3 100%)!important;border-color:#c6982a!important;color:#102a50!important;}
-    #appShell .sap-mobile-nav{background:linear-gradient(90deg,#0f2952 0%,#173d74 50%,#2a5c9e 100%)!important;border-top:1px solid #4a7db8;padding-bottom:max(6px,env(safe-area-inset-bottom));}
+    #appShell .sap-tree-wrap .gnis-tree-node:hover{background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.08))!important;border-color:rgba(191,219,254,.22);color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.2);}
+    #appShell .sap-tree-wrap .gnis-tree-node.is-active{background:linear-gradient(180deg,#fff 0%,#eff4fb 48%,#d8e4f3 52%,#e8f0fa 100%)!important;color:#10305e!important;border-color:#88a4c7!important;font-weight:700;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(2,6,23,.25);}
+    #appShell .sap-tree-wrap .gnis-tree-group-bar{background:linear-gradient(180deg,rgba(255,255,255,.15) 0%,rgba(255,255,255,.07) 50%,rgba(15,41,82,.18) 100%)!important;color:#f1f6fd!important;font-size:11px!important;border:1px solid rgba(191,219,254,.2);border-radius:2px;padding:2px 4px;margin-bottom:2px;font-weight:700;gap:4px!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.18);}
+    #appShell .sap-tree-wrap .gnis-tree-group-bar:hover,#appShell .sap-tree-wrap .gnis-tree-group-bar.is-expanded{background:linear-gradient(180deg,rgba(255,255,255,.24) 0%,rgba(255,255,255,.12) 50%,rgba(15,41,82,.2) 100%)!important;border-color:rgba(191,219,254,.36);color:#fff!important;}
+    #appShell .sap-tree-wrap .gnis-pm-icon{background:linear-gradient(180deg,rgba(255,255,255,.32),rgba(255,255,255,.1));border:1px solid rgba(219,234,254,.45);color:#fff;width:12px;height:12px;line-height:10px;display:inline-flex;align-items:center;justify-content:center;border-radius:2px;font-size:9px;margin-right:1px;flex-shrink:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.4);}
+    #appShell .sap-tab-bar{background:linear-gradient(180deg,rgba(255,255,255,.92) 0%,rgba(227,236,247,.94) 47%,rgba(201,214,231,.96) 52%,rgba(216,227,241,.95) 100%)!important;border-top:1px solid rgba(255,255,255,.85);border-bottom:1px solid #8fa5c1;color:#16345d!important;box-shadow:inset 0 1px 0 #fff,0 1px 3px rgba(15,23,42,.08);}
+    #appShell #bottomStatusBar.sap-statusbar{background:linear-gradient(180deg,#2e63a8 0%,#173d74 47%,#0f2952 52%,#163c73 100%)!important;border-top:1px solid #6b99cf!important;color:#f1f6fd!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(2,6,23,.5);padding-bottom:max(4px,env(safe-area-inset-bottom));}
+    #appShell #bottomStatusBar .sap-statusbar-btn{background:linear-gradient(180deg,rgba(255,255,255,.3) 0%,rgba(255,255,255,.12) 48%,rgba(12,34,68,.15) 52%,rgba(255,255,255,.18) 100%)!important;border:1px solid rgba(191,219,254,.55)!important;color:#fff!important;border-radius:2px;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 1px 2px rgba(2,6,23,.24);transition:background .15s;}
+    #appShell #bottomStatusBar .sap-statusbar-btn:hover{background:linear-gradient(180deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,.22) 100%)!important;}
+    #appShell .sap-btn{background:linear-gradient(180deg,#fffef8 0%,#f1f5fb 46%,#d5e0ee 51%,#e5edf7 100%)!important;border:1px solid #8ea3be!important;color:#16345d!important;box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(148,163,184,.3),0 1px 2px rgba(15,23,42,.09);}
+    #appShell .sap-btn:hover{background:linear-gradient(180deg,#fffaf0 0%,#ffefc2 46%,#ffe08a 51%,#ffeaa8 100%)!important;border-color:#c6982a!important;color:#102a50!important;}
+    #appShell .sap-mobile-nav{background:linear-gradient(180deg,#2e63a8 0%,#173d74 47%,#0f2952 52%,#163c73 100%)!important;border-top:1px solid #6b99cf;box-shadow:inset 0 1px 0 rgba(255,255,255,.32);padding-bottom:max(6px,env(safe-area-inset-bottom));}
     #appShell main{background:#eef3f8;}
     @media (max-width:767px){#appShell #bottomStatusBar.sap-statusbar{padding:3px 8px;font-size:9px;}}
   `;
@@ -315,7 +310,7 @@
           <div id="leftSidebarMyMenuPanel" class="sap-tree-wrap hidden py-1.5 pl-1.5 pr-1 text-[11px] flex-1 overflow-y-auto select-none"><ul class="gnis-tree-root"><li><div onclick="toggleSidebarMenuGroup('myMenuLinksList','myMenuToggleIcon')" class="gnis-tree-node font-bold -ml-[8px] pl-0"><span id="myMenuToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">📁</span><span class="truncate">Monitoring Links</span></div><div id="myMenuLinksList" class="gnis-tree-leaf-list pt-0.5"><p class="text-[9.5px] text-sky-200/80 py-1 px-2">Memuat daftar link...</p></div></li></ul></div>
           <div id="leftSidebarDatabasePanel" class="sap-tree-wrap hidden py-1.5 pl-1.5 pr-1 text-[11px] flex-1 overflow-y-auto select-none"><ul class="gnis-tree-root"><li><div onclick="toggleSidebarMenuGroup('databaseMenuLinksList','dbMenuToggleIcon')" class="gnis-tree-node font-bold -ml-[8px] pl-0"><span id="dbMenuToggleIcon" class="gnis-pm-icon">−</span><span class="text-xs leading-none">🗄️</span><span class="truncate">Database MNT.</span></div><div id="databaseMenuLinksList" class="gnis-tree-leaf-list pt-0.5"><p class="text-[9.5px] text-sky-200/80 py-1 px-2">Siap ditambahkan menu...</p></div></li></ul></div>
         </div>
-        <div class="w-72 shrink-0 mt-auto p-2 bg-[#0b2144]/90 border-t border-white/15 text-[11px] text-sky-100 space-y-0.5"><p class="font-extrabold text-amber-200 truncate" id="dashboardWelcomeName">User Session</p><p id="dashboardRegionPill" class="text-sky-200/90 truncate">TSPM Enterprise</p></div>
+        <div class="w-72 shrink-0 mt-auto p-2 bg-[#0b2144]/90 border-t border-white/15 text-[11px] text-sky-100 space-y-0.5" style="box-shadow:inset 0 1px 0 rgba(255,255,255,.16);"><p class="font-extrabold text-amber-200 truncate" id="dashboardWelcomeName">User Session</p><p id="dashboardRegionPill" class="text-sky-200/90 truncate">TSPM Enterprise</p></div>
       </aside>
 
       <div class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">

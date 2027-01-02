@@ -1,8 +1,20 @@
-
 import { jsonWithCors, getCacheHeader, isAuthorizedAdmin, normKey, cleanProfileUrl } from "../utils.js";
 import { ensureOrgEmailCol, getAllOrgUsers } from "../db.js";
 
+const parseTargets = v => { try { return typeof v === "string" ? v : JSON.stringify(v || {}); } catch { return "{}"; } };
+
 export async function handleOrgUsers(request, env, url, p, m) {
+  if ((p === "/api/org_users/targets" || url.pathname === "/api/org_users/targets") && m === "POST") {
+    try {
+      if (!env?.DB) return jsonWithCors({ success:false, message:"Database D1 tidak tersedia." }, 500);
+      const { items = [] } = await request.json().catch(() => ({}));
+      if (!Array.isArray(items) || !items.length) return jsonWithCors({ success:true, updated:0 });
+      const stmt = env.DB.prepare("UPDATE org_users SET targets_2027=?, updated_at=CURRENT_TIMESTAMP WHERE nik=?");
+      await env.DB.batch(items.filter(it => it?.nik).map(it => stmt.bind(parseTargets(it.targets_2027), String(it.nik).trim())));
+      return jsonWithCors({ success:true, updated:items.length });
+    } catch (e) { return jsonWithCors({ success:false, message:e.message }, 500); }
+  }
+
   const emailMatch = p.match(/^\/api\/users\/([^/]+)\/email$/);
   if (emailMatch && m === "POST") {
     try {
@@ -22,7 +34,7 @@ export async function handleOrgUsers(request, env, url, p, m) {
       await ensureOrgEmailCol(env);
       const nik = decodeURIComponent(url.pathname.replace("/api/users/", "").trim());
       if (!nik) return jsonWithCors({ success:false, message:"NIK wajib diisi." }, 400);
-      const user = await env.DB.prepare(`SELECT nik,name,position,region,wh,amo,unit,whatsapp,COALESCE(email,'') AS email,COALESCE(profile_url,'') AS profileUrl,face_descriptor,allowed_regions,is_supervisor_or_above,updated_at FROM org_users WHERE nik=?`).bind(nik).first();
+      const user = await env.DB.prepare(`SELECT nik,name,position,region,wh,amo,unit,whatsapp,COALESCE(email,'') AS email,COALESCE(profile_url,'') AS profileUrl,face_descriptor,allowed_regions,is_supervisor_or_above,COALESCE(targets_2027,'{}') AS targets_2027,updated_at FROM org_users WHERE nik=?`).bind(nik).first();
       if (user) user.profileUrl = cleanProfileUrl(user.profileUrl);
       return user ? jsonWithCors({ success:true, user }) : jsonWithCors({ success:false, message:"User tidak ditemukan." }, 404);
     } catch (e) { return jsonWithCors({ success:false, message:e.message }, 500); }
@@ -83,8 +95,8 @@ export async function handleOrgUsers(request, env, url, p, m) {
       if (isAdd) {
         if (await env.DB.prepare("SELECT nik FROM org_users WHERE nik=?").bind(nik).first()) return jsonWithCors({ success:false, message:`NIK ${nik} sudah terdaftar!` }, 409);
         const isSup = ["HOD","SPV-WS","SPV-RT","AREA MANAGER","CHIEF ADMIN","FMS"].includes(normKey(b.position)) ? 1 : 0;
-        await env.DB.prepare(`INSERT INTO org_users (nik,amo,wh,chanel,nik_leader,leader,region,name,position,in_out,unit,whatsapp,email,login_date,device_registration,login_location,profile_url,face_descriptor,allowed_regions,is_supervisor_or_above) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-          .bind(nik,String(b.amo||"").trim(),String(b.wh||"").trim(),String(b.chanel||"").trim(),String(b.nik_leader||"").trim(),String(b.leader||"").trim(),String(b.region||"").trim(),String(b.name_sr||b.name||"").trim(),String(b.position||"").trim(),String(b.in_out||"").trim(),String(b.unit||"").trim(),String(b.sr_whatsapp||b.whatsapp||"").trim(),String(b.email||"").trim().toLowerCase(),String(b.login_date||"").trim(),String(b.device_registration||"").trim(),String(b.login_location||"").trim(),cleanProfileUrl(b.profile_url),String(b.face_descriptor||"").trim(),String(b.region||"").trim(),isSup).run();
+        await env.DB.prepare(`INSERT INTO org_users (nik,amo,wh,chanel,nik_leader,leader,region,name,position,in_out,unit,whatsapp,email,login_date,device_registration,login_location,profile_url,face_descriptor,allowed_regions,is_supervisor_or_above,targets_2027) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+          .bind(nik,String(b.amo||"").trim(),String(b.wh||"").trim(),String(b.chanel||"").trim(),String(b.nik_leader||"").trim(),String(b.leader||"").trim(),String(b.region||"").trim(),String(b.name_sr||b.name||"").trim(),String(b.position||"").trim(),String(b.in_out||"").trim(),String(b.unit||"").trim(),String(b.sr_whatsapp||b.whatsapp||"").trim(),String(b.email||"").trim().toLowerCase(),String(b.login_date||"").trim(),String(b.device_registration||"").trim(),String(b.login_location||"").trim(),cleanProfileUrl(b.profile_url),String(b.face_descriptor||"").trim(),String(b.region||"").trim(),isSup,parseTargets(b.targets_2027)).run();
         return jsonWithCors({ success:true, message:"User baru berhasil ditambahkan ke Cloudflare D1!" });
       }
       const ex = await env.DB.prepare("SELECT * FROM org_users WHERE nik=?").bind(orig).first();
@@ -92,8 +104,9 @@ export async function handleOrgUsers(request, env, url, p, m) {
       const pick = (k, exK = k) => (b[k] !== undefined ? String(b[k] ?? "").trim() : String(ex[exK] ?? ""));
       const nextEmail = b.email !== undefined ? String(b.email ?? "").trim().toLowerCase() : String(ex.email ?? "");
       const nextProfile = b.profile_url !== undefined ? cleanProfileUrl(b.profile_url) : cleanProfileUrl(ex.profile_url);
-      await env.DB.prepare(`UPDATE org_users SET nik=?,amo=?,wh=?,chanel=?,nik_leader=?,leader=?,region=?,name=?,position=?,in_out=?,unit=?,whatsapp=?,email=?,login_date=?,device_registration=?,login_location=?,profile_url=?,face_descriptor=?,updated_at=CURRENT_TIMESTAMP WHERE nik=?`)
-        .bind(nik||orig,pick("amo"),pick("wh"),pick("chanel"),pick("nik_leader"),pick("leader"),pick("region"),(b.name_sr!==undefined||b.name!==undefined)?String(b.name_sr??b.name??"").trim():String(ex.name??""),pick("position"),pick("in_out"),pick("unit"),(b.sr_whatsapp!==undefined||b.whatsapp!==undefined)?String(b.sr_whatsapp??b.whatsapp??"").trim():String(ex.whatsapp??""),nextEmail,pick("login_date"),pick("device_registration"),pick("login_location"),nextProfile,pick("face_descriptor"),orig).run();
+      const nextTargets = b.targets_2027 !== undefined ? parseTargets(b.targets_2027) : String(ex.targets_2027 || "{}");
+      await env.DB.prepare(`UPDATE org_users SET nik=?,amo=?,wh=?,chanel=?,nik_leader=?,leader=?,region=?,name=?,position=?,in_out=?,unit=?,whatsapp=?,email=?,login_date=?,device_registration=?,login_location=?,profile_url=?,face_descriptor=?,targets_2027=?,updated_at=CURRENT_TIMESTAMP WHERE nik=?`)
+        .bind(nik||orig,pick("amo"),pick("wh"),pick("chanel"),pick("nik_leader"),pick("leader"),pick("region"),(b.name_sr!==undefined||b.name!==undefined)?String(b.name_sr??b.name??"").trim():String(ex.name??""),pick("position"),pick("in_out"),pick("unit"),(b.sr_whatsapp!==undefined||b.whatsapp!==undefined)?String(b.sr_whatsapp??b.whatsapp??"").trim():String(ex.whatsapp??""),nextEmail,pick("login_date"),pick("device_registration"),pick("login_location"),nextProfile,pick("face_descriptor"),nextTargets,orig).run();
       return jsonWithCors({ success:true, message:"Berhasil diperbarui di Cloudflare D1!" });
     } catch (e) { return jsonWithCors({ success:false, message:e.message }, 500); }
   }

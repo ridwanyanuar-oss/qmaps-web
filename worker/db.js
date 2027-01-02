@@ -111,28 +111,43 @@ export async function getAllOrgUsers(env) {
 
 export async function rebuildSalesL3mSummary(env) {
   await ensureProductsTable(env); await ensureSalesDetailTable(env); await ensureSalesL3mSummaryTable(env);
-  const currentYm = getCurrentYmWita();
-  const maxRow = await env.DB.prepare(`SELECT sales_ym AS max_ym FROM sales_detail WHERE sales_ym >= '2000-01' AND sales_ym < ? ORDER BY sales_ym DESC LIMIT 1`).bind(currentYm).first();
-  const maxYm = String(maxRow?.max_ym || "").trim(), l3mMonths = [];
-  if (/^\d{4}-\d{2}$/.test(maxYm)) { const [yy, mm] = maxYm.split("-").map(Number); for (let i = 2; i >= 0; i--) { const dt = new Date(Date.UTC(yy, mm - 1 - i, 1)); l3mMonths.push(`${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`); } }
-  const windowLabel = l3mMonths.length ? `${l3mMonths[0]} s/d ${l3mMonths[l3mMonths.length - 1]}` : "", monthsJson = JSON.stringify(l3mMonths);
+  const currentYm = getCurrentYmWita(), [cy, cm] = currentYm.split("-").map(Number);
+  const targetYms = [3, 2, 1].map(i => { const d = new Date(Date.UTC(cy, cm - 1 - i, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; });
   const { results: prodRows } = await env.DB.prepare("SELECT prod_code, stick FROM product_detail").all();
-  const stickMap = new Map(); (prodRows || []).forEach(p => { const k = normKey(p.prod_code); if (k) stickMap.set(k, Number(String(p.stick || "0").trim()) || 0); });
-  const custMap = new Map();
-  for (const ym of l3mMonths) {
-    const { results } = await env.DB.prepare(`SELECT TRIM(customer_code) AS cust, UPPER(TRIM(prod_code)) AS prod, sales_date, SUM(COALESCE(sales_qty, 0)) AS qty FROM sales_detail WHERE sales_ym = ? AND customer_code != '' GROUP BY customer_code, prod_code, sales_date`).bind(ym).all();
-    for (const r of results || []) {
-      const cust = String(r.cust || "").trim(); if (!cust) continue;
-      let e = custMap.get(cust); if (!e) { e = { vol: 0, dates: new Set() }; custMap.set(cust, e); }
-      if (r.sales_date) e.dates.add(r.sales_date);
-      e.vol += ((Number(r.qty) || 0) * (stickMap.get(normKey(r.prod)) || 0)) / 1e4;
+  const stickMap = new Map((prodRows || []).map(p => [normKey(p.prod_code), Number(String(p.stick || "0").trim()) || 0]));
+  const custMap = new Map(), okYms = [];
+  const addCust = (cust, dt, prod, qty) => {
+    const c = String(cust || "").trim(); if (!c) return;
+    let e = custMap.get(c); if (!e) { e = { vol: 0, dates: new Set() }; custMap.set(c, e); }
+    if (dt) e.dates.add(dt);
+    e.vol += ((Number(qty) || 0) * (stickMap.get(normKey(prod)) || 0)) / 1e4;
+  };
+  for (const ym of targetYms) {
+    let used = false;
+    if (env?.ARCHIVE_BUCKET) {
+      try {
+        const obj = await env.ARCHIVE_BUCKET.get(`archives/sales_detail/${ym}.json`);
+        if (obj) {
+          const j = await obj.json(), arr = Array.isArray(j) ? j : (j?.rows || j?.data || []);
+          for (const s of arr) addCust(s.customer_code ?? s["Customer Code"], normSalesDate(s.sales_date ?? s["Sales Date"]).iso, s.prod_code ?? s["Prod. Code"], toSalesNumber(s.sales_qty ?? s["Sales Qty."] ?? s.qty));
+          if (arr.length) { used = true; okYms.push(ym); }
+        }
+      } catch (_) {}
+    }
+    if (!used) {
+      const { results } = await env.DB.prepare(`SELECT TRIM(customer_code) AS cust, UPPER(TRIM(prod_code)) AS prod, sales_date, SUM(COALESCE(sales_qty, 0)) AS qty FROM sales_detail WHERE sales_ym = ? AND customer_code != '' GROUP BY customer_code, prod_code, sales_date`).bind(ym).all();
+      if (results?.length) {
+        okYms.push(ym);
+        for (const r of results) addCust(r.cust, r.sales_date, r.prod, r.qty);
+      }
     }
   }
+  const windowLabel = okYms.length ? `${okYms[0]} s/d ${okYms[okYms.length - 1]}` : "", monthsJson = JSON.stringify(okYms);
   await env.DB.prepare("DELETE FROM sales_l3m_summary").run();
   const stmt = env.DB.prepare(`INSERT INTO sales_l3m_summary (customer_code, total_dates_l3m, total_vol_l3m, l3m_months_json, window_label, updated_at) VALUES (?, ?, ?, ?, ?, datetime('now'))`);
   const entries = [...custMap.entries()];
   for (let i = 0; i < entries.length; i += 100) await env.DB.batch(entries.slice(i, i + 100).map(([c, v]) => stmt.bind(c, v.dates.size, v.vol, monthsJson, windowLabel)));
-  return { currentYm, l3mMonths, windowLabel, cachedRows: entries.length };
+  return { currentYm, l3mMonths: okYms, windowLabel, cachedRows: entries.length };
 }
 
 export async function getProgramDetailQtyColIndex(env) {

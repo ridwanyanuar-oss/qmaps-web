@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: CALLSHEET (CUST_DETAIL + CITY/CYCLE + ACTIVE + BRAND FOCUS)
+// QMAPS MODULE: CALLSHEET (CUST_DETAIL + CH + AUTO OUTLET/TSPM ACTIVE)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
@@ -11,7 +11,7 @@
   const $ = id => document.getElementById(id);
 
   const nowD = new Date(Date.now() + 8 * 36e5), curY = nowD.getUTCFullYear(), curM = nowD.getUTCMonth();
-  const PERIOD_OPTS = [curY, curY - 1].flatMap(y => MONS.map((mn, i) => ({ val: `${String(i + 1).padStart(2, '0')}-${String(y).slice(-2)}`, label: `${mn}-${y}`, y, m: i })));
+  const PERIOD_OPTS = [curY, curY - 1].flatMap(y => MONS.map((mn, i) => ({ val: `${String(i + 1).padStart(2, '0')}-${String(y).slice(-2)}`, label: `${mn}-${y}`, ym: `${y}-${String(i + 1).padStart(2, '0')}`, y, m: i })));
   const curLabel = `${MONS[curM]}-${curY}`;
   const periodToRange = list => {
     const picked = PERIOD_OPTS.filter(o => list.includes(o.label)).sort((a, b) => a.y - b.y || a.m - b.m);
@@ -44,6 +44,8 @@
   const saveEntries = d => { try { localStorage.setItem(K_DATA, JSON.stringify(d)); } catch {} };
 
   let cfg = loadCfg(), entries = loadEntries(), rows = [], filtered = [], brandsLoaded = false;
+  let txAnySet = new Set(), txTspmSet = new Set();
+
   const pKey = () => cfg.periods.slice().sort().join('_') || curLabel;
   const pText = () => cfg.periods.length === 1 ? cfg.periods[0] : cfg.periods.length === PERIOD_OPTS.length ? 'ALL PERIODE' : `${cfg.periods.length} Periode`;
   const getVal = (custId, colId, field, fb = 0) => entries[pKey()]?.[custId]?.[colId]?.[field] ?? fb;
@@ -52,7 +54,10 @@
     entries[pk][custId][colId] = entries[pk][custId][colId] || {};
     entries[pk][custId][colId][field] = Number(val) || 0; saveEntries(entries);
   };
-  const isTruthy = v => v === true || v === 1 || /^(1|true|yes|y|active|aktif|on)$/i.test(String(v ?? '').trim());
+  const fmtCust8 = v => { const s = String(v ?? '').trim(); return /^\d+$/.test(s) && s.length < 8 ? s.padStart(8, '0') : s; };
+  const badgeHtml = ok => ok
+    ? `<span class="inline-block px-1.5 py-0.5 rounded-xs text-[8.5px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-300">Active</span>`
+    : `<span class="inline-block px-1.5 py-0.5 rounded-xs text-[8.5px] font-extrabold text-rose-700 bg-rose-50 border border-rose-300">Inactive</span>`;
 
   function ensureSection() {
     let sec = $('tab-callsheet');
@@ -136,12 +141,12 @@
     m.innerHTML = `<label class="flex items-center gap-1.5 px-1.5 py-1 border-b border-slate-200 font-bold text-[#1d4b8a] cursor-pointer hover:bg-sky-50"><input type="checkbox" id="csPerAll" ${allOn ? 'checked' : ''}><span>Pilih Semua</span></label>` +
       PERIOD_OPTS.map(o => `<label class="flex items-center gap-1.5 px-1.5 py-0.5 rounded-xs cursor-pointer hover:bg-[#eef4fb]"><input type="checkbox" data-per="${o.label}" ${cfg.periods.includes(o.label) ? 'checked' : ''}><span>${o.label}</span></label>`).join('');
     $('csPerLbl').textContent = pText();
-    $('csPerAll').onchange = e => { cfg.periods = e.target.checked ? PERIOD_OPTS.map(o => o.label) : [curLabel]; saveCfg(cfg); renderPerMenu(); renderTable(); };
+    $('csPerAll').onchange = e => { cfg.periods = e.target.checked ? PERIOD_OPTS.map(o => o.label) : [curLabel]; saveCfg(cfg); renderPerMenu(); window.runCallsheetInquiry(false); };
     m.querySelectorAll('input[data-per]').forEach(cb => cb.onchange = () => {
       const sel = [...m.querySelectorAll('input[data-per]:checked')].map(x => x.dataset.per);
       if (!sel.length) { cb.checked = true; return; }
       cfg.periods = sel; saveCfg(cfg); $('csPerLbl').textContent = pText();
-      $('csPerAll').checked = sel.length === PERIOD_OPTS.length; renderTable();
+      $('csPerAll').checked = sel.length === PERIOD_OPTS.length; window.runCallsheetInquiry(false);
     });
   }
 
@@ -197,27 +202,61 @@
   }
   const fillBdSelect = () => { const el = $('csBd'); if (el) el.innerHTML = cfg.breakdowns.map(b => `<option value="${esc(b)}" ${b === cfg.targetMode ? 'selected' : ''}>${esc(b)}</option>`).join(''); };
 
-  const fmtCust8 = v => { const s = String(v ?? '').trim(); return /^\d+$/.test(s) && s.length < 8 ? s.padStart(8, '0') : s; };
   const normRow = r => ({
     wh: String(r['Ws. Name'] || r.ws_name || r.wsName || r['WH'] || r.wh || r.warehouse || '-').trim(),
     region: String(r.region || r.Region || r.REGION || r.reg || '-').trim(),
     city: String(r.city || r.City || r.CITY || r.kota || r.kabupaten || '-').trim(),
-    cycle: String(r.cycle || r.Cycle || r.CYCLE || r.visit_cycle || r.route || '-').trim(),
+    ch: String(r.ch || r.Ch || r.CH || r.channel || r.Channel || r['Ch'] || r['Channel'] || '-').trim(),
     customer: fmtCust8(r.customer ?? r.Customer ?? r['Customer'] ?? r.cust_id ?? r['Cust. ID'] ?? r.outlet_id ?? ''),
     company: String(r.company || r.Company || r['Company'] || r.cust_name || r['Cust. Name'] || r.outlet_name || '-').trim(),
-    outletActive: isTruthy(r.outlet_active ?? r['Outlet Active'] ?? r.is_active ?? r.active ?? r.status),
-    tspmActive: isTruthy(r.tspm_active ?? r['Tspm Active'] ?? r['TSPM Active'] ?? r.tspm),
     vol: Number(r.volume || r.vol || 0), dist: Number(r.distribution || r.dist || 0),
     cm: Number(r.cm || 0), ec: Number(r.ec || 0)
   });
 
+  // Tarik transaksi Sales Detail View untuk deteksi otomatis Outlet Active & TSPM Active
+  async function loadSalesTxSets(rng, pVals) {
+    txAnySet = new Set(); txTspmSet = new Set();
+    const ymSet = new Set(PERIOD_OPTS.filter(o => cfg.periods.includes(o.label)).map(o => o.ym));
+    const endpoints = [
+      `${API_BASE}/api/sales_detail?periods=${encodeURIComponent(pVals)}&start_date=${rng.start}&end_date=${rng.end}&limit=50000&_t=${Date.now()}`,
+      `${API_BASE}/api/sales?start_date=${rng.start}&end_date=${rng.end}&limit=50000&_t=${Date.now()}`
+    ];
+    let list = [];
+    for (const url of endpoints) {
+      try {
+        const res = await fetch(url, { cache:'no-store' });
+        if (!res.ok) continue;
+        const j = await res.json().catch(() => ({}));
+        const arr = Array.isArray(j) ? j : (j.rows || j.data || []);
+        if (arr.length) { list = arr; break; }
+      } catch {}
+    }
+    list.forEach(s => {
+      const cid = fmtCust8(s.customer ?? s.Customer ?? s.cust_id ?? s['Cust. ID'] ?? s.outlet_id ?? '');
+      if (!cid) return;
+      const dt = String(s.trx_date || s.date || s.inv_date || s.period || s['Inv. Date'] || '').slice(0, 7);
+      if (dt && /^\d{4}-\d{2}$/.test(dt) && !ymSet.has(dt)) return;
+      const qty = Number(s.qty ?? s.volume ?? s.vol ?? s.total ?? s.amount ?? s.sales ?? 1);
+      if (!(qty > 0)) return;
+      txAnySet.add(cid);
+      const fac = String(s.factory || s.Factory || s['Factory'] || s.fab || s.principal || '').trim().toUpperCase();
+      if (fac === 'TSPM' || fac.includes('TSPM')) txTspmSet.add(cid);
+    });
+  }
+
+  const isOutletActive = r => txAnySet.has(r.customer) || r.vol > 0 || r.dist > 0 || r.cm > 0 || r.ec > 0 || ['vol','dist','cm','ec'].some(k => getVal(r.customer, k, 'a', 0) > 0);
+  const isTspmActive = r => txTspmSet.has(r.customer);
+
   window.runCallsheetInquiry = async function (showMsg = false) {
     const rng = periodToRange(cfg.periods), pVals = PERIOD_OPTS.filter(o => cfg.periods.includes(o.label)).map(o => o.val).join(',');
-    $('csBody').innerHTML = `<tr><td colspan="40" class="p-4 text-center text-slate-500">Memuat data cust_detail...</td></tr>`;
+    $('csBody').innerHTML = `<tr><td colspan="40" class="p-4 text-center text-slate-500">Memuat data cust_detail &amp; status transaksi...</td></tr>`;
     try {
       const qs = `periods=${encodeURIComponent(pVals)}&start_date=${rng.start}&end_date=${rng.end}&limit=5000&_t=${Date.now()}`;
-      const res = await fetch(`${API_BASE}/api/cust_detail?${qs}`, { cache:'no-store' });
-      const data = await res.json().catch(() => ({}));
+      const [custRes] = await Promise.all([
+        fetch(`${API_BASE}/api/cust_detail?${qs}`, { cache:'no-store' }),
+        loadSalesTxSets(rng, pVals)
+      ]);
+      const data = await custRes.json().catch(() => ({}));
       const list = Array.isArray(data) ? data : (data.rows || data.data || []);
       rows = list.map(normRow).filter(x => x.customer || x.company !== '-');
       const whs = [...new Set(rows.map(x => x.wh).filter(Boolean))].sort();
@@ -233,7 +272,7 @@
 
   function applyFilter() {
     const wh = $('csWh')?.value || 'ALL', reg = $('csReg')?.value || 'ALL', q = ($('csQ')?.value || '').trim().toLowerCase();
-    filtered = rows.filter(r => (wh === 'ALL' || r.wh === wh) && (reg === 'ALL' || r.region === reg) && (!q || r.customer.toLowerCase().includes(q) || r.company.toLowerCase().includes(q) || r.city.toLowerCase().includes(q)));
+    filtered = rows.filter(r => (wh === 'ALL' || r.wh === wh) && (reg === 'ALL' || r.region === reg) && (!q || r.customer.toLowerCase().includes(q) || r.company.toLowerCase().includes(q) || r.city.toLowerCase().includes(q) || r.ch.toLowerCase().includes(q)));
     renderTable();
   }
 
@@ -243,7 +282,7 @@
       <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">WH</th>
       <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">REGION</th>
       <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">CITY</th>
-      <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">CYCLE</th>
+      <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-center">CH</th>
       <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">CUSTOMER</th>
       <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">COMPANY</th>
       <th rowspan="2" class="px-1.5 py-1 border-r border-[#a5b7cd] text-center">OUTLET<br>ACTIVE</th>
@@ -255,10 +294,10 @@
       ${cols.map(() => `<th class="px-1 py-0.5 border-r border-[#c2d0e0]">TGT</th><th class="px-1 py-0.5 border-r border-[#c2d0e0]">ACT</th><th class="px-1 py-0.5 border-r border-[#a5b7cd]">ACH%</th>`).join('')}
     </tr>`;
 
-    let sumT = 0, sumA = 0;
+    let sumT = 0, sumA = 0, cntOA = 0, cntTA = 0;
     const html = filtered.slice(0, 500).map(r => {
-      const oa = Boolean(getVal(r.customer, '_sys', 'oa', r.outletActive ? 1 : 0));
-      const ta = Boolean(getVal(r.customer, '_sys', 'ta', r.tspmActive ? 1 : 0));
+      const oa = isOutletActive(r), ta = isTspmActive(r);
+      if (oa) cntOA++; if (ta) cntTA++;
       const bfCells = bf.map(b => {
         const on = Boolean(getVal(r.customer, '_bf', b.id, 0));
         return `<td class="px-1 py-0.5 border-r border-[#a5b7cd] text-center"><input type="checkbox" data-chk="1" data-id="${esc(r.customer)}" data-c="_bf" data-f="${esc(b.id)}" ${on ? 'checked' : ''} class="cursor-pointer"></td>`;
@@ -277,11 +316,11 @@
         <td class="px-2 py-0.5 border-r">${esc(r.wh)}</td>
         <td class="px-2 py-0.5 border-r">${esc(r.region)}</td>
         <td class="px-2 py-0.5 border-r">${esc(r.city)}</td>
-        <td class="px-2 py-0.5 border-r text-center">${esc(r.cycle)}</td>
+        <td class="px-2 py-0.5 border-r text-center font-semibold">${esc(r.ch)}</td>
         <td class="px-2 py-0.5 border-r font-mono font-bold">${esc(r.customer)}</td>
         <td class="px-2 py-0.5 border-r font-bold">${esc(r.company)}</td>
-        <td class="px-1 py-0.5 border-r text-center"><input type="checkbox" data-chk="1" data-id="${esc(r.customer)}" data-c="_sys" data-f="oa" ${oa ? 'checked' : ''} class="cursor-pointer"></td>
-        <td class="px-1 py-0.5 border-r border-[#a5b7cd] text-center"><input type="checkbox" data-chk="1" data-id="${esc(r.customer)}" data-c="_sys" data-f="ta" ${ta ? 'checked' : ''} class="cursor-pointer"></td>
+        <td class="px-1.5 py-0.5 border-r text-center">${badgeHtml(oa)}</td>
+        <td class="px-1.5 py-0.5 border-r border-[#a5b7cd] text-center">${badgeHtml(ta)}</td>
         ${bfCells}${cells}
       </tr>`;
     }).join('');
@@ -291,22 +330,22 @@
       if (!inp.dataset.chk) renderTable();
     });
     const totPct = sumT > 0 ? ((sumA / sumT) * 100).toFixed(1) : '0.0';
-    $('csSummary').innerHTML = `<span>Outlet: ${filtered.length} / ${rows.length} | Periode: ${esc(cfg.periods.join(', '))} | Brand Focus: ${bf.length} | KPI: ${cols.length}</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">Total Target: ${sumT.toLocaleString('id-ID')} • Actual: ${sumA.toLocaleString('id-ID')} (${totPct}%)</span>`;
+    $('csSummary').innerHTML = `<span>Outlet: ${filtered.length} / ${rows.length} | <span class="text-emerald-700">Active: ${cntOA}</span> | <span class="text-emerald-700">TSPM: ${cntTA}</span> | Periode: ${esc(cfg.periods.join(', '))}</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">Total Target: ${sumT.toLocaleString('id-ID')} • Actual: ${sumA.toLocaleString('id-ID')} (${totPct}%)</span>`;
   }
 
   function exportCsv() {
     const cols = cfg.extraCols.filter(c => c.on), bf = cfg.brandFocus.filter(b => b.on);
-    const hdr = ['WH','REGION','CITY','CYCLE','CUSTOMER','COMPANY','OUTLET_ACTIVE','TSPM_ACTIVE', ...bf.map(b => `DBF_${b.name}`), ...cols.flatMap(c => [`${c.label}_TGT`,`${c.label}_ACT`,`${c.label}_ACH%`])];
+    const hdr = ['WH','REGION','CITY','CH','CUSTOMER','COMPANY','OUTLET_ACTIVE','TSPM_ACTIVE', ...bf.map(b => `DBF_${b.name}`), ...cols.flatMap(c => [`${c.label}_TGT`,`${c.label}_ACT`,`${c.label}_ACH%`])];
     const lines = [hdr.join(',')];
     filtered.forEach(r => {
-      const oa = getVal(r.customer, '_sys', 'oa', r.outletActive ? 1 : 0) ? 'YES' : 'NO';
-      const ta = getVal(r.customer, '_sys', 'ta', r.tspmActive ? 1 : 0) ? 'YES' : 'NO';
+      const oa = isOutletActive(r) ? 'Active' : 'Inactive';
+      const ta = isTspmActive(r) ? 'Active' : 'Inactive';
       const bfV = bf.map(b => getVal(r.customer, '_bf', b.id, 0) ? 'YES' : 'NO');
       const vals = cols.flatMap(c => {
         const tgt = getVal(r.customer, c.id, 't', c.target), act = getVal(r.customer, c.id, 'a', c.id==='vol'?r.vol:c.id==='dist'?r.dist:c.id==='cm'?r.cm:c.id==='ec'?r.ec:0);
         return [tgt, act, tgt > 0 ? Math.round((act / tgt) * 100) + '%' : '0%'];
       });
-      lines.push([r.wh, r.region, r.city, r.cycle, r.customer, r.company, oa, ta, ...bfV, ...vals].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
+      lines.push([r.wh, r.region, r.city, r.ch, r.customer, r.company, oa, ta, ...bfV, ...vals].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
     });
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type:'text/csv;charset=utf-8;' }));
     a.download = `Callsheet_${pKey()}.csv`; a.click();

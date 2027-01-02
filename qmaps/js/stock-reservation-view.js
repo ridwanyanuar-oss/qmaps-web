@@ -244,7 +244,7 @@
           <div class="px-3.5 py-2.5 bg-[#E9EEF4] border-t border-slate-300 flex items-center justify-between gap-2">
             <span class="text-[10px] text-slate-500 font-semibold"><span class="text-rose-600 font-bold">*</span> Wajib diisi &amp; ada perubahan data sebelum Save</span>
             <div class="flex items-center gap-2">
-              <button type="button" id="srsvDeleteBtn" onclick="deleteStockReservationForm()" class="hidden px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-xs text-[11px] font-bold cursor-pointer transition-colors">🗑️ Hapus</button>
+              <button type="button" id="srsvDeleteBtn" onclick="deleteStockReservationForm()" class="hidden px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-xs text-[11px] font-bold cursor-pointer transition-colors">Delete</button>
               <button type="button" onclick="closeStockReservationModal()" class="px-3 py-1 bg-white border border-slate-300 rounded-xs text-[11px] font-bold text-slate-700 cursor-pointer">Cancel</button>
               <button type="button" id="srsvSaveBtn" disabled onclick="saveStockReservationForm()" class="px-3.5 py-1 bg-slate-300 text-slate-500 rounded-xs text-[11px] font-bold cursor-not-allowed transition-colors">💾 Save</button>
             </div>
@@ -561,7 +561,7 @@
     const row = srsvRows.find(r => Number(r.id) === Number(srsvEditingId));
     if (!confirm(`Yakin ingin menghapus Stock Reservation "${row ? `${row.wh} - ${row.program_name} (${row.gimmick_name})` : `#${srsvEditingId}`}"?`)) return;
     const delBtn = document.getElementById('srsvDeleteBtn');
-    if (delBtn) { delBtn.disabled = true; delBtn.textContent = 'Menghapus...'; }
+    if (delBtn) { delBtn.disabled = true; delBtn.textContent = 'Deleting...'; }
     setSaveButtonEnabled(false);
     try {
       const resp = await fetch(`${API_URL}/${srsvEditingId}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${SYNC_TOKEN}` } });
@@ -573,7 +573,7 @@
     } catch (err) {
       if (typeof showToast === 'function') showToast('Gagal menghapus: ' + err.message, 'error');
       window.validateSrsvModalRequired();
-    } finally { if (delBtn) { delBtn.disabled = false; delBtn.textContent = '🗑️ Hapus'; } }
+    } finally { if (delBtn) { delBtn.disabled = false; delBtn.textContent = 'Delete'; } }
   };
 
   window.exportStockReservationExcel = async () => {

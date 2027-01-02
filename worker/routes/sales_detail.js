@@ -2,15 +2,18 @@ import { CORS_HEADERS, jsonWithCors, getCacheHeader, isAuthorizedAdmin, normaliz
 import { ensureProductsTable, ensureSalesDetailTable, ensureSalesL3mSummaryTable, rebuildSalesL3mSummary } from "../db.js";
 import { archiveSalesMonthToR2, archiveOneOldSalesMonthToR2 } from "../r2.js";
 
-async function buildL3mBySrFromD1AndR2(env) {
+const BIO_KEYS = ["TSPM","PARTNER","ESSE_FAM","JUARA_FAM","OTHER_TSPM","WIN_FAM","CLIMAX_FAM","OTHER_PARTNER"];
+
+async function buildL3mBioFromD1AndR2(env, mode = "sr") {
   await ensureProductsTable(env); await ensureSalesDetailTable(env);
   const curYm = getCurrentYmWita(), [cy, cm] = curYm.split("-").map(Number);
   const yms = [3, 2, 1].map(i => { const d = new Date(Date.UTC(cy, cm - 1 - i, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; });
   const { results: prods } = await env.DB.prepare("SELECT prod_code, stick, factory, fam FROM product_detail").all();
   const pMap = new Map((prods || []).map(p => [String(p.prod_code || "").trim().toUpperCase(), { stick: toSalesNumber(p.stick), fac: String(p.factory || "").trim().toUpperCase(), fam: String(p.fam || "").trim().toUpperCase() }]));
-  const acc = new Map(), okYms = [], addBio = (nik, nm, reg, pm, bio) => {
-    const k = String(nik || nm || reg || "").trim().toUpperCase(); if (!k || !bio) return;
-    if (!acc.has(k)) acc.set(k, { nik: String(nik || "").trim(), name: String(nm || "").trim(), region: String(reg || "").trim(), TSPM: 0, PARTNER: 0, ESSE_FAM: 0, JUARA_FAM: 0, OTHER_TSPM: 0, WIN_FAM: 0, CLIMAX_FAM: 0, OTHER_PARTNER: 0 });
+  const acc = new Map(), okYms = [], isOut = mode === "outlet";
+  const addBio = (id, meta, pm, bio) => {
+    const k = String(id || "").trim().toUpperCase(); if (!k || !bio) return;
+    if (!acc.has(k)) acc.set(k, { ...meta, TSPM:0, PARTNER:0, ESSE_FAM:0, JUARA_FAM:0, OTHER_TSPM:0, WIN_FAM:0, CLIMAX_FAM:0, OTHER_PARTNER:0 });
     const o = acc.get(k), isP = pm.fac.includes("PARTNER") || pm.fam.includes("OTHER PARTNER");
     if (isP) o.PARTNER += bio; else o.TSPM += bio;
     if (pm.fam.includes("ESSE")) o.ESSE_FAM += bio;
@@ -31,28 +34,36 @@ async function buildL3mBySrFromD1AndR2(env) {
             const qty = toSalesNumber(s.sales_qty ?? s["Sales Qty."] ?? s.qty); if (qty <= 0) continue;
             const code = String(s.prod_code ?? s["Prod. Code"] ?? "").trim().toUpperCase();
             const pm = pMap.get(code) || { stick: toSalesNumber(s.stick ?? s["Stick"]), fac: String(s.FACTORY ?? s.factory ?? "").trim().toUpperCase(), fam: String(s.FAM ?? s.fam ?? "").trim().toUpperCase() };
-            addBio(s.sales_man ?? s["Sales Man"], s.sales_man_name ?? s["Sales Man Name"], s.region ?? s["Region"], pm, (qty * pm.stick) / 10000);
+            const bio = (qty * pm.stick) / 10000;
+            if (isOut) {
+              const cc = String(s.customer_code ?? s["Customer Code"] ?? "").trim();
+              addBio(cc, { customer_code: cc }, pm, bio);
+            } else {
+              const nik = String(s.sales_man ?? s["Sales Man"] ?? "").trim(), nm = String(s.sales_man_name ?? s["Sales Man Name"] ?? "").trim(), reg = String(s.region ?? s["Region"] ?? "").trim();
+              addBio(nik || nm || reg, { nik, name: nm, region: reg }, pm, bio);
+            }
           }
           if (arr.length) { used = true; okYms.push(ym); }
         }
       } catch (_) {}
     }
     if (!used) {
-      const { results } = await env.DB.prepare(`SELECT TRIM(sales_man) AS nik, TRIM(sales_man_name) AS nm, TRIM(region) AS reg, UPPER(TRIM(prod_code)) AS prod, SUM(COALESCE(sales_qty,0)) AS qty FROM sales_detail WHERE sales_ym=? GROUP BY nik, nm, reg, prod`).bind(ym).all();
+      const sql = isOut
+        ? `SELECT TRIM(customer_code) AS cust, UPPER(TRIM(prod_code)) AS prod, SUM(COALESCE(sales_qty,0)) AS qty FROM sales_detail WHERE sales_ym=? AND customer_code!='' GROUP BY cust, prod`
+        : `SELECT TRIM(sales_man) AS nik, TRIM(sales_man_name) AS nm, TRIM(region) AS reg, UPPER(TRIM(prod_code)) AS prod, SUM(COALESCE(sales_qty,0)) AS qty FROM sales_detail WHERE sales_ym=? GROUP BY nik, nm, reg, prod`;
+      const { results } = await env.DB.prepare(sql).bind(ym).all();
       if (results?.length) {
         okYms.push(ym);
         for (const r of results) {
-          const pm = pMap.get(r.prod) || { stick: 0, fac: "", fam: "" };
-          addBio(r.nik, r.nm, r.reg, pm, (toSalesNumber(r.qty) * pm.stick) / 10000);
+          const pm = pMap.get(r.prod) || { stick: 0, fac: "", fam: "" }, bio = (toSalesNumber(r.qty) * pm.stick) / 10000;
+          if (isOut) addBio(r.cust, { customer_code: r.cust }, pm, bio);
+          else addBio(r.nik || r.nm || r.reg, { nik: r.nik, name: r.nm, region: r.reg }, pm, bio);
         }
       }
     }
   }
   const div = okYms.length || 1;
-  const rows = [...acc.values()].map(o => {
-    ["TSPM","PARTNER","ESSE_FAM","JUARA_FAM","OTHER_TSPM","WIN_FAM","CLIMAX_FAM","OTHER_PARTNER"].forEach(k => { o[k] = Math.round((o[k] / div) * 100) / 100; });
-    return o;
-  });
+  const rows = [...acc.values()].map(o => { BIO_KEYS.forEach(k => { o[k] = Math.round((o[k] / div) * 100) / 100; }); return o; });
   return { ok: true, success: true, l3mMonths: okYms, window_label: okYms.length ? `${okYms[0]} s/d ${okYms[okYms.length - 1]} (÷${div})` : "-", rows };
 }
 
@@ -61,10 +72,11 @@ export async function handleSalesDetail(request, env, url, p, m) {
   const isL3mRebuild = p === "/api/sales_detail/rebuild_l3m_summary" || p === "/api/sales_detail/rebuild-l3m-summary";
   const isL3mGet = p === "/api/sales_detail/l3m_summary" || p === "/api/sales_detail/l3m-summary";
   const isL3mBySr = p === "/api/sales_detail/l3m_by_sr" || p === "/api/sales_detail/l3m-by-sr";
+  const isL3mByOutlet = p === "/api/sales_detail/l3m_by_outlet" || p === "/api/sales_detail/l3m-by-outlet";
   const isSalesApi = p === "/api/sales_detail" || p === "/api/sales-detail";
 
-  if (isL3mBySr && m === "GET") {
-    try { return jsonWithCors(await buildL3mBySrFromD1AndR2(env), 200, getCacheHeader(url, 300)); }
+  if ((isL3mBySr || isL3mByOutlet) && m === "GET") {
+    try { return jsonWithCors(await buildL3mBioFromD1AndR2(env, isL3mByOutlet ? "outlet" : "sr"), 200, getCacheHeader(url, 300)); }
     catch (e) { return jsonWithCors({ ok: false, success: false, message: e.message }, 500); }
   }
 

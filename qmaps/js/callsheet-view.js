@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: CALLSHEET (FAST CACHE + R2/API LOOKUP + SCROLL RENDER)
+// QMAPS MODULE: CALLSHEET (CUST_DETAIL + R2 ARCHIVE / D1 7-DAY CHUNK LOOKUP)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
@@ -11,17 +11,11 @@
   const $ = id => document.getElementById(id);
 
   const nowD = new Date(Date.now() + 8 * 36e5), curY = nowD.getUTCFullYear(), curM = nowD.getUTCMonth();
+  const curYm = `${curY}-${String(curM + 1).padStart(2, '0')}`;
   const PERIOD_OPTS = [curY, curY - 1].flatMap(y => MONS.map((mn, i) => ({
-    val: `${String(i + 1).padStart(2, '0')}-${String(y).slice(-2)}`,
     label: `${mn}-${y}`, ym: `${y}-${String(i + 1).padStart(2, '0')}`, y, m: i
   })));
   const curLabel = `${MONS[curM]}-${curY}`;
-  const periodToRange = list => {
-    const picked = PERIOD_OPTS.filter(o => list.includes(o.label)).sort((a, b) => a.y - b.y || a.m - b.m);
-    if (!picked.length) return { start: `${curY}-${String(curM + 1).padStart(2, '0')}-01`, end: `${curY}-${String(curM + 1).padStart(2, '0')}-31` };
-    const f = picked[0], l = picked[picked.length - 1], last = new Date(Date.UTC(l.y, l.m + 1, 0)).getUTCDate();
-    return { start: `${f.y}-${String(f.m + 1).padStart(2, '0')}-01`, end: `${l.y}-${String(l.m + 1).padStart(2, '0')}-${String(last).padStart(2, '0')}` };
-  };
 
   const defCfg = () => ({
     periods: [curLabel], targetMode: 'Target Harian',
@@ -45,33 +39,110 @@
   const loadEntries = () => { try { return JSON.parse(localStorage.getItem(K_DATA) || '{}'); } catch { return {}; } };
   const saveEntries = d => { try { localStorage.setItem(K_DATA, JSON.stringify(d)); } catch {} };
 
-  let cfg = loadCfg(), entries = loadEntries(), rows = [], filtered = [], brandsLoaded = false, renderLimit = BATCH;
-  let txAnySet = new Set(), txTspmSet = new Set(), txVolMap = new Map(), txRawCount = 0, txMatched = 0, txSrc = '-';
-  const txCache = new Map();
+  let cfg = loadCfg(), entries = loadEntries(), rows = [], filtered = [], prodMap = null, brandsLoaded = false, renderLimit = BATCH;
+  let txAnySet = new Set(), txTspmSet = new Set(), txVolMap = new Map(), txRawCount = 0, txSrc = '-';
+  const monthTxCache = new Map();
 
   const pKey = () => cfg.periods.slice().sort().join('_') || curLabel;
   const pText = () => cfg.periods.length === 1 ? cfg.periods[0] : cfg.periods.length === PERIOD_OPTS.length ? 'ALL PERIODE' : `${cfg.periods.length} Periode`;
-  const getVal = (custId, colId, field, fb = 0) => entries[pKey()]?.[custId]?.[colId]?.[field] ?? fb;
-  const setVal = (custId, colId, field, val) => {
-    const pk = pKey(); entries[pk] = entries[pk] || {}; entries[pk][custId] = entries[pk][custId] || {};
-    entries[pk][custId][colId] = entries[pk][custId][colId] || {};
-    entries[pk][custId][colId][field] = Number(val) || 0; saveEntries(entries);
+  const getVal = (cid, colId, f, fb = 0) => entries[pKey()]?.[cid]?.[colId]?.[f] ?? fb;
+  const setVal = (cid, colId, f, val) => {
+    const pk = pKey(); entries[pk] = entries[pk] || {}; entries[pk][cid] = entries[pk][cid] || {};
+    entries[pk][cid][colId] = entries[pk][cid][colId] || {};
+    entries[pk][cid][colId][f] = Number(val) || 0; saveEntries(entries);
   };
   const fmtCust8 = v => { const s = String(v ?? '').trim(); return /^\d+$/.test(s) && s.length < 8 ? s.padStart(8, '0') : s; };
-  const extractList = j => Array.isArray(j) ? j : (j?.rows || j?.data || j?.items || j?.records || j?.result || []);
-  const parseYm = raw => {
-    const s = String(raw ?? '').trim(); if (!s) return '';
-    let m;
-    if ((m = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/.exec(s))) return `${m[3]}-${m[2].padStart(2, '0')}`;
-    if ((m = /^(\d{4})[-/](\d{1,2})/.exec(s))) return `${m[1]}-${m[2].padStart(2, '0')}`;
-    if ((m = /^(\d{4})(\d{2})\d{2}$/.exec(s))) return `${m[1]}-${m[2]}`;
-    if ((m = /^(\d{1,2})[-/](\d{4})$/.exec(s))) return `${m[2]}-${m[1].padStart(2, '0')}`;
-    if ((m = /^(\d{1,2})-(\d{2})$/.exec(s))) return `20${m[2]}-${m[1].padStart(2, '0')}`;
-    return '';
-  };
+  const extractList = j => Array.isArray(j) ? j : (j?.rows || j?.data || j?.items || j?.records || []);
   const badgeHtml = ok => ok
     ? `<span class="inline-block px-1.5 py-0.5 rounded-xs text-[8.5px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-300">Active</span>`
     : `<span class="inline-block px-1.5 py-0.5 rounded-xs text-[8.5px] font-extrabold text-rose-700 bg-rose-50 border border-rose-300">Inactive</span>`;
+
+  async function ensureProdMap(force = false) {
+    if (!force && prodMap && Object.keys(prodMap).length) return prodMap;
+    const map = {};
+    try {
+      const r = await fetch(`${API_BASE}/api/product_detail`, { cache:'no-store' });
+      const list = extractList(await r.json().catch(() => ({})));
+      list.forEach(p => {
+        const code = String(p?.['Prod. Code'] || p?.prod_code || '').trim().toUpperCase();
+        if (code) map[code] = {
+          brand: String(p['Prod. Name'] || p.prod_name || p.brand || '').trim(),
+          factory: String(p['FACTORY'] || p.factory || '').trim().toUpperCase()
+        };
+      });
+    } catch {}
+    prodMap = map; return map;
+  }
+
+  // Ambil 1 bulan persis seperti sales-detail-view.js: R2 archive -> fallback D1 7-day chunk
+  async function fetchMonthTxSummary(ym, force = false) {
+    if (!force && monthTxCache.has(ym)) return monthTxCache.get(ym);
+    const [yy, mm] = ym.split('-').map(Number), lastDay = new Date(yy, mm, 0).getDate();
+    const pMap = await ensureProdMap(false);
+    let rawRows = [], src = '-';
+
+    const tryR2 = async () => {
+      try {
+        const ar = await fetch(`${API_BASE}/api/sales_detail/archive/${encodeURIComponent(ym)}`);
+        if (!ar.ok) return [];
+        const arr = extractList(await ar.json().catch(() => ({})));
+        if (arr.length) src = 'R2';
+        return arr;
+      } catch { return []; }
+    };
+
+    if (ym < curYm) rawRows = await tryR2();
+    if (!rawRows.length) {
+      const chunks = [];
+      for (let d = 1; d <= lastDay; d += 7) {
+        const df = `${ym}-${String(d).padStart(2, '0')}`, dt = `${ym}-${String(Math.min(d + 6, lastDay)).padStart(2, '0')}`;
+        let offset = 0, limit = 5000, total = null;
+        while (true) {
+          try {
+            const res = await fetch(`${API_BASE}/api/sales_detail?date_from=${df}&date_to=${dt}&limit=${limit}&offset=${offset}${offset === 0 ? '&include_total=1' : ''}`, { cache:'no-store' });
+            if (!res.ok) break;
+            const j = await res.json().catch(() => ({})), arr = Array.isArray(j.rows) ? j.rows : [];
+            if (offset === 0 && j.total != null) total = Number(j.total);
+            chunks.push(...arr); offset += arr.length;
+            if (arr.length < limit || (total !== null && offset >= total)) break;
+          } catch { break; }
+        }
+      }
+      if (chunks.length) { rawRows = chunks; src = 'D1'; }
+      else if (ym >= curYm) rawRows = await tryR2();
+    }
+
+    const any = new Set(), tspm = new Set(), vol = new Map();
+    for (let i = 0; i < rawRows.length; i++) {
+      const s = rawRows[i];
+      const cid = fmtCust8(s.customer_code ?? s['Customer Code'] ?? s.cust_code ?? s.customer ?? s.Customer ?? '');
+      if (!cid) continue;
+      const qty = Number(s.sales_qty ?? s['Sales Qty.'] ?? s.qty ?? 0) || 0;
+      if (qty <= 0) continue;
+      any.add(cid);
+      vol.set(cid, (vol.get(cid) || 0) + qty);
+      const code = String(s.prod_code ?? s['Prod. Code'] ?? '').trim().toUpperCase();
+      const fac = String(s.FACTORY ?? s.factory ?? pMap[code]?.factory ?? '').trim().toUpperCase();
+      if (fac === 'TSPM' || fac.includes('TSPM')) tspm.add(cid);
+    }
+    const summary = { any, tspm, vol, raw: rawRows.length, src };
+    if (rawRows.length) monthTxCache.set(ym, summary);
+    return summary;
+  }
+
+  async function loadSalesTxSets(force = false) {
+    const yms = PERIOD_OPTS.filter(o => cfg.periods.includes(o.label)).map(o => o.ym);
+    const results = await Promise.all(yms.map(ym => fetchMonthTxSummary(ym, force)));
+    const any = new Set(), tspm = new Set(), vol = new Map(), srcs = new Set();
+    let raw = 0;
+    results.forEach(res => {
+      raw += res.raw; if (res.src && res.src !== '-') srcs.add(res.src);
+      res.any.forEach(id => any.add(id));
+      res.tspm.forEach(id => tspm.add(id));
+      res.vol.forEach((q, id) => vol.set(id, (vol.get(id) || 0) + q));
+    });
+    txAnySet = any; txTspmSet = tspm; txVolMap = vol; txRawCount = raw; txSrc = [...srcs].join('+') || '-';
+  }
 
   function ensureSection() {
     let sec = $('tab-callsheet'); if (sec) return sec;
@@ -142,14 +213,13 @@
     };
     $('csCfgSave').onclick = saveCfgModal;
     $('csExpBtn').onclick = exportCsv;
-    $('csBd').onchange = () => { cfg.targetMode = $('csBd').value; saveCfg(cfg); renderRows(false); };
+    $('csBd').onchange = () => { cfg.targetMode = $('csBd').value; saveCfg(cfg); renderRows(); };
     ['csWh','csReg'].forEach(id => $(id).onchange = applyFilter);
     let qt; $('csQ').oninput = () => { clearTimeout(qt); qt = setTimeout(applyFilter, 120); };
     $('csScroll').onscroll = e => {
       const el = e.target;
       if (renderLimit < filtered.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 240) {
-        renderLimit = Math.min(filtered.length, renderLimit + BATCH);
-        renderRows(true);
+        renderLimit = Math.min(filtered.length, renderLimit + BATCH); renderRows();
       }
     };
     return $('tab-callsheet');
@@ -197,9 +267,8 @@
 
   async function loadBrandsFromApi(showMsg = false) {
     try {
-      const r = await fetch(`${API_BASE}/api/product_detail`, { cache:'no-store' });
-      const list = extractList(await r.json().catch(() => ({})));
-      const names = [...new Set(list.map(p => String(p.prod_name || p['Prod. Name'] || p.brand || p.prod_code || '').trim()).filter(Boolean))].sort();
+      const pMap = await ensureProdMap(true);
+      const names = [...new Set(Object.values(pMap).map(p => p.brand).filter(Boolean))].sort();
       let added = 0;
       names.forEach(nm => { if (!cfg.brandFocus.some(b => b.name.toLowerCase() === nm.toLowerCase())) { cfg.brandFocus.push({ id:'b_' + nm.toLowerCase().replace(/[^a-z0-9]+/g, '_'), name:nm, on:false }); added++; } });
       brandsLoaded = true; saveCfg(cfg); renderCfgBrands();
@@ -232,62 +301,16 @@
     cm: Number(r.cm || 0), ec: Number(r.ec || 0)
   });
 
-  // Lookup cepat: Memory Cache -> Global Sales Detail -> R2 -> API
-  async function loadSalesTxSets(rng, pVals, force = false) {
-    const pk = pKey();
-    if (!force && txCache.has(pk)) {
-      const c = txCache.get(pk); txAnySet = c.any; txTspmSet = c.tspm; txVolMap = c.vol; txRawCount = c.raw; txMatched = c.match; txSrc = c.src;
-      return;
-    }
-    const any = new Set(), tspm = new Set(), vol = new Map();
-    const ymSet = new Set(PERIOD_OPTS.filter(o => cfg.periods.includes(o.label)).map(o => o.ym));
-    const mem = window.__SALES_DETAIL_ROWS__ || window.salesDetailRows || window.allSalesDetailData || null;
-    let list = Array.isArray(mem) && mem.length ? mem : [], src = list.length ? 'MEM' : '-';
-    if (!list.length) {
-      const urls = [
-        { u: `${API_BASE}/api/sales_detail?start_date=${rng.start}&end_date=${rng.end}&source=r2`, s: 'R2' },
-        { u: `${API_BASE}/api/r2/sales_detail?start_date=${rng.start}&end_date=${rng.end}`, s: 'R2' },
-        { u: `${API_BASE}/api/sales_detail?start_date=${rng.start}&end_date=${rng.end}`, s: 'API' },
-        { u: `${API_BASE}/api/sales_detail?periods=${encodeURIComponent(pVals)}`, s: 'API' },
-        { u: `${API_BASE}/api/sales_detail`, s: 'API' }
-      ];
-      for (const it of urls) {
-        try {
-          const res = await fetch(it.u, { cache:'no-store' }); if (!res.ok) continue;
-          const arr = extractList(await res.json().catch(() => ({})));
-          if (arr.length) { list = arr; src = it.s; break; }
-        } catch {}
-      }
-    }
-    let matched = 0;
-    for (let i = 0; i < list.length; i++) {
-      const s = list[i];
-      const cid = fmtCust8(s['Customer Code'] ?? s.customer_code ?? s.cust_code ?? s.customer ?? s.Customer ?? s.cust_id ?? '');
-      if (!cid) continue;
-      const ym = parseYm(s['Sales Date'] ?? s.sales_date ?? s.trx_date ?? s.date ?? s.period ?? '');
-      if (ym && !ymSet.has(ym)) continue;
-      const qRaw = s['Sales Qty.'] ?? s.sales_qty ?? s.qty ?? s.volume ?? s.vol;
-      const qty = qRaw !== undefined && qRaw !== null && String(qRaw).trim() !== '' ? Number(String(qRaw).replace(/,/g, '')) : 1;
-      if (Number.isFinite(qty) && qty <= 0) continue;
-      matched++; any.add(cid);
-      if (Number.isFinite(qty)) vol.set(cid, (vol.get(cid) || 0) + qty);
-      if (String(s['FACTORY'] ?? s.factory ?? s.Factory ?? '').trim().toUpperCase() === 'TSPM') tspm.add(cid);
-    }
-    txAnySet = any; txTspmSet = tspm; txVolMap = vol; txRawCount = list.length; txMatched = matched; txSrc = src;
-    txCache.set(pk, { any, tspm, vol, raw: list.length, match: matched, src });
-  }
-
   const isOutletActive = r => txAnySet.has(r.customer) || r.vol > 0 || r.dist > 0 || r.cm > 0 || r.ec > 0 || ['vol','dist','cm','ec'].some(k => getVal(r.customer, k, 'a', 0) > 0);
   const isTspmActive = r => txTspmSet.has(r.customer);
 
   window.runCallsheetInquiry = async function (showMsg = false, force = false) {
-    const rng = periodToRange(cfg.periods), pVals = PERIOD_OPTS.filter(o => cfg.periods.includes(o.label)).map(o => o.val).join(',');
-    $('csBody').innerHTML = `<tr><td colspan="40" class="p-4 text-center text-slate-500">Memuat master cust_detail &amp; lookup sales_detail (R2/API)...</td></tr>`;
+    $('csBody').innerHTML = `<tr><td colspan="40" class="p-4 text-center text-slate-500">Memuat master cust_detail &amp; lookup R2/D1 sales_detail...</td></tr>`;
     try {
       const custP = (!force && rows.length)
         ? Promise.resolve(null)
         : fetch(`${API_BASE}/api/cust_detail`, { cache:'no-store' }).then(r => r.json()).catch(() => ({}));
-      const [custJson] = await Promise.all([custP, loadSalesTxSets(rng, pVals, force)]);
+      const [custJson] = await Promise.all([custP, loadSalesTxSets(force)]);
       if (custJson) {
         rows = extractList(custJson).map(normRow).filter(x => x.customer || x.company !== '-');
         const whs = [...new Set(rows.map(x => x.wh).filter(Boolean))].sort();
@@ -296,7 +319,7 @@
         $('csReg').innerHTML = `<option value="ALL">ALL</option>` + regs.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
       }
       applyFilter();
-      if (showMsg) window.showToast?.(`Callsheet dimuat (${rows.length} outlet • TX ${txMatched} [${txSrc}])`, 'success');
+      if (showMsg) window.showToast?.(`Callsheet dimuat (${rows.length} outlet • ${txRawCount.toLocaleString('id-ID')} TX [${txSrc}])`, 'success');
     } catch (e) {
       $('csBody').innerHTML = `<tr><td colspan="40" class="p-4 text-center text-rose-600 font-bold">Gagal memuat data: ${esc(e.message)}</td></tr>`;
     }
@@ -326,7 +349,7 @@
       ${bf.map(b => `<th class="px-1.5 py-0.5 border-r border-[#a5b7cd] text-center max-w-[90px] truncate" title="${esc(b.name)}">${esc(b.name)}</th>`).join('')}
       ${cols.map(() => `<th class="px-1 py-0.5 border-r border-[#c2d0e0]">TGT</th><th class="px-1 py-0.5 border-r border-[#c2d0e0]">ACT</th><th class="px-1 py-0.5 border-r border-[#a5b7cd]">ACH%</th>`).join('')}
     </tr>`;
-    renderRows(false);
+    renderRows();
   }
 
   function renderRows() {
@@ -369,10 +392,10 @@
     $('csBody').innerHTML = html || `<tr><td colspan="40" class="p-4 text-center text-slate-400">Tidak ada outlet sesuai filter.</td></tr>`;
     $('csBody').querySelectorAll('input[data-id]').forEach(inp => inp.onchange = () => {
       setVal(inp.dataset.id, inp.dataset.c, inp.dataset.f, inp.dataset.chk ? (inp.checked ? 1 : 0) : inp.value);
-      if (!inp.dataset.chk) renderRows(false);
+      if (!inp.dataset.chk) renderRows();
     });
     const totPct = sumT > 0 ? ((sumA / sumT) * 100).toFixed(1) : '0.0';
-    $('csSummary').innerHTML = `<span>Outlet: ${Math.min(renderLimit, filtered.length)}/${filtered.length} (Master ${rows.length}) | <span class="text-emerald-700">Active: ${cntOA}</span> | <span class="text-emerald-700">TSPM: ${cntTA}</span> | TX: ${txMatched}/${txRawCount} [${txSrc}]</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">Total Target: ${sumT.toLocaleString('id-ID')} • Actual: ${sumA.toLocaleString('id-ID')} (${totPct}%)</span>`;
+    $('csSummary').innerHTML = `<span>Outlet: ${Math.min(renderLimit, filtered.length)}/${filtered.length} (Master ${rows.length}) | <span class="text-emerald-700">Active: ${cntOA}</span> | <span class="text-emerald-700">TSPM: ${cntTA}</span> | TX: ${txRawCount.toLocaleString('id-ID')} [${txSrc}]</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">Total Target: ${sumT.toLocaleString('id-ID')} • Actual: ${sumA.toLocaleString('id-ID')} (${totPct}%)</span>`;
   }
 
   function exportCsv() {
@@ -398,6 +421,6 @@
     sec.classList.remove('hidden'); sec.classList.add('flex');
     renderPerMenu(); fillBdSelect();
     window.setSafeText?.('gnisBreadcrumbTitle', '[RMUM20102A] Field Operation > Callsheet');
-    if (!rows.length || !txCache.has(pKey())) window.runCallsheetInquiry(false, false); else renderTable();
+    if (!rows.length) window.runCallsheetInquiry(false, false); else renderTable();
   };
 })();

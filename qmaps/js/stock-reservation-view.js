@@ -557,23 +557,22 @@
   };
 
   window.deleteStockReservationForm = async () => {
-    if (!srsvEditingId) return;
-    const row = srsvRows.find(r => Number(r.id) === Number(srsvEditingId));
-    if (!confirm(`Yakin ingin menghapus Stock Reservation "${row ? `${row.wh} - ${row.program_name} (${row.gimmick_name})` : `#${srsvEditingId}`}"?`)) return;
-    const delBtn = document.getElementById('srsvDeleteBtn');
-    if (delBtn) { delBtn.disabled = true; delBtn.textContent = 'Deleting...'; }
-    setSaveButtonEnabled(false);
+    const id = srsvEditingId; if (!id) return;
+    const row = srsvRows.find(r => Number(r.id) === Number(id));
+    if (!confirm(`Yakin ingin menghapus Stock Reservation "${row ? `${row.wh} - ${row.program_name} (${row.gimmick_name})` : `#${id}`}"?`)) return;
+    window.closeStockReservationModal();
+    const ov = document.getElementById('srsvLoadingOverlay');
+    if (ov) { ov.classList.remove('hidden'); ov.classList.add('flex'); }
     try {
-      const resp = await fetch(`${API_URL}/${srsvEditingId}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${SYNC_TOKEN}` } });
+      const resp = await fetch(`${API_URL}/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${SYNC_TOKEN}` } });
       const res = await resp.json().catch(() => ({}));
       if (!resp.ok || res.success === false) throw new Error(res.message || `HTTP ${resp.status}`);
-      window.closeStockReservationModal();
       if (typeof showToast === 'function') showToast('Data Stock Reservation berhasil dihapus.', 'success');
       await window.loadStockReservationData(false);
     } catch (err) {
       if (typeof showToast === 'function') showToast('Gagal menghapus: ' + err.message, 'error');
-      window.validateSrsvModalRequired();
-    } finally { if (delBtn) { delBtn.disabled = false; delBtn.textContent = 'Delete'; } }
+      if (ov) { ov.classList.add('hidden'); ov.classList.remove('flex'); }
+    }
   };
 
   window.exportStockReservationExcel = async () => {

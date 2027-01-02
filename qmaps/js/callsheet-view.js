@@ -12,7 +12,7 @@
   const monthStart = () => today().slice(0, 8) + '01';
 
   const defCfg = () => ({
-    startDate: monthStart(), endDate: today(), targetMode: 'DAILY',
+    startDate: monthStart(), endDate: today(), targetMode: 'Target Harian',
     extraCols: [
       { id:'vol', label:'Volume', target:10, unit:'Pack', on:true },
       { id:'dist', label:'Distribusi', target:1, unit:'SKU', on:true },
@@ -54,9 +54,9 @@
           <div><label class="block text-[9px] font-bold text-[#1c3557]">START DATE</label><input id="csStart" type="date" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-[#9eb1c8] rounded-xs font-bold"></div>
           <div><label class="block text-[9px] font-bold text-[#1c3557]">END DATE</label><input id="csEnd" type="date" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-[#9eb1c8] rounded-xs font-bold"></div>
           <div><label class="block text-[9px] font-bold text-[#1c3557]">BREAKDOWN</label><select id="csBd" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"></select></div>
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">WH / AMO</label><select id="csWh" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">SALESMAN</label><select id="csSr" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">CARI OUTLET</label><input id="csQ" type="text" placeholder="ID / Nama Outlet..." class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"></div>
+          <div><label class="block text-[9px] font-bold text-[#1c3557]">WH</label><select id="csWh" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
+          <div><label class="block text-[9px] font-bold text-[#1c3557]">REGION</label><select id="csReg" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
+          <div><label class="block text-[9px] font-bold text-[#1c3557]">CARI OUTLET</label><input id="csQ" type="text" placeholder="Customer / Company..." class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"></div>
         </div>
         <div id="csSummary" class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-bold text-[#16345d] shrink-0"></div>
         <div class="relative flex-1 min-h-0 bg-white border border-[#9eb1c8] rounded-xs overflow-hidden">
@@ -88,7 +88,7 @@
     $('csExpBtn').onclick = exportCsv;
     ['csStart','csEnd'].forEach(id => $(id).onchange = () => { cfg.startDate = $('csStart').value; cfg.endDate = $('csEnd').value; saveCfg(cfg); renderTable(); });
     $('csBd').onchange = () => { cfg.targetMode = $('csBd').value; saveCfg(cfg); renderTable(); };
-    ['csWh','csSr'].forEach(id => $(id).onchange = applyFilter);
+    ['csWh','csReg'].forEach(id => $(id).onchange = applyFilter);
     $('csQ').oninput = applyFilter;
     return $('tab-callsheet');
   }
@@ -115,12 +115,12 @@
   }
   const fillBdSelect = () => { const el = $('csBd'); if (el) el.innerHTML = cfg.breakdowns.map(b => `<option value="${esc(b)}" ${b === cfg.targetMode ? 'selected' : ''}>${esc(b)}</option>`).join(''); };
 
+  const fmtCust8 = v => { const s = String(v ?? '').trim(); return /^\d+$/.test(s) && s.length < 8 ? s.padStart(8, '0') : s; };
   const normRow = r => ({
-    id: String(r.cust_id || r['Cust. ID'] || r.outlet_id || r.id || '').trim(),
-    name: String(r.cust_name || r['Cust. Name'] || r.outlet_name || r.name || '-').trim(),
-    wh: String(r.wh || r.amo || r['WH'] || '-').trim(),
-    sr: String(r.salesman || r.sr_name || r['Salesman'] || '-').trim(),
-    ch: String(r.channel || r.type || r['Channel'] || '-').trim(),
+    wh: String(r.wh || r.WH || r.Wh || r.warehouse || '-').trim(),
+    region: String(r.region || r.Region || r.REGION || r.reg || '-').trim(),
+    customer: fmtCust8(r.customer ?? r.Customer ?? r['Customer'] ?? r.cust_id ?? r['Cust. ID'] ?? r.outlet_id ?? ''),
+    company: String(r.company || r.Company || r['Company'] || r.cust_name || r['Cust. Name'] || r.outlet_name || '-').trim(),
     vol: Number(r.volume || r.vol || 0), dist: Number(r.distribution || r.dist || 0),
     cm: Number(r.cm || 0), ec: Number(r.ec || 0)
   });
@@ -132,11 +132,11 @@
       const res = await fetch(`${API_BASE}/api/cust_detail?${qs}`, { cache:'no-store' });
       const data = await res.json().catch(() => ({}));
       const list = Array.isArray(data) ? data : (data.rows || data.data || []);
-      rows = list.map(normRow).filter(x => x.id || x.name !== '-');
+      rows = list.map(normRow).filter(x => x.customer || x.company !== '-');
       const whs = [...new Set(rows.map(x => x.wh).filter(Boolean))].sort();
-      const srs = [...new Set(rows.map(x => x.sr).filter(Boolean))].sort();
+      const regs = [...new Set(rows.map(x => x.region).filter(Boolean))].sort();
       $('csWh').innerHTML = `<option value="ALL">ALL</option>` + whs.map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join('');
-      $('csSr').innerHTML = `<option value="ALL">ALL</option>` + srs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+      $('csReg').innerHTML = `<option value="ALL">ALL</option>` + regs.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
       applyFilter();
       if (showMsg) window.showToast?.(`Callsheet dimuat (${rows.length} outlet)`, 'success');
     } catch (e) {
@@ -145,18 +145,18 @@
   };
 
   function applyFilter() {
-    const wh = $('csWh')?.value || 'ALL', sr = $('csSr')?.value || 'ALL', q = ($('csQ')?.value || '').trim().toLowerCase();
-    filtered = rows.filter(r => (wh === 'ALL' || r.wh === wh) && (sr === 'ALL' || r.sr === sr) && (!q || r.id.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)));
+    const wh = $('csWh')?.value || 'ALL', reg = $('csReg')?.value || 'ALL', q = ($('csQ')?.value || '').trim().toLowerCase();
+    filtered = rows.filter(r => (wh === 'ALL' || r.wh === wh) && (reg === 'ALL' || r.region === reg) && (!q || r.customer.toLowerCase().includes(q) || r.company.toLowerCase().includes(q)));
     renderTable();
   }
 
   function renderTable() {
     const cols = cfg.extraCols.filter(c => c.on);
     $('csHead').innerHTML = `<tr>
-      <th class="px-2 py-1 border-r border-[#a5b7cd] text-left">OUTLET ID</th>
-      <th class="px-2 py-1 border-r border-[#a5b7cd] text-left">OUTLET NAME</th>
-      <th class="px-2 py-1 border-r border-[#a5b7cd] text-left">WH / AMO</th>
-      <th class="px-2 py-1 border-r border-[#a5b7cd] text-left">SALESMAN</th>
+      <th class="px-2 py-1 border-r border-[#a5b7cd] text-left">WH</th>
+      <th class="px-2 py-1 border-r border-[#a5b7cd] text-left">REGION</th>
+      <th class="px-2 py-1 border-r border-[#a5b7cd] text-left">CUSTOMER</th>
+      <th class="px-2 py-1 border-r border-[#a5b7cd] text-left">COMPANY</th>
       ${cols.map(c => `<th class="px-2 py-1 border-r border-[#a5b7cd] text-center" colspan="3">${esc(c.label)} (${esc(cfg.targetMode)})</th>`).join('')}
     </tr><tr class="bg-[#e8eff7] text-[9px]">
       <th colspan="4" class="border-r border-[#a5b7cd]"></th>
@@ -166,15 +166,15 @@
     const html = filtered.slice(0, 500).map(r => {
       const cells = cols.map(c => {
         const apiAct = c.id === 'vol' ? r.vol : c.id === 'dist' ? r.dist : c.id === 'cm' ? r.cm : c.id === 'ec' ? r.ec : 0;
-        const tgt = getVal(r.id, c.id, 't', c.target), act = getVal(r.id, c.id, 'a', apiAct);
+        const tgt = getVal(r.customer, c.id, 't', c.target), act = getVal(r.customer, c.id, 'a', apiAct);
         const pct = tgt > 0 ? Math.round((act / tgt) * 100) : (act > 0 ? 100 : 0);
         sumT += tgt; sumA += act;
         const cls = pct >= 100 ? 'text-emerald-700 bg-emerald-50' : pct >= 70 ? 'text-amber-700 bg-amber-50' : 'text-rose-700 bg-rose-50';
-        return `<td class="p-0 border-r border-[#e2e8f0]"><input type="number" data-id="${esc(r.id)}" data-c="${esc(c.id)}" data-f="t" value="${tgt}" class="w-12 px-1 py-0.5 text-right bg-transparent focus:bg-[#FFF9DB] outline-none"></td>
-                <td class="p-0 border-r border-[#e2e8f0]"><input type="number" data-id="${esc(r.id)}" data-c="${esc(c.id)}" data-f="a" value="${act}" class="w-12 px-1 py-0.5 text-right bg-transparent focus:bg-sky-50 outline-none"></td>
+        return `<td class="p-0 border-r border-[#e2e8f0]"><input type="number" data-id="${esc(r.customer)}" data-c="${esc(c.id)}" data-f="t" value="${tgt}" class="w-12 px-1 py-0.5 text-right bg-transparent focus:bg-[#FFF9DB] outline-none"></td>
+                <td class="p-0 border-r border-[#e2e8f0]"><input type="number" data-id="${esc(r.customer)}" data-c="${esc(c.id)}" data-f="a" value="${act}" class="w-12 px-1 py-0.5 text-right bg-transparent focus:bg-sky-50 outline-none"></td>
                 <td class="px-1.5 py-0.5 border-r border-[#a5b7cd] text-right font-bold ${cls}">${pct}%</td>`;
       }).join('');
-      return `<tr class="hover:bg-[#f4f8fc]"><td class="px-2 py-0.5 border-r font-mono">${esc(r.id)}</td><td class="px-2 py-0.5 border-r font-bold">${esc(r.name)}</td><td class="px-2 py-0.5 border-r">${esc(r.wh)}</td><td class="px-2 py-0.5 border-r">${esc(r.sr)}</td>${cells}</tr>`;
+      return `<tr class="hover:bg-[#f4f8fc]"><td class="px-2 py-0.5 border-r">${esc(r.wh)}</td><td class="px-2 py-0.5 border-r">${esc(r.region)}</td><td class="px-2 py-0.5 border-r font-mono font-bold">${esc(r.customer)}</td><td class="px-2 py-0.5 border-r font-bold">${esc(r.company)}</td>${cells}</tr>`;
     }).join('');
     $('csBody').innerHTML = html || `<tr><td colspan="20" class="p-4 text-center text-slate-400">Tidak ada outlet sesuai filter.</td></tr>`;
     $('csBody').querySelectorAll('input[data-id]').forEach(inp => inp.onchange = () => { setVal(inp.dataset.id, inp.dataset.c, inp.dataset.f, inp.value); renderTable(); });
@@ -184,14 +184,14 @@
 
   function exportCsv() {
     const cols = cfg.extraCols.filter(c => c.on);
-    const hdr = ['OUTLET_ID','OUTLET_NAME','WH','SALESMAN', ...cols.flatMap(c => [`${c.label}_TGT`,`${c.label}_ACT`,`${c.label}_ACH%`])];
+    const hdr = ['WH','REGION','CUSTOMER','COMPANY', ...cols.flatMap(c => [`${c.label}_TGT`,`${c.label}_ACT`,`${c.label}_ACH%`])];
     const lines = [hdr.join(',')];
     filtered.forEach(r => {
       const vals = cols.flatMap(c => {
-        const tgt = getVal(r.id, c.id, 't', c.target), act = getVal(r.id, c.id, 'a', c.id==='vol'?r.vol:c.id==='dist'?r.dist:c.id==='cm'?r.cm:c.id==='ec'?r.ec:0);
+        const tgt = getVal(r.customer, c.id, 't', c.target), act = getVal(r.customer, c.id, 'a', c.id==='vol'?r.vol:c.id==='dist'?r.dist:c.id==='cm'?r.cm:c.id==='ec'?r.ec:0);
         return [tgt, act, tgt > 0 ? Math.round((act / tgt) * 100) + '%' : '0%'];
       });
-      lines.push([r.id, r.name, r.wh, r.sr, ...vals].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
+      lines.push([r.wh, r.region, r.customer, r.company, ...vals].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
     });
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type:'text/csv;charset=utf-8;' }));
     a.download = `Callsheet_${cfg.startDate}_${cfg.endDate}.csv`; a.click();

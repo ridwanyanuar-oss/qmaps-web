@@ -19,9 +19,7 @@ export async function handleOrgUsers(request, env, url, p, m) {
   if (emailMatch && m === "POST") {
     try {
       await ensureOrgEmailCol(env);
-      const nik = decodeURIComponent(emailMatch[1]).trim();
-      const { email = "" } = await request.json().catch(() => ({}));
-      const cleanEmail = String(email).trim().toLowerCase();
+      const nik = decodeURIComponent(emailMatch[1]).trim(), { email = "" } = await request.json().catch(() => ({})), cleanEmail = String(email).trim().toLowerCase();
       if (!nik) return jsonWithCors({ success:false, message:"NIK wajib diisi." }, 400);
       if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return jsonWithCors({ success:false, message:"Format email tidak valid." }, 400);
       await env.DB.prepare(`UPDATE org_users SET email=?, updated_at=CURRENT_TIMESTAMP WHERE nik=?`).bind(cleanEmail, nik).run();
@@ -83,6 +81,17 @@ export async function handleOrgUsers(request, env, url, p, m) {
         await env.DB.prepare(`INSERT OR REPLACE INTO org_settings (key,value,updated_at) VALUES ('permissions_map',?,?)`).bind(JSON.stringify(perms), new Date().toISOString()).run();
         return jsonWithCors({ success:true, message:"Hak akses tersimpan ke Cloudflare D1!" });
       }
+    } catch (e) { return jsonWithCors({ success:false, message:e.message }, 500); }
+  }
+
+  if (url.pathname === "/api/org-structure/delete" && m === "POST") {
+    try {
+      if (!isAuthorizedAdmin(request, env)) return jsonWithCors({ success:false, message:"Unauthorized" }, 401);
+      const b = await request.json().catch(() => ({})), nik = String(b.originalNik || b.nik || "").trim();
+      if (!nik) return jsonWithCors({ success:false, message:"NIK wajib diisi." }, 400);
+      const res = await env.DB.prepare("DELETE FROM org_users WHERE nik=?").bind(nik).run();
+      if (!res.meta?.changes) return jsonWithCors({ success:false, message:`User ${nik} tidak ditemukan.` }, 404);
+      return jsonWithCors({ success:true, deleted:res.meta.changes, message:`User ${nik} berhasil dihapus permanen dari D1!` });
     } catch (e) { return jsonWithCors({ success:false, message:e.message }, 500); }
   }
 

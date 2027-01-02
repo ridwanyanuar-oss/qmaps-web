@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: OPERATIONAL PLAN — SUMMARY COVERAGE & COVERAGE MAPS
+// QMAPS MODULE: OPERATIONAL PLAN — SUMMARY COVERAGE & MAPS (CHROMIUM)
 // File: qmaps/js/operational-plan.js
 // =========================================================================
 (function () {
@@ -34,14 +34,13 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   const saveTargets = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(targetMap)); } catch (_) {} };
   const getTargetKey = (wh, ch, reg) => `${String(wh||'').trim().toUpperCase()}||${String(ch||'').trim().toUpperCase()}||${String(reg||'').trim().toUpperCase()}`;
-  const normCycle = raw => { const s = String(raw||'').trim().toUpperCase().replace(/\s+/g,' '); if (!s) return ''; return CYCLE_COLS.find(c => s === c.key || s.includes(c.key))?.key || ''; };
+  const normCycle = raw => { const s = String(raw||'').trim().toUpperCase().replace(/\s+/g,' '); return s ? (CYCLE_COLS.find(c => s === c.key || s.includes(c.key))?.key || '') : ''; };
   const normChLabel = raw => { const s = String(raw||'').trim().toUpperCase(); return (s==='WS'||s.includes('WHOLESALE')||s==='SR-WS') ? 'WS' : (s==='MO'||s.includes('MODERN')||s==='SR-MO') ? 'MO' : (s==='RT'||s.includes('RETAIL')||s==='SR-RT') ? 'RT' : (s||'OTHER'); };
   const isKppOutlet = r => { const s = String(r?.kpp_status||'').trim().toUpperCase(); return Boolean(s && s !== '-' && !s.includes('NON') && s.includes('KPP')); };
   const parseLatlong = raw => { const m = String(raw||'').trim().match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/); if (!m) return null; const lat = parseFloat(m[1]), lng = parseFloat(m[2]); return (Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180) ? { lat, lng } : null; };
   const buildSequentialColorMap = (keys, pal) => new Map(keys.map((k, i) => [k, pal[i % pal.length]]));
   const fmtAch = (ro, tgt) => (!tgt || tgt <= 0) ? '-' : `${((ro / tgt) * 100).toFixed(1)}%`;
-  const fmtNum = n => (Number(n) || 0).toLocaleString('id-ID');
-  const emptyCycles = () => Object.fromEntries(CYCLE_COLS.map(c => [c.key, 0]));
+  const fmtNum = n => (Number(n) || 0).toLocaleString('id-ID'), emptyCycles = () => Object.fromEntries(CYCLE_COLS.map(c => [c.key, 0]));
   const sumGanjil = o => CYCLE_GANJIL.reduce((s, c) => s + (Number(o?.[c.key]) || 0), 0);
   const sumGenap = o => CYCLE_GENAP.reduce((s, c) => s + (Number(o?.[c.key]) || 0), 0);
 
@@ -85,30 +84,30 @@
       if (!amoCh.has(it.ch)) amoCh.set(it.ch, new Set()); amoCh.get(it.ch).add(gk);
     });
     const sortedChs = [...allCh].sort((a,b) => (CH_ORDER[a]||9)-(CH_ORDER[b]||9) || a.localeCompare(b));
-    const pills = m => sortedChs.map(ch => { const c = m.get(ch)?.size||0; return c ? `<span class="inline-flex items-center gap-0.5 px-1 py-0.5 rounded-xs text-[8.5px] font-bold text-white" style="background:${PALETTE_CH[ch]||'#475569'};">${esc(ch)}:${c}</span>` : ''; }).join('');
+    const pills = m => sortedChs.map(ch => { const c = m.get(ch)?.size||0; return c ? `<span class="inline-flex items-center px-1 py-0.5 text-[8.5px] font-bold text-white" style="background:${PALETTE_CH[ch]||'#475569'};">${esc(ch)}:${c}</span>` : ''; }).join('');
     const whCards = [...whCh.keys()].sort().map(wh => {
       const m = whCh.get(wh), rs = new Set(); m.forEach(s => s.forEach(r => rs.add(r)));
-      return `<div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-xs bg-white border border-slate-300 shadow-2xs"><span class="text-[9px] font-extrabold text-slate-800">${esc(wh)}</span><span class="flex items-center gap-0.5">${pills(m)}</span><span class="px-1 py-0.5 rounded-xs bg-amber-100 border border-amber-300 text-amber-900 text-[8.5px] font-mono font-extrabold">Tot:${rs.size}</span></div>`;
+      return `<div class="inline-flex items-center gap-1 px-1.5 py-0.5 bg-white border border-[#7d93ae]"><span class="text-[9px] font-extrabold text-[#16345d]">${esc(wh)}</span><span class="flex items-center gap-0.5">${pills(m)}</span><span class="px-1 py-0.5 bg-amber-100 border border-amber-400 text-amber-900 text-[8.5px] font-mono font-extrabold">Tot:${rs.size}</span></div>`;
     }).join('');
-    const amoCard = `<div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xs bg-[#1E3A5F] border border-[#0F172A] text-white shadow-xs"><span class="text-[9px] font-extrabold tracking-wide">${esc(amoTotal?.label||'TOTAL AMO')}</span><span class="flex items-center gap-0.5">${pills(amoCh)}</span><span class="px-1 py-0.5 rounded-xs bg-sky-300 text-[#0F172A] text-[8.5px] font-mono font-extrabold">Tot:${amoRegs.size}</span></div>`;
-    bar.innerHTML = `<span class="text-[9px] font-extrabold text-slate-500 uppercase tracking-wide shrink-0">Region Count:</span><div class="flex flex-wrap items-center gap-1">${whCards}${amoCard}</div>`;
+    const amoCard = `<div class="cr-bar inline-flex items-center gap-1.5 px-2 py-0.5 text-white"><span class="text-[9px] font-extrabold tracking-wide">${esc(amoTotal?.label||'TOTAL AMO')}</span><span class="flex items-center gap-0.5">${pills(amoCh)}</span><span class="px-1 py-0.5 bg-sky-300 text-[#081833] text-[8.5px] font-mono font-extrabold">Tot:${amoRegs.size}</span></div>`;
+    bar.innerHTML = `<span class="text-[9px] font-extrabold text-[#16345d] uppercase tracking-wide shrink-0">Region Count:</span><div class="flex flex-wrap items-center gap-1">${whCards}${amoCard}</div>`;
   }
 
   const renderRegOutMapBtn = (cnt, scope, key, variant = 'detail', customBg = '') => {
     if (!cnt || cnt <= 0) return `<span class="text-slate-400 font-mono text-[8.5px]">0</span>`;
-    const cls = variant==='wh' ? 'bg-amber-600 hover:bg-amber-700 text-white border border-amber-800/30' : variant==='amo' ? 'bg-[#1E3A5F] hover:bg-blue-700 text-white border border-slate-900/30' : variant==='ch' ? 'text-white border border-black/15 hover:opacity-90' : 'bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-300';
-    return `<button type="button" ${variant==='ch'?`style="background:${customBg||'#475569'};"`:''} onclick="window.openOplanCoverageMap('${esc(scope)}','${esc(key)}',false,false)" title="Lihat Coverage Map (${fmtNum(cnt)} outlet)" class="inline-flex items-center justify-center w-full max-w-[48px] px-1 py-0.5 rounded-xs text-[8.5px] font-mono font-extrabold cursor-pointer transition-colors ${cls}"><span>${fmtNum(cnt)}</span></button>`;
+    const cls = variant==='wh' ? 'bg-amber-600 hover:bg-amber-700 text-white border border-amber-800/40' : variant==='amo' ? 'bg-[#143568] hover:bg-blue-700 text-white border border-[#061328]' : variant==='ch' ? 'text-white border border-black/20 hover:opacity-90' : 'bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-300';
+    return `<button type="button" ${variant==='ch'?`style="background:${customBg||'#475569'};"`:''} onclick="window.openOplanCoverageMap('${esc(scope)}','${esc(key)}',false,false)" title="Lihat Coverage Map (${fmtNum(cnt)} outlet)" class="inline-flex items-center justify-center w-full max-w-[48px] px-1 py-0.5 text-[8.5px] font-mono font-extrabold cursor-pointer transition-colors ${cls}"><span>${fmtNum(cnt)}</span></button>`;
   };
   const renderKppMapBtn = (cnt, scope, key, variant = 'detail') => {
     if (!cnt || cnt <= 0) return `<span class="text-slate-400 font-mono text-[8.5px]">0</span>`;
-    const cls = variant==='summary' ? 'bg-emerald-700 hover:bg-emerald-800 text-white border border-emerald-900/30' : 'bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-300';
-    return `<button type="button" onclick="window.openOplanCoverageMap('${esc(scope)}','${esc(key)}',false,true)" title="Lihat Coverage Map khusus KPP (${fmtNum(cnt)})" class="inline-flex items-center justify-center w-full max-w-[48px] px-1 py-0.5 rounded-xs text-[8.5px] font-mono font-extrabold cursor-pointer transition-colors ${cls}"><span>${fmtNum(cnt)}</span></button>`;
+    const cls = variant==='summary' ? 'bg-emerald-700 hover:bg-emerald-800 text-white border border-emerald-900/40' : 'bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-300';
+    return `<button type="button" onclick="window.openOplanCoverageMap('${esc(scope)}','${esc(key)}',false,true)" title="Lihat Coverage Map khusus KPP (${fmtNum(cnt)})" class="inline-flex items-center justify-center w-full max-w-[48px] px-1 py-0.5 text-[8.5px] font-mono font-extrabold cursor-pointer transition-colors ${cls}"><span>${fmtNum(cnt)}</span></button>`;
   };
 
   window.startEditOplanTarget = function (btnEl) {
     const td = btnEl?.closest('td'); if (!td) return;
     const key = td.getAttribute('data-tgt-key') || '', cur = Number(td.getAttribute('data-tgt-val') || 0);
-    td.innerHTML = `<input type="text" inputmode="numeric" value="${esc(cur)}" class="w-full max-w-[48px] mx-auto px-0.5 py-0.5 text-center font-mono font-bold text-[8.5px] bg-white border border-blue-400 rounded-xs focus:outline-none focus:ring-1 focus:ring-blue-400"/>`;
+    td.innerHTML = `<input type="text" inputmode="numeric" value="${esc(cur)}" class="cr-input w-full max-w-[48px] mx-auto px-0.5 py-0.5 text-center font-mono font-bold text-[8.5px] focus:outline-none focus:border-sky-500"/>`;
     const inp = td.querySelector('input'); if (!inp) return; inp.focus(); inp.select();
     let done = false;
     const commit = () => { if (done) return; done = true; window.updateOplanTarget(key, String(inp.value||'').replace(/[^\d]/g,'') || '0'); };
@@ -118,25 +117,20 @@
 
   function injectSection() {
     if (document.getElementById('tab-oplan')) return;
-    const mainEl = document.querySelector('#appShell main') || document.body;
-    const sec = document.createElement('section');
-    sec.id = 'tab-oplan';
-    sec.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2 gap-1.5 bg-[#F8FAFC]';
+    const mainEl = document.querySelector('#appShell main') || document.body, sec = document.createElement('section');
+    sec.id = 'tab-oplan'; sec.className = 'hidden flex-1 flex-col min-w-0 overflow-hidden p-2 gap-1.5 bg-[#eef3f8]';
     sec.innerHTML = `
-      <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div class="flex items-center gap-2">
-          <span class="text-[11px] font-extrabold text-[#2B547E]">▸ Operational Plan — Summary Coverage</span>
-          <span id="oplanStatusBadge" class="px-2 py-0.5 rounded bg-white border border-slate-300 text-[9.5px] font-bold text-slate-600">Siap</span>
-        </div>
+      <div class="cr-panel px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2"><span class="text-[11px] font-extrabold text-[#16345d]">▸ Operational Plan — Summary Coverage</span><span id="oplanStatusBadge" class="px-2 py-0.5 bg-white border border-[#7d93ae] text-[9.5px] font-bold text-slate-700">Siap</span></div>
         <div class="flex items-center gap-1.5 flex-wrap">
-          <button type="button" onclick="window.refreshOperationalPlan()" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Refresh</button>
-          <button type="button" onclick="window.exportOperationalPlanExcel()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Excel</button>
-          <button type="button" onclick="switchTab('utama')" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Close</button>
+          <button type="button" onclick="window.refreshOperationalPlan()" class="cr-btn-dark px-2.5 py-1 text-[10px] font-bold">Refresh</button>
+          <button type="button" onclick="window.exportOperationalPlanExcel()" class="cr-btn px-2.5 py-1 text-[10px] font-bold">Excel</button>
+          <button type="button" onclick="switchTab('utama')" class="px-2.5 py-1 bg-[#d65a5a] hover:bg-rose-600 text-white text-[10px] font-bold cursor-pointer">Close</button>
         </div>
       </div>
       <div id="oplanRegionSummaryBar" class="px-0.5 flex flex-wrap items-center gap-1.5 shrink-0"></div>
-      <div class="relative flex-1 min-h-[260px] bg-white border border-slate-400 rounded-xs overflow-y-auto overflow-x-hidden shadow-xs">
-        <div id="oplanLoading" class="hidden absolute inset-0 z-30 bg-white/85 flex items-center justify-center gap-2 text-[11px] font-extrabold text-[#2B547E]"><div class="w-6 h-6 rounded-full border-3 border-sky-200 border-t-[#0284C7] animate-spin"></div><span>Memuat Summary Coverage &amp; User Management...</span></div>
+      <div class="relative flex-1 min-h-[260px] bg-white border border-[#7d93ae] overflow-auto">
+        <div id="oplanLoading" class="hidden absolute inset-0 z-30 bg-white/85 flex items-center justify-center gap-2 text-[11px] font-extrabold text-[#16345d]"><div class="w-6 h-6 rounded-full border-3 border-sky-200 border-t-[#0284C7] animate-spin"></div><span>Memuat Summary Coverage &amp; User Management...</span></div>
         <table id="oplanTable" class="w-full table-fixed border-collapse text-[8.5px] leading-tight">
           <colgroup>
             <col style="width:8.8%;"/><col style="width:3.2%;"/><col style="width:3.8%;"/><col style="width:4.2%;"/><col style="width:4.2%;"/><col style="width:0.6%;"/>
@@ -147,24 +141,16 @@
           </colgroup>
           <thead class="sticky top-0 z-20 select-none">
             <tr>
-              <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">WH</th>
-              <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">CH</th>
-              <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">Reg</th>
-              <th class="border border-slate-300 bg-[#334155] text-white px-0.5 py-1 text-center">In-<br/>Out</th>
-              <th class="border border-slate-300 bg-[#334155] text-white px-0.5 py-1 text-center">Unit</th>
-              <th class="bg-[#F8FAFC] border-0 p-0"></th>
-              <th class="border border-slate-300 bg-[#0F766E] text-white px-0.5 py-1 text-center">Tgt<br/>Opl</th>
-              <th class="border border-slate-300 bg-[#1D4ED8] text-white px-0.5 py-1 text-center">Reg<br/>Out</th>
-              <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">Opl<br/>vs RO</th>
-              <th class="border border-slate-300 bg-[#1E3A5F] text-white px-0.5 py-1 text-center">%Ach</th>
-              <th class="bg-[#F8FAFC] border-0 p-0"></th>
-              <th class="border border-slate-300 bg-[#047857] text-white px-0.5 py-1 text-center">Kpp<br/>Map</th>
-              <th class="border border-slate-300 bg-[#475569] text-white px-0.5 py-1 text-center">Non<br/>Kpp</th>
-              <th class="bg-[#F8FAFC] border-0 p-0"></th>
-              ${CYCLE_GANJIL.map(c => `<th class="border border-slate-300 px-0.5 py-1 text-center text-[8px] leading-tight text-white bg-[#2563EB]" title="${c.fullLabel}">${c.label.replace('\n','<br/>')}</th>`).join('')}
-              <th class="border border-slate-300 px-0.5 py-1 text-center text-[8px] leading-tight text-white bg-[#1D4ED8] font-extrabold">Tot<br/>Gj</th>
-              ${CYCLE_GENAP.map(c => `<th class="border border-slate-300 px-0.5 py-1 text-center text-[8px] leading-tight text-white bg-[#7C3AED]" title="${c.fullLabel}">${c.label.replace('\n','<br/>')}</th>`).join('')}
-              <th class="border border-slate-300 px-0.5 py-1 text-center text-[8px] leading-tight text-white bg-[#6D28D9] font-extrabold">Tot<br/>Gn</th>
+              <th class="border border-slate-300 px-0.5 py-1 text-center">WH</th><th class="border border-slate-300 px-0.5 py-1 text-center">CH</th><th class="border border-slate-300 px-0.5 py-1 text-center">Reg</th><th class="border border-slate-300 px-0.5 py-1 text-center">In-<br/>Out</th><th class="border border-slate-300 px-0.5 py-1 text-center">Unit</th>
+              <th class="border-0 p-0" style="background:#eef3f8!important;box-shadow:none!important;"></th>
+              <th class="border border-slate-300 bg-emerald-100 px-0.5 py-1 text-center">Tgt<br/>Opl</th><th class="border border-slate-300 bg-sky-100 px-0.5 py-1 text-center">Reg<br/>Out</th><th class="border border-slate-300 px-0.5 py-1 text-center">Opl<br/>vs RO</th><th class="border border-slate-300 px-0.5 py-1 text-center">%Ach</th>
+              <th class="border-0 p-0" style="background:#eef3f8!important;box-shadow:none!important;"></th>
+              <th class="border border-slate-300 bg-emerald-100 px-0.5 py-1 text-center">Kpp<br/>Map</th><th class="border border-slate-300 px-0.5 py-1 text-center">Non<br/>Kpp</th>
+              <th class="border-0 p-0" style="background:#eef3f8!important;box-shadow:none!important;"></th>
+              ${CYCLE_GANJIL.map(c => `<th class="border border-slate-300 bg-sky-100 px-0.5 py-1 text-center text-[8px] leading-tight" title="${c.fullLabel}">${c.label.replace('\n','<br/>')}</th>`).join('')}
+              <th class="border border-slate-300 bg-amber-100 px-0.5 py-1 text-center text-[8px] leading-tight font-extrabold">Tot<br/>Gj</th>
+              ${CYCLE_GENAP.map(c => `<th class="border border-slate-300 px-0.5 py-1 text-center text-[8px] leading-tight" title="${c.fullLabel}">${c.label.replace('\n','<br/>')}</th>`).join('')}
+              <th class="border border-slate-300 bg-amber-100 px-0.5 py-1 text-center text-[8px] leading-tight font-extrabold">Tot<br/>Gn</th>
             </tr>
           </thead>
           <tbody id="oplanTableBody"><tr><td colspan="${TOTAL_TABLE_COLS}" class="py-10 text-center text-slate-400 font-semibold">Memuat data...</td></tr></tbody>
@@ -190,8 +176,7 @@
     const tbody = document.getElementById('oplanTableBody'); if (!tbody) return;
     const { regionRows, whTotals, chTotals, amoTotal } = summaryData;
     if (!regionRows.length) { tbody.innerHTML = `<tr><td colspan="${TOTAL_TABLE_COLS}" class="py-10 text-center text-slate-400">Belum ada data di cust_detail.</td></tr>`; return; }
-
-    const sp = `<td class="bg-[#F8FAFC] border-0 p-0"></td>`, groups = {};
+    const sp = `<td class="bg-[#eef3f8] border-0 p-0"></td>`, groups = {};
     regionRows.forEach(r => (groups[r.wh] || (groups[r.wh] = [])).push(r));
     let html = '';
     const dCls = d => d < 0 ? 'text-rose-600 font-bold' : (d > 0 ? 'text-emerald-700 font-bold' : 'text-slate-500');
@@ -200,14 +185,14 @@
     Object.keys(groups).sort().forEach(wh => {
       groups[wh].forEach(it => {
         const d = it.ro - it.tgt;
-        html += `<tr class="hover:bg-sky-50">
+        html += `<tr>
           <td class="border border-slate-200 px-0.5 py-0.5 font-semibold text-slate-700 truncate" title="${esc(it.wh)}">${esc(it.wh)}</td>
           <td class="border border-slate-200 px-0.5 py-0.5 text-center font-bold text-slate-600 truncate">${esc(it.ch)}</td>
           <td class="border border-slate-200 px-0.5 py-0.5 text-center font-extrabold text-slate-800 truncate">${esc(it.region)}</td>
           <td class="border border-slate-200 px-0.5 py-0.5 text-center font-semibold text-slate-600 truncate">${esc(it.in_out)}</td>
           <td class="border border-slate-200 px-0.5 py-0.5 text-center font-semibold text-slate-700 truncate">${esc(it.unit)}</td>
           ${sp}
-          <td class="border border-slate-200 px-1 py-0.5 text-center relative group" data-tgt-key="${esc(it.key)}" data-tgt-val="${it.tgt}"><span class="font-mono font-bold text-slate-800 inline-block">${fmtNum(it.tgt)}</span><button type="button" onclick="window.startEditOplanTarget(this)" title="Edit Target Oplan" class="absolute right-0.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 flex items-center justify-center rounded-xs text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-pointer">${pencil}</button></td>
+          <td class="border border-slate-200 px-1 py-0.5 text-center relative group" data-tgt-key="${esc(it.key)}" data-tgt-val="${it.tgt}"><span class="font-mono font-bold text-slate-800 inline-block">${fmtNum(it.tgt)}</span><button type="button" onclick="window.startEditOplanTarget(this)" title="Edit Target Oplan" class="absolute right-0.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 flex items-center justify-center text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-pointer">${pencil}</button></td>
           <td class="border border-slate-200 px-0.5 py-0.5 text-center bg-blue-50/40">${renderRegOutMapBtn(it.ro,'REGION',it.key,'detail')}</td>
           <td class="border border-slate-200 px-1 py-0.5 text-center font-mono ${dCls(d)}">${d>0?'+':''}${fmtNum(d)}</td>
           <td class="border border-slate-200 px-1 py-0.5 text-center font-mono font-bold text-slate-700">${fmtAch(it.ro,it.tgt)}</td>
@@ -220,7 +205,7 @@
       const wt = whTotals.find(w => w.wh === wh);
       if (wt) {
         const d = wt.ro - wt.tgt;
-        html += `<tr class="bg-[#FEF08A] font-extrabold text-slate-900">
+        html += `<tr style="background:#FEF08A!important;" class="font-extrabold text-slate-900">
           <td colspan="5" class="border border-slate-400 px-1.5 py-1 text-right truncate">${esc(wt.wh)} TOTAL</td>${sp}
           <td class="border border-slate-400 px-1 py-1 text-center font-mono">${fmtNum(wt.tgt)}</td>
           <td class="border border-slate-400 px-0.5 py-1 text-center">${renderRegOutMapBtn(wt.ro,'WH',wt.wh,'wh')}</td>
@@ -234,7 +219,7 @@
     });
     if (amoTotal) {
       const d = amoTotal.ro - amoTotal.tgt;
-      html += `<tr class="bg-[#BFDBFE] font-extrabold text-[#0F172A]">
+      html += `<tr style="background:#BFDBFE!important;" class="font-extrabold text-[#0F172A]">
         <td colspan="5" class="border border-slate-500 px-1.5 py-1.5 text-right truncate">TOTAL ${esc(amoTotal.label)}</td>${sp}
         <td class="border border-slate-500 px-1 py-1.5 text-center font-mono">${fmtNum(amoTotal.tgt)}</td>
         <td class="border border-slate-500 px-0.5 py-1 text-center">${renderRegOutMapBtn(amoTotal.ro,'AMO','ALL','amo')}</td>
@@ -245,8 +230,8 @@
         ${renderCycleCells(amoTotal.cycles,true,'border-slate-500')}
       </tr>`;
     }
-    html += `<tr><td colspan="${TOTAL_TABLE_COLS}" class="h-2 bg-slate-100 border-x border-slate-300"></td></tr>
-      <tr class="bg-[#334155] text-white font-extrabold text-[8px]">
+    html += `<tr><td colspan="${TOTAL_TABLE_COLS}" class="h-2 bg-[#eef3f8] border-x border-slate-300"></td></tr>
+      <tr style="background:#143568!important;" class="text-white font-extrabold text-[8px]">
         <td colspan="5" class="border border-slate-400 px-1 py-1 text-center">SUB TOTAL BY CHANNEL</td>${sp}
         <td class="border border-slate-400 px-0.5 py-1 text-center">Tgt</td><td class="border border-slate-400 px-0.5 py-1 text-center bg-[#1D4ED8]">RO Map</td><td class="border border-slate-400 px-0.5 py-1 text-center">vs RO</td><td class="border border-slate-400 px-0.5 py-1 text-center">%Ach</td>${sp}
         <td class="border border-slate-400 px-0.5 py-1 text-center bg-[#047857]">Kpp</td><td class="border border-slate-400 px-0.5 py-1 text-center bg-[#475569]">Non</td>${sp}
@@ -257,7 +242,7 @@
       </tr>`;
     chTotals.forEach(ct => {
       const d = ct.ro - ct.tgt;
-      html += `<tr class="bg-[#FEF9C3] font-bold text-slate-900">
+      html += `<tr style="background:#FEF9C3!important;" class="font-bold text-slate-900">
         <td colspan="5" class="border border-slate-400 px-1.5 py-1 text-right truncate">CHANNEL ${esc(ct.ch)} TOTAL</td>${sp}
         <td class="border border-slate-400 px-1 py-1 text-center font-mono">${fmtNum(ct.tgt)}</td>
         <td class="border border-slate-400 px-0.5 py-1 text-center">${renderRegOutMapBtn(ct.ro,'CH',ct.ch,'ch',PALETTE_CH[ct.ch]||'#475569')}</td>
@@ -314,7 +299,7 @@
   }
   function ensureCoverageMapModal() {
     if (document.getElementById('oplanMapModal')) return;
-    document.body.insertAdjacentHTML('beforeend', `<div id="oplanMapModal" class="hidden fixed inset-0 z-[100040] bg-slate-950 font-sans"><div class="w-screen h-screen flex flex-col bg-white overflow-hidden"><div class="px-4 py-2 bg-[#0F172A] text-white flex flex-wrap items-center justify-between gap-2 shrink-0 border-b border-slate-700"><div class="min-w-0"><div id="oplanMapTitle" class="font-extrabold text-xs truncate">Coverage Maps</div><div id="oplanMapSub" class="text-[9.5px] text-sky-200 font-mono truncate"></div></div><div class="flex items-center gap-2 shrink-0 flex-wrap"><div id="oplanMapChFilterBar" class="hidden items-center gap-1 pr-2 mr-1 border-r border-slate-600"></div><button type="button" onclick="window.fitOplanMapBounds()" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 border border-white/20 text-[10px] font-bold cursor-pointer">Fit Bounds</button><button type="button" onclick="window.closeOplanCoverageMap()" class="w-7 h-7 rounded bg-white/10 hover:bg-rose-600 border border-white/20 text-white text-xs cursor-pointer">✕</button></div></div><div class="flex-1 relative bg-slate-200"><div id="oplanLeafletMap" class="w-full h-full"></div><div id="oplanMapLegend" class="absolute bottom-3 left-3 z-[500] px-3 py-2 rounded-md bg-white/95 border border-slate-300 shadow text-[9.5px] font-bold text-slate-700 max-w-[75vw] max-h-28 overflow-y-auto flex flex-wrap gap-x-3 gap-y-1.5"></div></div></div></div>`);
+    document.body.insertAdjacentHTML('beforeend', `<div id="oplanMapModal" class="hidden fixed inset-0 z-[100040] bg-slate-950"><div class="w-screen h-screen flex flex-col bg-white overflow-hidden"><div class="cr-bar px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0"><div class="min-w-0"><div id="oplanMapTitle" class="font-extrabold text-xs truncate">Coverage Maps</div><div id="oplanMapSub" class="text-[9.5px] text-sky-200 font-mono truncate"></div></div><div class="flex items-center gap-2 shrink-0 flex-wrap"><div id="oplanMapChFilterBar" class="hidden items-center gap-1 pr-2 mr-1 border-r border-sky-400/35"></div><button type="button" onclick="window.fitOplanMapBounds()" class="cr-btn px-2.5 py-0.5 text-[10px] font-bold">Fit Bounds</button><button type="button" onclick="window.closeOplanCoverageMap()" class="w-6 h-6 bg-[#d65a5a] hover:bg-rose-600 text-white text-xs font-bold cursor-pointer">✕</button></div></div><div class="flex-1 relative bg-slate-200"><div id="oplanLeafletMap" class="w-full h-full"></div><div id="oplanMapLegend" class="cr-panel absolute bottom-3 left-3 z-[500] px-3 py-2 text-[9.5px] font-bold text-[#16345d] max-w-[75vw] max-h-28 overflow-y-auto flex flex-wrap gap-x-3 gap-y-1.5"></div></div></div></div>`);
   }
   const buildCurvedLatLngs = (p1, p2, curv = 0.14, segs = 10) => {
     const dLat = p2.lat - p1.lat, dLng = p2.lng - p1.lng, cLat = (p1.lat + p2.lat)/2 - dLng*curv, cLng = (p1.lng + p2.lng)/2 + dLat*curv, pts = [];
@@ -326,7 +311,7 @@
     if (currentMapScope !== 'WH') { bar.classList.add('hidden'); bar.classList.remove('flex'); bar.innerHTML = ''; return; }
     const chCnt = new Map(); baseRows.forEach(r => { const ch = normChLabel(r.ch); chCnt.set(ch, (chCnt.get(ch)||0)+1); });
     const opts = [{ key:'ALL', label:'ALL', count:baseRows.length, color:'#334155' }, ...[...chCnt.keys()].sort((a,b)=>(CH_ORDER[a]||9)-(CH_ORDER[b]||9)||a.localeCompare(b)).map(ch => ({ key:ch, label:ch, count:chCnt.get(ch)||0, color:PALETTE_CH[ch]||'#475569' }))];
-    bar.innerHTML = opts.map(o => `<button type="button" data-map-ch="${esc(o.key)}" onclick="window.setOplanMapChFilter(this.dataset.mapCh)" style="${currentMapChFilter===o.key?`background:${o.color};border-color:#fff;color:#fff;`:'background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.22);color:#CBD5E1;'}" class="px-2 py-0.5 rounded border text-[9.5px] font-bold cursor-pointer hover:opacity-95 whitespace-nowrap">${esc(o.label)} <span class="opacity-80 font-mono">(${fmtNum(o.count)})</span></button>`).join('');
+    bar.innerHTML = opts.map(o => `<button type="button" data-map-ch="${esc(o.key)}" onclick="window.setOplanMapChFilter(this.dataset.mapCh)" style="${currentMapChFilter===o.key?`background:${o.color};border-color:#fff;color:#fff;`:'background:rgba(255,255,255,.08);border-color:rgba(186,230,253,.35);color:#e0f2fe;'}" class="px-2 py-0.5 border text-[9.5px] font-bold cursor-pointer hover:opacity-95 whitespace-nowrap">${esc(o.label)} <span class="opacity-80 font-mono">(${fmtNum(o.count)})</span></button>`).join('');
     bar.classList.remove('hidden'); bar.classList.add('flex');
   }
   window.setOplanMapChFilter = chKey => { currentMapChFilter = chKey || 'ALL'; if (currentMapScope) window.openOplanCoverageMap(currentMapScope, currentMapValue, true, currentMapKppOnly); };
@@ -362,7 +347,7 @@
     const colorMap = buildSequentialColorMap(sortedKeys, activePalette);
     if (titleEl) titleEl.textContent = title;
     if (subEl) subEl.textContent = `${fmtNum(targetRows.length)} total outlet • ${fmtNum(pts.length)} titik GPS • ${groupModeLabel} (${sortedKeys.length})`;
-    if (legendEl) legendEl.innerHTML = sortedKeys.map(gk => `<span class="flex items-center gap-1.5 whitespace-nowrap"><span style="background:${colorMap.get(gk)};" class="w-4 h-0.5 inline-block"></span>${esc(gk)} <span class="text-slate-400 font-normal">(${groups.get(gk)?.length||0})</span></span>`).join('');
+    if (legendEl) legendEl.innerHTML = sortedKeys.map(gk => `<span class="flex items-center gap-1.5 whitespace-nowrap"><span style="background:${colorMap.get(gk)};" class="w-4 h-0.5 inline-block"></span>${esc(gk)} <span class="text-slate-500 font-normal">(${groups.get(gk)?.length||0})</span></span>`).join('');
     modal.classList.remove('hidden'); modal.classList.add('flex');
     if (!(await ensureLeafletLoaded())) return;
     if (!oplanLeafletMap) {

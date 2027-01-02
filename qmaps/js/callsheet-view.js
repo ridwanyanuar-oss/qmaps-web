@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: CALLSHEET (CUST_DETAIL + CH + AUTO OUTLET/TSPM ACTIVE)
+// QMAPS MODULE: CALLSHEET (MASTER CUST_DETAIL + DIRECT SALES_DETAIL LOOKUP)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
@@ -11,7 +11,10 @@
   const $ = id => document.getElementById(id);
 
   const nowD = new Date(Date.now() + 8 * 36e5), curY = nowD.getUTCFullYear(), curM = nowD.getUTCMonth();
-  const PERIOD_OPTS = [curY, curY - 1].flatMap(y => MONS.map((mn, i) => ({ val: `${String(i + 1).padStart(2, '0')}-${String(y).slice(-2)}`, label: `${mn}-${y}`, ym: `${y}-${String(i + 1).padStart(2, '0')}`, y, m: i })));
+  const PERIOD_OPTS = [curY, curY - 1].flatMap(y => MONS.map((mn, i) => ({
+    val: `${String(i + 1).padStart(2, '0')}-${String(y).slice(-2)}`,
+    label: `${mn}-${y}`, ym: `${y}-${String(i + 1).padStart(2, '0')}`, y, m: i
+  })));
   const curLabel = `${MONS[curM]}-${curY}`;
   const periodToRange = list => {
     const picked = PERIOD_OPTS.filter(o => list.includes(o.label)).sort((a, b) => a.y - b.y || a.m - b.m);
@@ -44,7 +47,7 @@
   const saveEntries = d => { try { localStorage.setItem(K_DATA, JSON.stringify(d)); } catch {} };
 
   let cfg = loadCfg(), entries = loadEntries(), rows = [], filtered = [], brandsLoaded = false;
-  let txAnySet = new Set(), txTspmSet = new Set();
+  let txAnySet = new Set(), txTspmSet = new Set(), txRawCount = 0, txMatchedPeriod = 0;
 
   const pKey = () => cfg.periods.slice().sort().join('_') || curLabel;
   const pText = () => cfg.periods.length === 1 ? cfg.periods[0] : cfg.periods.length === PERIOD_OPTS.length ? 'ALL PERIODE' : `${cfg.periods.length} Periode`;
@@ -55,6 +58,17 @@
     entries[pk][custId][colId][field] = Number(val) || 0; saveEntries(entries);
   };
   const fmtCust8 = v => { const s = String(v ?? '').trim(); return /^\d+$/.test(s) && s.length < 8 ? s.padStart(8, '0') : s; };
+  const extractList = j => Array.isArray(j) ? j : (j?.rows || j?.data || j?.items || j?.records || j?.result || []);
+  const parseYm = raw => {
+    const s = String(raw ?? '').trim();
+    if (!s) return '';
+    let m;
+    if ((m = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/.exec(s))) return `${m[3]}-${m[2].padStart(2, '0')}`;
+    if ((m = /^(\d{4})[-/](\d{1,2})/.exec(s))) return `${m[1]}-${m[2].padStart(2, '0')}`;
+    if ((m = /^(\d{4})(\d{2})\d{2}$/.exec(s))) return `${m[1]}-${m[2]}`;
+    if ((m = /^(\d{1,2})[-/](\d{4})$/.exec(s))) return `${m[2]}-${m[1].padStart(2, '0')}`;
+    return '';
+  };
   const badgeHtml = ok => ok
     ? `<span class="inline-block px-1.5 py-0.5 rounded-xs text-[8.5px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-300">Active</span>`
     : `<span class="inline-block px-1.5 py-0.5 rounded-xs text-[8.5px] font-extrabold text-rose-700 bg-rose-50 border border-rose-300">Inactive</span>`;
@@ -178,8 +192,7 @@
   async function loadBrandsFromApi(showMsg = false) {
     try {
       const r = await fetch(`${API_BASE}/api/product_detail?_t=${Date.now()}`, { cache:'no-store' });
-      const j = await r.json().catch(() => ({}));
-      const list = Array.isArray(j) ? j : (j.rows || j.data || []);
+      const list = extractList(await r.json().catch(() => ({})));
       const names = [...new Set(list.map(p => String(p.prod_name || p['Prod. Name'] || p.brand || p.prod_code || '').trim()).filter(Boolean))].sort();
       let added = 0;
       names.forEach(nm => { if (!cfg.brandFocus.some(b => b.name.toLowerCase() === nm.toLowerCase())) { cfg.brandFocus.push({ id: 'b_' + nm.toLowerCase().replace(/[^a-z0-9]+/g, '_'), name: nm, on: false }); added++; } });
@@ -213,35 +226,39 @@
     cm: Number(r.cm || 0), ec: Number(r.ec || 0)
   });
 
-  // Tarik transaksi Sales Detail View untuk deteksi otomatis Outlet Active & TSPM Active
+  // Lookup langsung dari sales_detail tanpa limit
   async function loadSalesTxSets(rng, pVals) {
-    txAnySet = new Set(); txTspmSet = new Set();
+    txAnySet = new Set(); txTspmSet = new Set(); txRawCount = 0; txMatchedPeriod = 0;
     const ymSet = new Set(PERIOD_OPTS.filter(o => cfg.periods.includes(o.label)).map(o => o.ym));
     const endpoints = [
-      `${API_BASE}/api/sales_detail?periods=${encodeURIComponent(pVals)}&start_date=${rng.start}&end_date=${rng.end}&limit=50000&_t=${Date.now()}`,
-      `${API_BASE}/api/sales?start_date=${rng.start}&end_date=${rng.end}&limit=50000&_t=${Date.now()}`
+      `${API_BASE}/api/sales_detail?start_date=${rng.start}&end_date=${rng.end}&_t=${Date.now()}`,
+      `${API_BASE}/api/sales_detail?periods=${encodeURIComponent(pVals)}&_t=${Date.now()}`,
+      `${API_BASE}/api/sales_detail?_t=${Date.now()}`
     ];
     let list = [];
     for (const url of endpoints) {
       try {
         const res = await fetch(url, { cache:'no-store' });
         if (!res.ok) continue;
-        const j = await res.json().catch(() => ({}));
-        const arr = Array.isArray(j) ? j : (j.rows || j.data || []);
+        const arr = extractList(await res.json().catch(() => ({})));
         if (arr.length) { list = arr; break; }
       } catch {}
     }
-    list.forEach(s => {
-      const cid = fmtCust8(s.customer ?? s.Customer ?? s.cust_id ?? s['Cust. ID'] ?? s.outlet_id ?? '');
-      if (!cid) return;
-      const dt = String(s.trx_date || s.date || s.inv_date || s.period || s['Inv. Date'] || '').slice(0, 7);
-      if (dt && /^\d{4}-\d{2}$/.test(dt) && !ymSet.has(dt)) return;
-      const qty = Number(s.qty ?? s.volume ?? s.vol ?? s.total ?? s.amount ?? s.sales ?? 1);
-      if (!(qty > 0)) return;
+    txRawCount = list.length;
+    for (const s of list) {
+      const rawCid = s['Customer Code'] ?? s.customer_code ?? s.cust_code ?? s.customer ?? s.Customer ?? s.cust_id ?? '';
+      const cid = fmtCust8(String(rawCid).trim());
+      if (!cid) continue;
+      const ym = parseYm(s['Sales Date'] ?? s.sales_date ?? s.trx_date ?? s.date ?? s.period ?? '');
+      if (ym && !ymSet.has(ym)) continue;
+      const qtyRaw = s['Sales Qty.'] ?? s.sales_qty ?? s.qty ?? s.volume ?? s.vol;
+      const qty = qtyRaw !== undefined && qtyRaw !== null && String(qtyRaw).trim() !== '' ? Number(String(qtyRaw).replace(/,/g, '')) : 1;
+      if (Number.isFinite(qty) && qty <= 0) continue;
+      txMatchedPeriod++;
       txAnySet.add(cid);
-      const fac = String(s.factory || s.Factory || s['Factory'] || s.fab || s.principal || '').trim().toUpperCase();
-      if (fac === 'TSPM' || fac.includes('TSPM')) txTspmSet.add(cid);
-    });
+      const fac = String(s['FACTORY'] ?? s.factory ?? s.Factory ?? '').trim().toUpperCase();
+      if (fac === 'TSPM') txTspmSet.add(cid);
+    }
   }
 
   const isOutletActive = r => txAnySet.has(r.customer) || r.vol > 0 || r.dist > 0 || r.cm > 0 || r.ec > 0 || ['vol','dist','cm','ec'].some(k => getVal(r.customer, k, 'a', 0) > 0);
@@ -249,15 +266,13 @@
 
   window.runCallsheetInquiry = async function (showMsg = false) {
     const rng = periodToRange(cfg.periods), pVals = PERIOD_OPTS.filter(o => cfg.periods.includes(o.label)).map(o => o.val).join(',');
-    $('csBody').innerHTML = `<tr><td colspan="40" class="p-4 text-center text-slate-500">Memuat data cust_detail &amp; status transaksi...</td></tr>`;
+    $('csBody').innerHTML = `<tr><td colspan="40" class="p-4 text-center text-slate-500">Memuat master cust_detail &amp; lookup sales_detail...</td></tr>`;
     try {
-      const qs = `periods=${encodeURIComponent(pVals)}&start_date=${rng.start}&end_date=${rng.end}&limit=5000&_t=${Date.now()}`;
       const [custRes] = await Promise.all([
-        fetch(`${API_BASE}/api/cust_detail?${qs}`, { cache:'no-store' }),
+        fetch(`${API_BASE}/api/cust_detail?_t=${Date.now()}`, { cache:'no-store' }),
         loadSalesTxSets(rng, pVals)
       ]);
-      const data = await custRes.json().catch(() => ({}));
-      const list = Array.isArray(data) ? data : (data.rows || data.data || []);
+      const list = extractList(await custRes.json().catch(() => ({})));
       rows = list.map(normRow).filter(x => x.customer || x.company !== '-');
       const whs = [...new Set(rows.map(x => x.wh).filter(Boolean))].sort();
       const regs = [...new Set(rows.map(x => x.region).filter(Boolean))].sort();
@@ -295,7 +310,7 @@
     </tr>`;
 
     let sumT = 0, sumA = 0, cntOA = 0, cntTA = 0;
-    const html = filtered.slice(0, 500).map(r => {
+    const html = filtered.map(r => {
       const oa = isOutletActive(r), ta = isTspmActive(r);
       if (oa) cntOA++; if (ta) cntTA++;
       const bfCells = bf.map(b => {
@@ -330,7 +345,7 @@
       if (!inp.dataset.chk) renderTable();
     });
     const totPct = sumT > 0 ? ((sumA / sumT) * 100).toFixed(1) : '0.0';
-    $('csSummary').innerHTML = `<span>Outlet: ${filtered.length} / ${rows.length} | <span class="text-emerald-700">Active: ${cntOA}</span> | <span class="text-emerald-700">TSPM: ${cntTA}</span> | Periode: ${esc(cfg.periods.join(', '))}</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">Total Target: ${sumT.toLocaleString('id-ID')} • Actual: ${sumA.toLocaleString('id-ID')} (${totPct}%)</span>`;
+    $('csSummary').innerHTML = `<span>Outlet: ${filtered.length} / ${rows.length} | <span class="text-emerald-700">Active: ${cntOA}</span> | <span class="text-emerald-700">TSPM: ${cntTA}</span> | TX: ${txMatchedPeriod}/${txRawCount} | Periode: ${esc(cfg.periods.join(', '))}</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">Total Target: ${sumT.toLocaleString('id-ID')} • Actual: ${sumA.toLocaleString('id-ID')} (${totPct}%)</span>`;
   }
 
   function exportCsv() {

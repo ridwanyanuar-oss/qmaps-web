@@ -1,18 +1,25 @@
 // =========================================================================
-// QMAPS MODULE: CALLSHEET (CUST_DETAIL + CONFIGURABLE KPI, PERIOD & TARGET)
+// QMAPS MODULE: CALLSHEET (CUST_DETAIL + WS. NAME + MM-YY PERIOD)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_CALLSHEET_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
-  const K_CFG = 'qm_cs_cfg_v1', K_DATA = 'qm_cs_entries_v1';
+  const K_CFG = 'qm_cs_cfg_v2', K_DATA = 'qm_cs_entries_v2';
   const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   const $ = id => document.getElementById(id);
-  const today = () => new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10);
-  const monthStart = () => today().slice(0, 8) + '01';
+  const curPeriod = () => { const d = new Date(Date.now() + 8 * 36e5); return `${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCFullYear()).slice(-2)}`; };
+  const periodToRange = mmYy => {
+    const m = /^(\d{2})-(\d{2})$/.exec(String(mmYy || '').trim());
+    if (!m) return null;
+    const mm = Number(m[1]), yy = 2000 + Number(m[2]);
+    if (mm < 1 || mm > 12) return null;
+    const last = new Date(Date.UTC(yy, mm, 0)).getUTCDate(), p = String(mm).padStart(2, '0');
+    return { start: `${yy}-${p}-01`, end: `${yy}-${p}-${String(last).padStart(2, '0')}` };
+  };
 
   const defCfg = () => ({
-    startDate: monthStart(), endDate: today(), targetMode: 'Target Harian',
+    period: curPeriod(), targetMode: 'Target Harian',
     extraCols: [
       { id:'vol', label:'Volume', target:10, unit:'Pack', on:true },
       { id:'dist', label:'Distribusi', target:1, unit:'SKU', on:true },
@@ -27,7 +34,7 @@
   const saveEntries = d => { try { localStorage.setItem(K_DATA, JSON.stringify(d)); } catch {} };
 
   let cfg = loadCfg(), entries = loadEntries(), rows = [], filtered = [];
-  const pKey = () => `${cfg.startDate}_${cfg.endDate}`;
+  const pKey = () => cfg.period || curPeriod();
   const getVal = (custId, colId, field, fb = 0) => entries[pKey()]?.[custId]?.[colId]?.[field] ?? fb;
   const setVal = (custId, colId, field, val) => {
     const pk = pKey(); entries[pk] = entries[pk] || {}; entries[pk][custId] = entries[pk][custId] || {};
@@ -50,9 +57,8 @@
             <button type="button" onclick="window.switchTab('utama')" class="px-2.5 py-1 bg-[#d65a5a] text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
           </div>
         </div>
-        <div class="bg-[#f4f7fb] border border-[#a5b7cd] rounded-xs p-2 grid grid-cols-2 md:grid-cols-6 gap-2 shrink-0">
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">START DATE</label><input id="csStart" type="date" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-[#9eb1c8] rounded-xs font-bold"></div>
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">END DATE</label><input id="csEnd" type="date" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-[#9eb1c8] rounded-xs font-bold"></div>
+        <div class="bg-[#f4f7fb] border border-[#a5b7cd] rounded-xs p-2 grid grid-cols-2 md:grid-cols-5 gap-2 shrink-0">
+          <div><label class="block text-[9px] font-bold text-[#1c3557]">PERIODE (MM-YY)</label><input id="csPeriod" type="text" maxlength="5" placeholder="01-27" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-[#9eb1c8] rounded-xs font-bold font-mono text-center"></div>
           <div><label class="block text-[9px] font-bold text-[#1c3557]">BREAKDOWN</label><select id="csBd" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"></select></div>
           <div><label class="block text-[9px] font-bold text-[#1c3557]">WH</label><select id="csWh" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
           <div><label class="block text-[9px] font-bold text-[#1c3557]">REGION</label><select id="csReg" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
@@ -86,7 +92,15 @@
     $('csAddCol').onclick = () => { cfg.extraCols.push({ id:'c'+Date.now(), label:'KPI '+(cfg.extraCols.length+1), target:0, unit:'', on:true }); renderCfgCols(); };
     $('csCfgSave').onclick = saveCfgModal;
     $('csExpBtn').onclick = exportCsv;
-    ['csStart','csEnd'].forEach(id => $(id).onchange = () => { cfg.startDate = $('csStart').value; cfg.endDate = $('csEnd').value; saveCfg(cfg); renderTable(); });
+    $('csPeriod').oninput = e => {
+      let v = e.target.value.replace(/\D/g, '').slice(0, 4);
+      e.target.value = v.length > 2 ? `${v.slice(0, 2)}-${v.slice(2)}` : v;
+    };
+    $('csPeriod').onchange = () => {
+      const val = $('csPeriod').value.trim();
+      if (periodToRange(val)) { cfg.period = val; saveCfg(cfg); renderTable(); }
+      else { $('csPeriod').value = cfg.period; window.showToast?.('Format periode harus MM-YY (mis. 01-27)', 'warning'); }
+    };
     $('csBd').onchange = () => { cfg.targetMode = $('csBd').value; saveCfg(cfg); renderTable(); };
     ['csWh','csReg'].forEach(id => $(id).onchange = applyFilter);
     $('csQ').oninput = applyFilter;
@@ -117,7 +131,7 @@
 
   const fmtCust8 = v => { const s = String(v ?? '').trim(); return /^\d+$/.test(s) && s.length < 8 ? s.padStart(8, '0') : s; };
   const normRow = r => ({
-    wh: String(r.wh || r.WH || r.Wh || r.warehouse || '-').trim(),
+    wh: String(r['Ws. Name'] || r.ws_name || r.wsName || r['WH'] || r.wh || r.warehouse || '-').trim(),
     region: String(r.region || r.Region || r.REGION || r.reg || '-').trim(),
     customer: fmtCust8(r.customer ?? r.Customer ?? r['Customer'] ?? r.cust_id ?? r['Cust. ID'] ?? r.outlet_id ?? ''),
     company: String(r.company || r.Company || r['Company'] || r.cust_name || r['Cust. Name'] || r.outlet_name || '-').trim(),
@@ -126,9 +140,10 @@
   });
 
   window.runCallsheetInquiry = async function (showMsg = false) {
+    const rng = periodToRange(cfg.period) || periodToRange(curPeriod());
     $('csBody').innerHTML = `<tr><td colspan="20" class="p-4 text-center text-slate-500">Memuat data cust_detail...</td></tr>`;
     try {
-      const qs = `start_date=${encodeURIComponent(cfg.startDate)}&end_date=${encodeURIComponent(cfg.endDate)}&limit=5000&_t=${Date.now()}`;
+      const qs = `period=${encodeURIComponent(cfg.period)}&start_date=${rng.start}&end_date=${rng.end}&limit=5000&_t=${Date.now()}`;
       const res = await fetch(`${API_BASE}/api/cust_detail?${qs}`, { cache:'no-store' });
       const data = await res.json().catch(() => ({}));
       const list = Array.isArray(data) ? data : (data.rows || data.data || []);
@@ -179,7 +194,7 @@
     $('csBody').innerHTML = html || `<tr><td colspan="20" class="p-4 text-center text-slate-400">Tidak ada outlet sesuai filter.</td></tr>`;
     $('csBody').querySelectorAll('input[data-id]').forEach(inp => inp.onchange = () => { setVal(inp.dataset.id, inp.dataset.c, inp.dataset.f, inp.value); renderTable(); });
     const totPct = sumT > 0 ? ((sumA / sumT) * 100).toFixed(1) : '0.0';
-    $('csSummary').innerHTML = `<span>Outlet: ${filtered.length} / ${rows.length} | Periode: ${cfg.startDate} s/d ${cfg.endDate} | Kolom Aktif: ${cols.length}</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">Total Target: ${sumT.toLocaleString('id-ID')} • Actual: ${sumA.toLocaleString('id-ID')} (${totPct}%)</span>`;
+    $('csSummary').innerHTML = `<span>Outlet: ${filtered.length} / ${rows.length} | Periode: ${cfg.period} | Kolom Aktif: ${cols.length}</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">Total Target: ${sumT.toLocaleString('id-ID')} • Actual: ${sumA.toLocaleString('id-ID')} (${totPct}%)</span>`;
   }
 
   function exportCsv() {
@@ -194,13 +209,13 @@
       lines.push([r.wh, r.region, r.customer, r.company, ...vals].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
     });
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type:'text/csv;charset=utf-8;' }));
-    a.download = `Callsheet_${cfg.startDate}_${cfg.endDate}.csv`; a.click();
+    a.download = `Callsheet_${cfg.period}.csv`; a.click();
   }
 
   window.mountCallsheetView = function () {
     const sec = ensureSection(); if (!sec) return;
     sec.classList.remove('hidden'); sec.classList.add('flex');
-    $('csStart').value = cfg.startDate; $('csEnd').value = cfg.endDate; fillBdSelect();
+    $('csPeriod').value = cfg.period; fillBdSelect();
     window.setSafeText?.('gnisBreadcrumbTitle', '[RMUM20102A] Field Operation > Callsheet');
     if (!rows.length) window.runCallsheetInquiry(false); else renderTable();
   };

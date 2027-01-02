@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: CALLSHEET (CUST_DETAIL + R2 ARCHIVE / D1 7-DAY CHUNK LOOKUP)
+// QMAPS MODULE: CALLSHEET (CUST_DETAIL + KPP + R2 ARCHIVE / D1 LOOKUP)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
@@ -166,7 +166,7 @@
           <div><label class="block text-[9px] font-bold text-[#1c3557]">BREAKDOWN</label><select id="csBd" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"></select></div>
           <div><label class="block text-[9px] font-bold text-[#1c3557]">WH</label><select id="csWh" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
           <div><label class="block text-[9px] font-bold text-[#1c3557]">REGION</label><select id="csReg" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">CARI OUTLET</label><input id="csQ" type="text" placeholder="Customer / Company / City..." class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"></div>
+          <div><label class="block text-[9px] font-bold text-[#1c3557]">CARI OUTLET</label><input id="csQ" type="text" placeholder="Customer / Company / KPP..." class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"></div>
         </div>
         <div id="csSummary" class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-bold text-[#16345d] shrink-0"></div>
         <div class="relative flex-1 min-h-0 bg-white border border-[#9eb1c8] rounded-xs overflow-hidden">
@@ -296,6 +296,7 @@
     ch: String(r.ch || r.Ch || r.CH || r.channel || r.Channel || r['Ch'] || r['Channel'] || '-').trim(),
     customer: fmtCust8(r.customer ?? r.Customer ?? r['Customer'] ?? r.cust_id ?? r['Cust. ID'] ?? r.outlet_id ?? ''),
     company: String(r.company || r.Company || r['Company'] || r.cust_name || r['Cust. Name'] || r.outlet_name || '-').trim(),
+    kpp: String(r['KPP'] ?? r.kpp ?? r.Kpp ?? r['Status KPP'] ?? r.is_kpp ?? '-').trim(),
     vol: Number(r.volume || r.vol || 0)
   });
 
@@ -325,7 +326,7 @@
 
   function applyFilter() {
     const wh = $('csWh')?.value || 'ALL', reg = $('csReg')?.value || 'ALL', q = ($('csQ')?.value || '').trim().toLowerCase();
-    filtered = rows.filter(r => (wh === 'ALL' || r.wh === wh) && (reg === 'ALL' || r.region === reg) && (!q || r.customer.toLowerCase().includes(q) || r.company.toLowerCase().includes(q) || r.city.toLowerCase().includes(q) || r.ch.toLowerCase().includes(q)));
+    filtered = rows.filter(r => (wh === 'ALL' || r.wh === wh) && (reg === 'ALL' || r.region === reg) && (!q || r.customer.toLowerCase().includes(q) || r.company.toLowerCase().includes(q) || r.city.toLowerCase().includes(q) || r.ch.toLowerCase().includes(q) || r.kpp.toLowerCase().includes(q)));
     renderLimit = BATCH;
     renderTable();
   }
@@ -339,6 +340,7 @@
       <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-center">CH</th>
       <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">CUSTOMER</th>
       <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">COMPANY</th>
+      <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-center">KPP</th>
       <th rowspan="2" class="px-1.5 py-1 border-r border-[#a5b7cd] text-center">OUTLET<br>ACTIVE</th>
       <th rowspan="2" class="px-1.5 py-1 border-r border-[#a5b7cd] text-center">TSPM<br>ACTIVE</th>
       ${bf.length ? `<th colspan="${bf.length}" class="px-2 py-1 border-r border-[#a5b7cd] text-center bg-[#cfe0f5]">DIST BRAND FOCUS</th>` : ''}
@@ -382,6 +384,7 @@
         <td class="px-2 py-0.5 border-r text-center font-semibold">${esc(r.ch)}</td>
         <td class="px-2 py-0.5 border-r font-mono font-bold">${esc(r.customer)}</td>
         <td class="px-2 py-0.5 border-r font-bold">${esc(r.company)}</td>
+        <td class="px-2 py-0.5 border-r text-center font-semibold">${esc(r.kpp)}</td>
         <td class="px-1.5 py-0.5 border-r text-center">${badgeHtml(oa)}</td>
         <td class="px-1.5 py-0.5 border-r border-[#a5b7cd] text-center">${badgeHtml(ta)}</td>
         ${bfCells}${cells}
@@ -398,7 +401,7 @@
 
   function exportCsv() {
     const cols = cfg.extraCols.filter(c => c.on), bf = cfg.brandFocus.filter(b => b.on), perLbl = pText();
-    const hdr = ['WH','REGION','CITY','CH','CUSTOMER','COMPANY','OUTLET_ACTIVE','TSPM_ACTIVE', ...bf.map(b => `DBF_${b.name}`), ...cols.flatMap(c => { const p = c.id === 'vol' ? `Target_Vol_Month_${perLbl}` : c.label; return [`${p}_TGT`,`${p}_ACT`,`${p}_ACH%`]; })];
+    const hdr = ['WH','REGION','CITY','CH','CUSTOMER','COMPANY','KPP','OUTLET_ACTIVE','TSPM_ACTIVE', ...bf.map(b => `DBF_${b.name}`), ...cols.flatMap(c => { const p = c.id === 'vol' ? `Target_Vol_Month_${perLbl}` : c.label; return [`${p}_TGT`,`${p}_ACT`,`${p}_ACH%`]; })];
     const lines = [hdr.join(',')];
     filtered.forEach(r => {
       const oa = isOutletActive(r) ? 'Active' : 'Inactive', ta = isTspmActive(r) ? 'Active' : 'Inactive';
@@ -408,7 +411,7 @@
         const tgt = getVal(r.customer, c.id, 't', c.target), act = getVal(r.customer, c.id, 'a', fbAct);
         return [tgt, act, tgt > 0 ? Math.round((act / tgt) * 100) + '%' : '0%'];
       });
-      lines.push([r.wh, r.region, r.city, r.ch, r.customer, r.company, oa, ta, ...bfV, ...vals].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
+      lines.push([r.wh, r.region, r.city, r.ch, r.customer, r.company, r.kpp, oa, ta, ...bfV, ...vals].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
     });
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type:'text/csv;charset=utf-8;' }));
     a.download = `Callsheet_${pKey()}.csv`; a.click();

@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: DAILY CALLSHEET (EXACT MATCH TARGET GOAL MNT. + L3M_BY_SR)
+// QMAPS MODULE: DAILY CALLSHEET (MATCH GOAL MNT. + L3M_BY_SR + WS FIRST)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
@@ -117,7 +117,6 @@
     } catch {}
   }
 
-  // Muat org-structure + l3m_by_sr persis seperti modul Target Goal MNT.
   async function loadOrgTargets() {
     regToLeader = {}; tgUsers = []; srL3mByNik = {}; srL3mByName = {}; srL3mByReg = {};
     const addMap = (obj, k, src) => {
@@ -163,7 +162,6 @@
     return hit ? acc : null;
   }
 
-  // Distribusi proporsional (soft floor + cap + bobot CH) yang SELALU match 100% ke Target Goal MNT.
   function rebuildOutletTargets() {
     outletTargetMap = {};
     const byReg = new Map();
@@ -456,9 +454,16 @@
       src.chSet.forEach(c => dst.chSet.add(c));
       BIO_KEYS.forEach(k => { dst.t[k] += src.t[k]; dst.a[k] += src.a[k]; });
     };
-    const isSpoCh = c => normKey(c).includes('SPO');
-    const isSpoGrp = g => [...g.chSet].some(isSpoCh);
-    const chTxt = o => [...o.chSet].sort((a, b) => (isSpoCh(a) ? 1 : 0) - (isSpoCh(b) ? 1 : 0) || a.localeCompare(b)).join(', ') || '-';
+    const chRank = c => {
+      const s = normKey(c);
+      if (s.includes('WS')) return 0;
+      if (s.includes('MO')) return 1;
+      if (s.includes('RT')) return 2;
+      if (s.includes('SPO')) return 3;
+      return 4;
+    };
+    const grpRank = g => { const ranks = [...g.chSet].map(chRank); return ranks.length ? Math.min(...ranks) : 9; };
+    const chTxt = o => [...o.chSet].sort((a, b) => chRank(a) - chRank(b) || a.localeCompare(b)).join(', ') || '-';
     const vcPct = o => { const tot = sumFac(o.a); return [fmtPct(o.a.TSPM, tot), fmtPct(o.a.PARTNER, tot)]; };
 
     const regMap = new Map();
@@ -475,10 +480,7 @@
     const regList = [...regMap.values()].sort((a, b) => {
       const wCmp = a.wh.localeCompare(b.wh); if (wCmp) return wCmp;
       const lCmp = a.ldr.localeCompare(b.ldr); if (lCmp) return lCmp;
-      if (normKey(a.ldr).includes('KHUSUYUDI USMAN')) {
-        const sCmp = (isSpoGrp(a) ? 1 : 0) - (isSpoGrp(b) ? 1 : 0);
-        if (sCmp) return sCmp;
-      }
+      const cCmp = grpRank(a) - grpRank(b); if (cCmp) return cCmp;
       return a.reg.localeCompare(b.reg);
     });
 

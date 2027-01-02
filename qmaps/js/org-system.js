@@ -1,15 +1,12 @@
 // =========================================================================
-// QMAPS MODULE: CORE ORG SYSTEM & USER MANAGEMENT (SLIM + EMAIL)
+// QMAPS MODULE: CORE ORG SYSTEM & USER MANAGEMENT (SLIM + EMAIL + DELETE)
 // Styles -> js/org-system-styles.js | Org Chart -> js/org-chart-view.js
 // =========================================================================
 (function () {
   if (window.__QMAPS_ORG_SYSTEM_LOADED__) return;
   window.__QMAPS_ORG_SYSTEM_LOADED__ = true;
 
-  const PERM_STORAGE_KEY = 'qmaps_user_permissions_v1';
-  const ADMIN_AUTH_TOKEN = 'QMAPS_SYNC_2027';
-  const ORG_ASSETS_VER = '202612230520';
-
+  const PERM_STORAGE_KEY = 'qmaps_user_permissions_v1', ADMIN_AUTH_TOKEN = 'QMAPS_SYNC_2027', ORG_ASSETS_VER = '202612230520';
   let orgTblRaw = [], orgTblFiltered = [], hasUnsavedAccessChanges = false;
 
   const ORG_TBL_COLS = [
@@ -163,8 +160,7 @@
     let savedPerms = loadSavedPerms();
     if (json.permissions && typeof json.permissions === 'object') { savedPerms = { ...savedPerms, ...json.permissions }; try { localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(savedPerms)); } catch (_) {} }
     orgTblRaw = (Array.isArray(json.users) ? json.users : []).map(r => {
-      const item = { ...r, _sourceLabel: 'Cloudflare D1' };
-      const pos = readColVal(item, ['position','Position']).toUpperCase();
+      const item = { ...r, _sourceLabel: 'Cloudflare D1' }, pos = readColVal(item, ['position','Position']).toUpperCase();
       if (!readColVal(item, ['chanel','channel','ch','CH']) && pos.includes('-')) item.chanel = pos.split('-')[1] || '';
       const def = getDefaultPermsForPos(pos), nik = readColVal(item, ['nik','Nik']);
       item._perms = savedPerms[nik] ? { ...def, ...savedPerms[nik] } : def;
@@ -175,8 +171,7 @@
 
   function fillFilter(id, vals) {
     const sel = document.getElementById(id); if (!sel) return;
-    const prev = (sel.value || 'ALL').toUpperCase(), isUp = id === 'orgTblFilterRegion';
-    const map = new Map();
+    const prev = (sel.value || 'ALL').toUpperCase(), isUp = id === 'orgTblFilterRegion', map = new Map();
     vals.forEach(v => { const c = String(v || '').trim(); if (c && c !== '-' && c !== '0') map.set(c.toUpperCase(), isUp ? c.toUpperCase() : formatProperText(c)); });
     sel.innerHTML = '<option value="ALL">ALL</option>' + [...map.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
     if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
@@ -217,7 +212,10 @@
               <div class="sm:col-span-2"><label class="block font-bold mb-0.5">Face_Descriptor</label><input type="text" id="editOrgFaceDescriptor" class="w-full px-2 py-1 border rounded-xs font-mono text-[10px]"/></div>
             </div>
             <div id="editOrgAccessContainer"></div>
-            <div class="pt-2 border-t flex justify-end gap-2"><button type="button" onclick="closeOrgEditModal()" class="px-3.5 py-1.5 bg-white border rounded-xs font-bold cursor-pointer">Batal</button><button type="submit" id="saveOrgEditBtn" class="px-4 py-1.5 bg-[#2B547E] text-white font-bold rounded-xs cursor-pointer">💾 Simpan</button></div>
+            <div class="pt-2 border-t flex items-center justify-between gap-2">
+              <button type="button" id="deleteOrgRowBtn" onclick="deleteOrgRow()" style="background:#DC2626;color:#FFFFFF;" class="hidden px-3.5 py-1.5 hover:bg-rose-700 font-bold rounded-xs cursor-pointer">Delete</button>
+              <div class="flex items-center gap-2 ml-auto"><button type="button" onclick="closeOrgEditModal()" class="px-3.5 py-1.5 bg-white border rounded-xs font-bold cursor-pointer">Batal</button><button type="submit" id="saveOrgEditBtn" class="px-4 py-1.5 bg-[#2B547E] text-white font-bold rounded-xs cursor-pointer">💾 Simpan</button></div>
+            </div>
           </form>
         </div>
       </div>`);
@@ -357,7 +355,7 @@
     XLSX.writeFile(wb, `Organization_Structure_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
-  window.openOrgAddModal = () => { if (!canEditOrg()) return; window.stopOrgTeamAutoplay?.(true, true); ensureEditModal(); syncOrgChartThemeMode(); document.getElementById('orgEditForm')?.reset(); document.getElementById('editOrgOriginalNik').value = ''; document.getElementById('orgEditModalTitle').textContent = '➕ Tambah User Baru'; renderEditAccess(null, ''); document.getElementById('orgEditModal').classList.remove('hidden'); };
+  window.openOrgAddModal = () => { if (!canEditOrg()) return; window.stopOrgTeamAutoplay?.(true, true); ensureEditModal(); syncOrgChartThemeMode(); document.getElementById('orgEditForm')?.reset(); document.getElementById('editOrgOriginalNik').value = ''; document.getElementById('orgEditModalTitle').textContent = '➕ Tambah User Baru'; document.getElementById('deleteOrgRowBtn')?.classList.add('hidden'); renderEditAccess(null, ''); document.getElementById('orgEditModal').classList.remove('hidden'); };
   window.openOrgEditModal = (nik) => {
     if (!canEditOrg()) return; window.stopOrgTeamAutoplay?.(true, true); ensureEditModal(); syncOrgChartThemeMode();
     const r = orgTblRaw.find(u => readColVal(u, ['nik','Nik']) === String(nik)); if (!r) return;
@@ -365,9 +363,28 @@
     const sv = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
     const n = readColVal(r, ['nik','Nik']), pos = readColVal(r, ['position','Position']);
     sv('editOrgOriginalNik', n); sv('editOrgNik', n); sv('editOrgNameSr', readColVal(r, ['name_sr','name','Name'])); sv('editOrgAmo', readColVal(r, ['amo','Amo'])); sv('editOrgWh', readColVal(r, ['wh','Wh'])); sv('editOrgChanel', readColVal(r, ['chanel','channel','ch','CH']).toUpperCase()); sv('editOrgPosition', pos); sv('editOrgRegion', readColVal(r, ['region','Region'])); sv('editOrgUnit', readColVal(r, ['unit','UNIT']).toUpperCase()); sv('editOrgNikLeader', readColVal(r, ['nik_leader','Nik Leader','nikLeader'])); sv('editOrgLeader', readColVal(r, ['leader','Leader'])); sv('editOrgInOut', readColVal(r, ['in_out','IN-OUT','inOut']).toUpperCase()); sv('editOrgWhatsapp', readColVal(r, ['sr_whatsapp','whatsapp','Whatsapp'])); sv('editOrgEmail', readColVal(r, ['email','Email','EMAIL'])); sv('editOrgLoginDate', readColVal(r, ['login_date','Login Date','loginDate'])); sv('editOrgDeviceReg', readColVal(r, ['device_registration','Device Registration','deviceRegistration'])); sv('editOrgLoginLocation', readColVal(r, ['login_location','Login Location','loginLocation'])); sv('editOrgProfileUrl', readColVal(r, ['profile_url','Profile','profileUrl'])); sv('editOrgFaceDescriptor', readColVal(r, ['face_descriptor','Face_Descriptor','Face Descriptor','faceDescriptor']));
+    document.getElementById('deleteOrgRowBtn')?.classList.remove('hidden');
     renderEditAccess(r._perms, pos); document.getElementById('orgEditModal').classList.remove('hidden');
   };
   window.closeOrgEditModal = () => { document.getElementById('orgEditModal')?.classList.add('hidden'); window.scheduleOrgIdleResume?.(); };
+
+  window.deleteOrgRow = async () => {
+    if (!canEditOrg()) return;
+    const nik = (document.getElementById('editOrgOriginalNik')?.value || '').trim();
+    if (!nik || !confirm(`Hapus baris user dengan User Id "${nik}" secara permanen?`)) return;
+    const btn = document.getElementById('deleteOrgRowBtn'); if (btn) { btn.disabled = true; btn.textContent = 'Menghapus...'; }
+    try {
+      const r = await fetch('https://ktng.asia/api/org-structure/delete', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ADMIN_AUTH_TOKEN}` }, body: JSON.stringify({ nik, originalNik: nik }) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const savedPerms = loadSavedPerms(); delete savedPerms[nik];
+      try { localStorage.setItem(PERM_STORAGE_KEY, JSON.stringify(savedPerms)); } catch (_) {}
+      await fetch('https://ktng.asia/api/org-structure/permissions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ADMIN_AUTH_TOKEN}` }, body: JSON.stringify({ permissions: savedPerms }) }).catch(() => {});
+      window.closeOrgEditModal(); await window.runOrgTableInquiry(false, false); setSaveAccessDirty(false);
+      if (typeof showToast === 'function') showToast(`User "${nik}" berhasil dihapus dari D1!`, 'success');
+    } catch (err) { if (typeof showToast === 'function') showToast('Gagal menghapus: ' + err.message, 'error'); }
+    finally { if (btn) { btn.disabled = false; btn.textContent = 'Delete'; } }
+  };
+
   window.saveOrgRowEdit = async (e) => {
     e.preventDefault(); if (!canEditOrg()) return;
     const btn = document.getElementById('saveOrgEditBtn'); if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }

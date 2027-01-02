@@ -5,8 +5,7 @@
 (function () {
   window.__QMAPS_CM_EC_REPORT_LOADED__ = true;
   const CM_EC_API = '/api/cm_ec', CM_EC_SYNC_API = '/api/sync/cm_ec', CM_EC_ARCH_API = '/api/cm_ec/archives', CM_EC_ARCH_GET = '/api/cm_ec/archive/', ORG_API = '/api/org-structure';
-  const UPLOAD_VALID_PWD = '20210005';
-  const BATCH_RENDER_SIZE = 40, FIXED_PAGE_SIZE = 100000, CHUNK_SIZE = 300;
+  const UPLOAD_VALID_PWD = '20210005', BATCH_RENDER_SIZE = 40, FIXED_PAGE_SIZE = 100000, CHUNK_SIZE = 300;
   const ALLOWED_WH_LIST = ['Banjarmasin_Wh', 'Batulicin_Wh', 'Hulu Sungai_Wh'], ALLOWED_CH_LIST = ['WS', 'NON WS'];
   const cmState = {
     rawRecords: [], filteredRecords: [], summaryRows: [], loadedCount: 0, renderedCount: 0, pageSize: FIXED_PAGE_SIZE,
@@ -27,6 +26,7 @@
 
   const fmtInt = v => Math.round(Number(v) || 0).toLocaleString('id-ID');
   const fmtPct = v => `${(Number(v) || 0).toFixed(1).replace('.', ',')}%`;
+  const pctStyle = (v, dark) => { const n = Number(v) || 0; return dark ? `color:${n>=85?'#6EE7B7':n>=65?'#FCD34D':'#FDA4AF'};font-weight:700;` : `color:${n>=85?'#047857':n>=65?'#B45309':'#BE123C'};background:${n>=85?'#ECFDF5':n>=65?'#FFFBEB':'#FFF1F2'};font-weight:700;`; };
   const toTitleCaseWords = s => String(s || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).trim();
   const isExcludedKaWarehouse = w => { const c = String(w || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return c === 'KA' || c === 'KAWH'; };
   const normalizeAllowedWh = w => { const r = String(w || '').trim(); if (!r || r === '-') return ''; const u = r.toUpperCase(); if (u.startsWith('AMO ') || u.startsWith('AMO_')) return ''; const c = u.replace(/[^A-Z0-9]/g, ''); return c.includes('BANJARMASIN') ? 'Banjarmasin_Wh' : c.includes('BATULICIN') ? 'Batulicin_Wh' : c.includes('HULUSUNGAI') ? 'Hulu Sungai_Wh' : ''; };
@@ -64,19 +64,9 @@
     b.className = (!cmState.isBusy && more) ? 'px-2.5 py-0.5 bg-[#3A5F85] hover:bg-[#2B547E] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer shrink-0' : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0';
   }
   function setCmEcDataButtonsEnabled(hasData) {
-    const ok = Boolean(hasData) && !cmState.isBusy;
-    const sb = document.getElementById('cmEcSummarizeBtn');
-    if (sb) {
-      sb.disabled = !ok;
-      sb.className = ok ? 'px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs transition-colors' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed';
-      sb.title = ok ? 'Tampilkan ringkasan CM EC by Warehouse, Leader & Region' : 'Klik Inquiry terlebih dahulu untuk mengaktifkan Summarize';
-    }
-    const eb = document.getElementById('cmEcExportBtn');
-    if (eb) {
-      eb.disabled = !ok;
-      eb.className = ok ? 'px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-not-allowed';
-      eb.title = ok ? 'Export tabel CM EC ke CSV/Excel' : 'Klik Inquiry terlebih dahulu untuk mengaktifkan Excel';
-    }
+    const ok = Boolean(hasData) && !cmState.isBusy, sb = document.getElementById('cmEcSummarizeBtn'), eb = document.getElementById('cmEcExportBtn');
+    if (sb) { sb.disabled = !ok; sb.className = ok ? 'px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs transition-colors' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed'; sb.title = ok ? 'Tampilkan ringkasan CM EC by Warehouse, Leader & Region' : 'Klik Inquiry terlebih dahulu untuk mengaktifkan Summarize'; }
+    if (eb) { eb.disabled = !ok; eb.className = ok ? 'px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-not-allowed'; eb.title = ok ? 'Export tabel CM EC ke CSV/Excel' : 'Klik Inquiry terlebih dahulu untuk mengaktifkan Excel'; }
   }
   function setCmEcPageLocked(locked) {
     cmState.isBusy = Boolean(locked); window.__CMEC_IS_BUSY__ = cmState.isBusy;
@@ -91,61 +81,58 @@
   }
   const showCmEcLoadingOverlay = (show, text) => {
     const ov = document.getElementById('cmEcLoadingOverlay'), lt = document.getElementById('cmEcLoadingText');
-    if (show) {
-      const pb = document.getElementById('cmEcPeriodPromptBox'); if (pb) { pb.classList.add('hidden'); pb.style.display = 'none'; }
-      const dw = document.getElementById('cmEcDetailSectionWrap'); if (dw) { dw.classList.remove('hidden'); dw.classList.add('flex'); }
-    }
+    if (show) { const pb = document.getElementById('cmEcPeriodPromptBox'); if (pb) { pb.classList.add('hidden'); pb.style.display = 'none'; } const dw = document.getElementById('cmEcDetailSectionWrap'); if (dw) { dw.classList.remove('hidden'); dw.classList.add('flex'); } }
     if (text && lt) lt.textContent = text;
     setCmEcPageLocked(show); if (ov) { ov.classList.toggle('hidden', !show); ov.style.display = show ? 'flex' : 'none'; }
   };
 
   function ensureSummaryModalOnBody() {
-    let m = document.getElementById('cmEcSummaryModal');
-    if (m) return m;
-    m = document.createElement('div');
-    m.id = 'cmEcSummaryModal';
-    m.style.cssText = 'display:none;position:fixed;inset:0;width:100vw;height:100vh;z-index:99999;background:#F8FAFC;flex-direction:column;overflow:hidden;';
+    let m = document.getElementById('cmEcSummaryModal'); if (m) return m;
+    m = document.createElement('div'); m.id = 'cmEcSummaryModal';
+    m.style.cssText = 'display:none;position:fixed;inset:0;width:100vw;height:100vh;z-index:99999;background:#F1F5F9;flex-direction:column;overflow:hidden;';
     m.innerHTML = `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 14px;background:#1E3A5F;color:#FFFFFF;border-bottom:1px solid #0F294A;flex-shrink:0;">
-        <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:12.5px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 10px;background:#1E3A5F;color:#FFFFFF;border-bottom:1px solid #0F294A;flex-shrink:0;">
+        <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:11.5px;white-space:nowrap;">
           <span>∑</span><span>Summarize — CM EC Report</span>
-          <span id="cmEcSummarySubtitle" style="font-size:10.5px;font-weight:500;color:#BAE6FD;"></span>
+          <span id="cmEcSummarySubtitle" style="font-size:10px;font-weight:500;color:#BAE6FD;"></span>
+          <span style="display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-size:9.5px;font-weight:700;background:rgba(255,255,255,0.12);padding:2px 7px;border-radius:3px;">
+            <span style="color:#6EE7B7;">● ≥85%</span><span style="color:#FCD34D;">● 65-84%</span><span style="color:#FDA4AF;">● &lt;65%</span>
+          </span>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
-          <button type="button" onclick="exportCmEcSummaryCsv()" style="padding:4px 12px;background:#FFFFFF;color:#1E293B;border:1px solid #CBD5E1;border-radius:3px;font-size:11px;font-weight:700;cursor:pointer;">Excel</button>
-          <button type="button" onclick="closeCmEcSummaryModal()" style="padding:4px 12px;background:#D96B6B;color:#FFFFFF;border:1px solid #B91C1C;border-radius:3px;font-size:11px;font-weight:700;cursor:pointer;">Close</button>
+          <button type="button" onclick="exportCmEcSummaryCsv()" style="padding:2px 10px;background:#FFFFFF;color:#1E293B;border:1px solid #CBD5E1;border-radius:3px;font-size:10.5px;font-weight:700;cursor:pointer;">Excel</button>
+          <button type="button" onclick="closeCmEcSummaryModal()" style="padding:2px 10px;background:#D96B6B;color:#FFFFFF;border:1px solid #B91C1C;border-radius:3px;font-size:10.5px;font-weight:700;cursor:pointer;">Close</button>
         </div>
       </div>
-      <div style="flex:1;padding:6px;overflow:auto;background:#F1F5F9;">
-        <div style="width:100%;background:#FFFFFF;border:1px solid #94A3B8;overflow:auto;">
-          <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
+      <div style="flex:1;padding:3px;overflow:auto;background:#F1F5F9;display:flex;flex-direction:column;">
+        <div style="width:100%;background:#FFFFFF;border:1px solid #94A3B8;overflow:auto;flex:1;">
+          <table id="cmEcSummaryTable" style="width:100%;height:100%;border-collapse:collapse;font-size:9.5px;line-height:1.15;">
             <thead style="position:sticky;top:0;z-index:10;background:#1E3A5F;color:#FFFFFF;font-weight:800;">
               <tr>
-                <th style="width:11%;padding:6px 8px;border-right:1px solid #475569;text-align:left;">WH</th>
-                <th style="width:24%;padding:6px 8px;border-right:1px solid #475569;text-align:left;">REGION / LEADER</th>
-                <th style="width:8%;padding:6px 6px;border-right:1px solid #475569;text-align:center;">CH</th>
-                <th style="width:9%;padding:6px 8px;border-right:1px solid #475569;text-align:right;">Outlet Tetap</th>
-                <th style="width:7%;padding:6px 8px;border-right:1px solid #475569;text-align:right;">CM</th>
-                <th style="width:8%;padding:6px 8px;border-right:1px solid #475569;text-align:right;">%CM</th>
-                <th style="width:7%;padding:6px 8px;border-right:1px solid #475569;text-align:right;">EC</th>
-                <th style="width:8%;padding:6px 8px;border-right:1px solid #475569;text-align:right;">%EC</th>
-                <th style="width:10%;padding:6px 8px;border-right:1px solid #475569;text-align:right;">Vol Pack</th>
-                <th style="width:8%;padding:6px 8px;text-align:right;">Dropsize</th>
+                <th style="width:10%;padding:3px 6px;border-right:1px solid #475569;text-align:left;">WH</th>
+                <th style="width:8%;padding:3px 4px;border-right:1px solid #475569;text-align:center;">CH</th>
+                <th style="width:7%;padding:3px 4px;border-right:1px solid #475569;text-align:center;">REGION</th>
+                <th style="width:20%;padding:3px 6px;border-right:1px solid #475569;text-align:left;">NAMA / LEADER</th>
+                <th style="width:8%;padding:3px 6px;border-right:1px solid #475569;text-align:right;">Outlet Tetap</th>
+                <th style="width:7%;padding:3px 6px;border-right:1px solid #475569;text-align:right;">CM</th>
+                <th style="width:7%;padding:3px 6px;border-right:1px solid #475569;text-align:right;">%CM</th>
+                <th style="width:7%;padding:3px 6px;border-right:1px solid #475569;text-align:right;">EC</th>
+                <th style="width:7%;padding:3px 6px;border-right:1px solid #475569;text-align:right;">%EC</th>
+                <th style="width:10%;padding:3px 6px;border-right:1px solid #475569;text-align:right;">Vol Pack</th>
+                <th style="width:9%;padding:3px 6px;text-align:right;">Dropsize</th>
               </tr>
             </thead>
             <tbody id="cmEcSummaryTableBody"></tbody>
           </table>
         </div>
       </div>`;
-    document.body.appendChild(m);
-    return m;
+    document.body.appendChild(m); return m;
   }
 
   window.openCmEcSummaryModal = () => {
     if (cmState.isBusy) return;
     if (!cmState.hasQueried || !cmState.summaryRows?.length) return typeof showToast === 'function' && showToast('Pilih periode dan klik Inquiry terlebih dahulu untuk melihat Summarize.', 'warning');
-    const m = ensureSummaryModalOnBody();
-    const sub = document.getElementById('cmEcSummarySubtitle');
+    const m = ensureSummaryModalOnBody(), sub = document.getElementById('cmEcSummarySubtitle');
     if (sub) { const ms = [...cmState.selectedMonths].sort(); sub.textContent = ms.length ? `(${ms.join(', ')})` : ''; }
     m.style.display = 'flex';
   };
@@ -157,12 +144,9 @@
     const btn = document.getElementById('cmEcUploadConfirmBtn'), errEl = document.getElementById('cmEcUploadErr');
     if (errEl && pwd) { errEl.textContent = ''; errEl.classList.add('hidden'); }
     if (!btn) return;
-    const on = pwd.length > 0;
-    btn.disabled = !on;
-    btn.style.background = on ? '#059669' : '#CBD5E1';
-    btn.style.color = on ? '#FFFFFF' : '#64748B';
-    btn.style.border = on ? '1px solid #047857' : '1px solid #94A3B8';
-    btn.style.cursor = on ? 'pointer' : 'not-allowed';
+    const on = pwd.length > 0; btn.disabled = !on;
+    btn.style.background = on ? '#059669' : '#CBD5E1'; btn.style.color = on ? '#FFFFFF' : '#64748B';
+    btn.style.border = on ? '1px solid #047857' : '1px solid #94A3B8'; btn.style.cursor = on ? 'pointer' : 'not-allowed';
   };
 
   async function ensureOrgWhMappingLoaded() {
@@ -228,12 +212,10 @@
     const th = document.getElementById('cmEcTableHead'); if (th) th.innerHTML = `<tr>${CM_EC_COLUMNS.map(c => `<th style="width:${c.width};text-align:${c.align};" class="px-1 py-1 border-r border-slate-300 whitespace-normal break-words leading-tight text-[9.5px]">${c.label}</th>`).join('')}</tr>`;
   }
 
-  // ===== UPLOAD EXCEL/CSV (ROW 2 s/d BARIS TERAKHIR) + PASSWORD CONFIRMATION =====
   const parseCsvText = text => {
     const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/), rows = [];
     const splitLine = line => { const res = []; let cur = '', q = false; for (let i = 0; i < line.length; i++) { const ch = line[i]; if (ch === '"') { if (q && line[i+1] === '"') { cur += '"'; i++; } else q = !q; } else if (ch === ',' && !q) { res.push(cur); cur = ''; } else cur += ch; } res.push(cur); return res; };
-    for (const ln of lines) { if (!ln.trim()) continue; rows.push(splitLine(ln)); }
-    return rows;
+    for (const ln of lines) { if (!ln.trim()) continue; rows.push(splitLine(ln)); } return rows;
   };
   const isEmptyRow = arr => !Array.isArray(arr) || arr.every(v => v === null || v === undefined || String(v).trim() === '');
 
@@ -244,28 +226,24 @@
     const file = inputEl?.files?.[0]; if (!file) return;
     try {
       let matrix = [];
-      if (/\.csv$/i.test(file.name)) {
-        matrix = parseCsvText(await file.text());
-      } else {
+      if (/\.csv$/i.test(file.name)) matrix = parseCsvText(await file.text());
+      else {
         await ensureXlsxLoaded();
         const wb = window.XLSX.read(await file.arrayBuffer(), { type:'array', cellDates:false });
         const sheetName = wb.SheetNames.find(s => /cm[_\s-]?ec/i.test(s)) || wb.SheetNames[0];
         matrix = window.XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header:1, defval:'', raw:true });
       }
       if (!matrix || matrix.length < 2) throw new Error('File kosong atau tidak memiliki data di baris ke-2.');
-      const headers = matrix[0].map(h => String(h ?? '').trim());
-      const rows = [], dateSet = new Set();
+      const headers = matrix[0].map(h => String(h ?? '').trim()), rows = [], dateSet = new Set();
       for (let i = 1; i < matrix.length; i++) {
         const arr = matrix[i]; if (isEmptyRow(arr)) continue;
         const obj = {}; headers.forEach((h, ci) => { if (h) obj[h] = arr[ci] ?? ''; });
         const dt = normalizeDateParts(obj['Sales Date'] ?? obj.sales_date ?? obj['Date'] ?? '');
         if (!dt.iso) continue;
-        obj['Sales Date'] = dt.iso; obj.sales_date = dt.iso; obj.sales_ym = dt.ym;
-        dateSet.add(dt.iso); rows.push(obj);
+        obj['Sales Date'] = dt.iso; obj.sales_date = dt.iso; obj.sales_ym = dt.ym; dateSet.add(dt.iso); rows.push(obj);
       }
       if (!rows.length) throw new Error('Tidak ada baris valid dengan kolom "Sales Date" mulai baris ke-2.');
-      const dates = [...dateSet].sort();
-      cmState.pendingUpload = { fileName:file.name, rows, dates };
+      const dates = [...dateSet].sort(); cmState.pendingUpload = { fileName:file.name, rows, dates };
       const meta = document.getElementById('cmEcUploadMeta'), errEl = document.getElementById('cmEcUploadErr'), pwdEl = document.getElementById('cmEcUploadPwdInput'), modal = document.getElementById('cmEcUploadPwdModal');
       if (meta) meta.innerHTML = `<div><b>File:</b> ${file.name}</div><div><b>Jumlah Baris (Row 2+):</b> ${rows.length.toLocaleString('id-ID')} baris</div><div><b>Tanggal yang di-replace (${dates.length}):</b> ${dates.slice(0,5).join(', ')}${dates.length > 5 ? ', ...' : ''}</div>`;
       if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
@@ -277,8 +255,7 @@
 
   window.confirmCmEcUpload = async () => {
     const p = cmState.pendingUpload; if (!p) return;
-    const pwd = (document.getElementById('cmEcUploadPwdInput')?.value || '').trim();
-    const errEl = document.getElementById('cmEcUploadErr');
+    const pwd = (document.getElementById('cmEcUploadPwdInput')?.value || '').trim(), errEl = document.getElementById('cmEcUploadErr');
     if (pwd !== UPLOAD_VALID_PWD) { if (errEl) { errEl.textContent = 'Password salah! Masukkan password yang valid.'; errEl.classList.remove('hidden'); } return; }
     const m = document.getElementById('cmEcUploadPwdModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
     cmState.pendingUpload = null;
@@ -288,8 +265,7 @@
       for (let i = 0; i < p.rows.length; i += CHUNK_SIZE) {
         const chunk = p.rows.slice(i, i + CHUNK_SIZE);
         const res = await fetch(CM_EC_SYNC_API, {
-          method:'POST',
-          headers:{ 'Content-Type':'application/json', 'Authorization':`Bearer ${pwd}`, 'x-admin-key':pwd },
+          method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':`Bearer ${pwd}`, 'x-admin-key':pwd },
           body: JSON.stringify({ rows:chunk, replace_dates: i === 0 ? p.dates : [], skip_r2_archive: i + CHUNK_SIZE < p.rows.length })
         });
         const j = await res.json().catch(() => ({}));
@@ -327,8 +303,7 @@
     for (const r of (rawRows || [])) {
       const dt = normalizeDateParts(r['Sales Date'] || r.sales_date);
       const regC = String(r['Reg'] || r['Region Code'] || r['Region'] || r.region_code || '').trim().toUpperCase();
-      const empId = String(r['Emp. ID'] || r['Employee ID'] || r.employee_id || '').trim();
-      const empNm = String(r['Employee Name'] || r.employee_name || '').trim();
+      const empId = String(r['Emp. ID'] || r['Employee ID'] || r.employee_id || '').trim(), empNm = String(r['Employee Name'] || r.employee_name || '').trim();
       const chH = String(r['Channel(High)'] || r.channel_high || '').trim(), chM = String(r['Channel(Mid)'] || r.channel_mid || r['Ch'] || '').trim(), chL = String(r['Ch. Low'] || r['Channel(Low)'] || r.channel_low || '').trim();
       const rv = resolveOrgAndChannel(empId, regC, empNm, r['Amo'] || r['Org. Name'] || r.org_name, r['Wh'] || r.wh, chH, chM, chL);
       if (rv.skipKa) continue;
@@ -360,14 +335,12 @@
       (cmState.d1Cache === null || force) ? loadD1Rows() : Promise.resolve(cmState.d1Cache)
     ]);
     if (archRes.status === 'fulfilled' && archRes.value?.ok) {
-      cmState.cutoffYm = String(archRes.value.cutoffYm || '').trim();
-      if (cmState.cutoffYm) yms.add(cmState.cutoffYm);
+      cmState.cutoffYm = String(archRes.value.cutoffYm || '').trim(); if (cmState.cutoffYm) yms.add(cmState.cutoffYm);
       cmState.r2Months = new Set((archRes.value.files || []).map(f => String(f.ym || '').trim()).filter(Boolean));
       cmState.r2Months.forEach(m => yms.add(m)); cmState.metaLoaded = true;
     }
     if (d1Res.status === 'fulfilled' && Array.isArray(d1Res.value)) d1Res.value.forEach(r => { if (r._ym) yms.add(r._ym); });
-    cmState.monthOptions = [...yms].sort().reverse();
-    populateCmEcFilters(cmState.d1Cache || []);
+    cmState.monthOptions = [...yms].sort().reverse(); populateCmEcFilters(cmState.d1Cache || []);
   }
 
   async function fetchCmEcHybrid(targetYms) {
@@ -375,10 +348,8 @@
     const needR2 = targetYms.filter(ym => cmState.r2Months.has(ym) && !cmState.r2Cache[ym]);
     if (needR2.length) {
       await Promise.all(needR2.map(async ym => {
-        const res = await fetch(`${CM_EC_ARCH_GET}${encodeURIComponent(ym)}?_t=${Date.now()}`, { cache:'no-store' });
-        if (!res.ok) return;
-        const j = await res.json();
-        cmState.r2Cache[ym] = mapCmEcRows(Array.isArray(j) ? j : (j?.rows || j?.data || []));
+        const res = await fetch(`${CM_EC_ARCH_GET}${encodeURIComponent(ym)}?_t=${Date.now()}`, { cache:'no-store' }); if (!res.ok) return;
+        const j = await res.json(); cmState.r2Cache[ym] = mapCmEcRows(Array.isArray(j) ? j : (j?.rows || j?.data || []));
       }));
     }
     const merged = [], seenR2 = new Set();
@@ -398,49 +369,50 @@
   const finalizeSum = it => ({ ...it, pctCm:it.tetap>0?(it.cm/it.tetap)*100:0, pctEc:it.cm>0?(it.ec/it.cm)*100:0, dropsize:it.ec>0?(it.volPack/it.ec):0 });
   function buildAndRenderSummaryTable(rows) {
     ensureSummaryModalOnBody();
-    const tbody = document.getElementById('cmEcSummaryTableBody'); if (!tbody) return;
+    const tbody = document.getElementById('cmEcSummaryTableBody'), tbl = document.getElementById('cmEcSummaryTable'); if (!tbody) return;
     if (!cmState.hasQueried || !rows.length) { tbody.innerHTML = ''; cmState.summaryRows = []; return setCmEcDataButtonsEnabled(false); }
-    const mk = (wh, label, rowType, chSet) => ({ wh, label, rowType, chs:chSet || new Set(), tetap:0, cm:0, ec:0, volPack:0 });
-    const whMap = {}, grand = mk('★ TOTAL AMO', 'GRAND TOTAL', 'GRAND');
+    const mk = (wh, reg, nama, rowType, chSet) => ({ wh, reg, nama, rowType, chs:chSet || new Set(), tetap:0, cm:0, ec:0, volPack:0 });
+    const whMap = {}, grand = mk('★ TOTAL AMO', 'GRAND', 'TOTAL AMO', 'GRAND');
     rows.forEach(r => {
       const wn = ALLOWED_WH_LIST.includes(r['Wh']) ? r['Wh'] : 'Unregistered', ld = r._leader || 'Unassigned';
       const cn = r._chGroup === 'WS' ? 'WS' : 'NON WS', rg = r['Region Code'] || '-', emp = r['Employee Name'] || '-';
-      if (!whMap[wn]) whMap[wn] = { ...mk(wn, wn, 'SUBTOTAL'), leaders:{} };
-      if (!whMap[wn].leaders[ld]) whMap[wn].leaders[ld] = { ...mk(wn, `SUB: ${ld}`, 'LEADER'), regs:{} };
+      if (!whMap[wn]) whMap[wn] = { ...mk(wn, 'SUBTOTAL', wn, 'SUBTOTAL'), leaders:{} };
+      if (!whMap[wn].leaders[ld]) whMap[wn].leaders[ld] = { ...mk(wn, 'SUB', ld, 'LEADER'), regs:{} };
       const rKey = `${rg}|${cn}`;
-      if (!whMap[wn].leaders[ld].regs[rKey]) whMap[wn].leaders[ld].regs[rKey] = mk(wn, `${rg} — ${emp}`, 'REG', new Set([cn]));
+      if (!whMap[wn].leaders[ld].regs[rKey]) whMap[wn].leaders[ld].regs[rKey] = mk(wn, rg, emp, 'REG', new Set([cn]));
       const t = +r['Tetap outlet'] || 0, c = +r['CM Total (1+3)'] || 0, e = +r['EC Total (2+4)'] || 0, p = +r['Sales Qty.'] || 0;
       [whMap[wn], whMap[wn].leaders[ld], whMap[wn].leaders[ld].regs[rKey], grand].forEach(o => { o.chs.add(cn); o.tetap += t; o.cm += c; o.ec += e; o.volPack += p; });
     });
     const flat = [];
     Object.values(whMap).sort((a, b) => compareWhOrder(a.wh, b.wh)).forEach(w => {
-      Object.values(w.leaders).sort((a, b) => a.label.localeCompare(b.label)).forEach(l => {
-        Object.values(l.regs).sort((a, b) => a.label.localeCompare(b.label)).forEach(rg => flat.push(finalizeSum({ ...rg, chText:[...rg.chs].join(', ') })));
+      Object.values(w.leaders).sort((a, b) => a.nama.localeCompare(b.nama)).forEach(l => {
+        Object.values(l.regs).sort((a, b) => a.reg.localeCompare(b.reg) || a.nama.localeCompare(b.nama)).forEach(rg => flat.push(finalizeSum({ ...rg, chText:[...rg.chs].join(', ') })));
         flat.push(finalizeSum({ ...l, chText:[...l.chs].sort().join(', ') }));
       });
-      flat.push(finalizeSum({ ...w, label:'SUBTOTAL', chText:[...w.chs].sort().join(', ') }));
+      flat.push(finalizeSum({ ...w, reg:'SUBTOTAL', nama:'', chText:[...w.chs].sort().join(', ') }));
     });
     flat.push(finalizeSum({ ...grand, chText:[...grand.chs].sort().join(', ') }));
     cmState.summaryRows = flat;
+    const tight = flat.length > 30, py = tight ? '1px' : '2px', fs = tight ? '9px' : '9.5px';
+    if (tbl) tbl.style.fontSize = fs;
     tbody.innerHTML = flat.map(s => {
-      const isG = s.rowType === 'GRAND', isS = s.rowType === 'SUBTOTAL', isL = s.rowType === 'LEADER';
+      const isG = s.rowType === 'GRAND', isS = s.rowType === 'SUBTOTAL', isL = s.rowType === 'LEADER', dark = isG || isS;
       const bg = isG ? '#0F294A' : isS ? '#1E3A5F' : isL ? '#DBEAFE' : '#FFFFFF';
-      const fg = (isG || isS) ? '#FFFFFF' : isL ? '#1E3A5F' : '#1E293B';
-      const bd = (isG || isS) ? '#475569' : '#CBD5E1';
-      const fw = (isG || isS || isL) ? '700' : '400';
-      const ecC = (isG || isS) ? '#6EE7B7' : (s.pctEc >= 85 ? '#047857' : s.pctEc >= 65 ? '#B45309' : '#BE123C');
+      const fg = dark ? '#FFFFFF' : isL ? '#1E3A5F' : '#1E293B';
+      const bd = dark ? '#475569' : '#CBD5E1', fw = (dark || isL) ? '700' : '400';
       const bt = isG ? '2px solid #F59E0B' : `1px solid ${bd}`;
       return `<tr style="background:${bg};color:${fg};font-weight:${fw};border-top:${bt};border-bottom:1px solid ${bd};">` +
-        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:left;${isG?'color:#FCD34D;':''}">${s.wh}</td>` +
-        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:left;">${s.label}</td>` +
-        `<td style="padding:3px 6px;border-right:1px solid ${bd};text-align:center;">${s.chText}</td>` +
-        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:right;font-family:monospace;">${fmtInt(s.tetap)}</td>` +
-        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:right;font-family:monospace;">${fmtInt(s.cm)}</td>` +
-        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:right;">${fmtPct(s.pctCm)}</td>` +
-        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:right;font-family:monospace;">${fmtInt(s.ec)}</td>` +
-        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:right;color:${ecC};font-weight:700;">${fmtPct(s.pctEc)}</td>` +
-        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:right;font-family:monospace;">${fmtInt(s.volPack)}</td>` +
-        `<td style="padding:3px 8px;text-align:right;font-family:monospace;">${s.dropsize.toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1})}</td></tr>`;
+        `<td style="padding:${py} 6px;border-right:1px solid ${bd};text-align:left;${isG?'color:#FCD34D;':''}">${s.wh}</td>` +
+        `<td style="padding:${py} 4px;border-right:1px solid ${bd};text-align:center;">${s.chText}</td>` +
+        `<td style="padding:${py} 4px;border-right:1px solid ${bd};text-align:center;${isL?'font-style:italic;':''}">${s.reg}</td>` +
+        `<td style="padding:${py} 6px;border-right:1px solid ${bd};text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.nama}</td>` +
+        `<td style="padding:${py} 6px;border-right:1px solid ${bd};text-align:right;font-family:monospace;">${fmtInt(s.tetap)}</td>` +
+        `<td style="padding:${py} 6px;border-right:1px solid ${bd};text-align:right;font-family:monospace;">${fmtInt(s.cm)}</td>` +
+        `<td style="padding:${py} 6px;border-right:1px solid ${bd};text-align:right;${pctStyle(s.pctCm, dark)}">${fmtPct(s.pctCm)}</td>` +
+        `<td style="padding:${py} 6px;border-right:1px solid ${bd};text-align:right;font-family:monospace;">${fmtInt(s.ec)}</td>` +
+        `<td style="padding:${py} 6px;border-right:1px solid ${bd};text-align:right;${pctStyle(s.pctEc, dark)}">${fmtPct(s.pctEc)}</td>` +
+        `<td style="padding:${py} 6px;border-right:1px solid ${bd};text-align:right;font-family:monospace;">${fmtInt(s.volPack)}</td>` +
+        `<td style="padding:${py} 6px;text-align:right;font-family:monospace;">${s.dropsize.toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1})}</td></tr>`;
     }).join('');
     setCmEcDataButtonsEnabled(true);
   }
@@ -476,8 +448,7 @@
     window.closeCmEcSummaryModal(); const mp = document.getElementById('cmEcMonthPanel'); if (mp) { mp.classList.add('hidden'); mp.classList.remove('flex'); }
     const lbl = document.getElementById('cmEcInquiryLabel');
     showCmEcLoadingOverlay(true, appendMore ? 'Loading Additional Rows...' : 'Loading CM EC Report from Cloudflare D1 & R2...');
-    if (lbl) lbl.textContent = 'Retrieving...';
-    await new Promise(r => requestAnimationFrame(r));
+    if (lbl) lbl.textContent = 'Retrieving...'; await new Promise(r => requestAnimationFrame(r));
     try {
       if (appendMore) { cmState.loadedCount = Math.min(cmState.filteredRecords.length, cmState.loadedCount + cmState.pageSize); await new Promise(r => requestAnimationFrame(r)); return updateTableAndRender(false, () => showCmEcLoadingOverlay(false)); }
       const targetYms = cmState.selectedMonths.size ? [...cmState.selectedMonths] : getMonthsInRange(fFrom, fTo);
@@ -504,7 +475,7 @@
     updateProgressBadge();
   };
 
-  const sumCsvLines = () => [['WH','REGION / LEADER','CH','Outlet Tetap','CM','%CM','EC','%EC','Vol Pack','Dropsize'].join(','), ...cmState.summaryRows.map(s => [`"${(s.wh||'').replace(/"/g,'""')}"`, `"${(s.label||'').replace(/"/g,'""')}"`, `"${s.chText||''}"`, Math.round(s.tetap), Math.round(s.cm), `"${s.pctCm.toFixed(1)}%"`, Math.round(s.ec), `"${s.pctEc.toFixed(1)}%"`, Math.round(s.volPack), s.dropsize.toFixed(1)].join(','))];
+  const sumCsvLines = () => [['WH','CH','REGION','NAMA / LEADER','Outlet Tetap','CM','%CM','EC','%EC','Vol Pack','Dropsize'].join(','), ...cmState.summaryRows.map(s => [`"${(s.wh||'').replace(/"/g,'""')}"`, `"${s.chText||''}"`, `"${(s.reg||'').replace(/"/g,'""')}"`, `"${(s.nama||'').replace(/"/g,'""')}"`, Math.round(s.tetap), Math.round(s.cm), `"${s.pctCm.toFixed(1)}%"`, Math.round(s.ec), `"${s.pctEc.toFixed(1)}%"`, Math.round(s.volPack), s.dropsize.toFixed(1)].join(','))];
   window.exportCmEcSummaryCsv = () => {
     if (!cmState.summaryRows.length) return typeof showToast === 'function' && showToast('Tidak ada data Summarize untuk di-export.', 'warning');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + sumCsvLines().join('\n')], { type:'text/csv;charset=utf-8;' })); a.download = `CM_EC_Summary_${new Date().toISOString().slice(0,10)}.csv`; a.click();

@@ -1,12 +1,12 @@
 // =========================================================================
-// QMAPS MODULE: DAILY CALLSHEET (SOFT FLOOR+CAP + GOAL MNT. + 1-FRAME SUM)
+// QMAPS MODULE: DAILY CALLSHEET (MATCH TARGET GOAL MNT. + READABLE SUMMARIZE)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_CALLSHEET_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
-  const K_CFG = 'qm_cs_cfg_v10', BATCH = 120;
-  const FLOOR_RATIO = 0.30, MAX_MULT = 2.5; // batas bawah 30% avg aktif CH, maks naik 2.5x L3M
+  const K_CFG = 'qm_cs_cfg_v11', BATCH = 120;
+  const FLOOR_RATIO = 0.30, MAX_MULT = 2.5;
   const MONS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const FAC_KEYS = ['TSPM', 'PARTNER'];
   const FAM_KEYS = ['ESSE_FAM', 'JUARA_FAM', 'OTHER_TSPM', 'WIN_FAM', 'CLIMAX_FAM', 'OTHER_PARTNER'];
@@ -123,35 +123,37 @@
       (d.users || []).forEach(u => {
         const reg = String(u.region || '').trim().toUpperCase(), ldr = String(u.leader || u.leader_name || '-').trim();
         if (reg && ldr && ldr !== '-') regToLeader[reg] = ldr;
-        const tObj = parseT(u.targets_2027), pos = String(u.position || u.role || '').trim().toUpperCase();
-        if (/^(SR-WS|SR-MO|SR-RT|SR)$/.test(pos) || (tObj && Object.keys(tObj).length > 0)) tgUsers.push({ wh: normWh(u.wh), reg, ldr, _t: tObj });
+        const pos = String(u.position || u.role || '').trim().toUpperCase();
+        if (/^(SR-WS|SR-MO|SR-RT|SR)$/.test(pos)) tgUsers.push({ wh: normWh(u.wh), reg, ldr, _t: parseT(u.targets_2027) });
       });
     } catch {}
   }
 
   function getGoalBioForWhReg(wh, reg) {
-    const ym = curOpt().ym, w = normWh(wh), rg = String(reg || '').trim().toUpperCase(), acc = zeroBio();
+    const ym = curOpt().ym, lbl = curOpt().label, w = normWh(wh), rg = String(reg || '').trim().toUpperCase(), acc = zeroBio();
     let hit = false;
     tgUsers.forEach(u => {
       if (u.reg !== rg) return;
       if (w && u.wh && !w.includes(u.wh) && !u.wh.includes(w)) return;
-      const m = u._t?.[ym]; if (!m) return;
+      const m = u._t?.[ym] || u._t?.[lbl];
+      if (!m) return;
       BIO_KEYS.forEach(k => { const v = n(m[k]); if (v) { acc[k] += v; hit = true; } });
     });
     return hit ? acc : null;
   }
 
-  // Alokasi target: soft floor+cap untuk L3M mikro, bobot CH untuk tanpa L3M, & 100% match Target Goal MNT.
+  // Distribusi proporsional (soft floor + cap + bobot CH) yang SELALU match 100% ke Target Goal MNT. (atau total L3M murni bila Goal kosong)
   function rebuildOutletTargets() {
     outletTargetMap = {};
     const byReg = new Map();
     rows.forEach(r => { const k = `${r.wh}||${r.region}`; if (!byReg.has(k)) byReg.set(k, []); byReg.get(k).push(r); });
     byReg.forEach((list, k) => {
       const [wh, reg] = k.split('||'), goal = getGoalBioForWhReg(wh, reg);
-      const chStat = {}, adjSum = zeroBio(), zeroOutlets = [];
+      const chStat = {}, l3mSum = zeroBio(), adjSum = zeroBio(), zeroOutlets = [];
       list.forEach(r => {
-        const f = sumFac(l3mOutletMap[r.customer]);
+        const o = l3mOutletMap[r.customer], f = sumFac(o);
         if (f <= 0) { zeroOutlets.push(r); return; }
+        BIO_KEYS.forEach(bk => { l3mSum[bk] += n(o[bk]); });
         const ch = String(r.ch || 'RT').toUpperCase();
         chStat[ch] = chStat[ch] || { sum: 0, cnt: 0 };
         chStat[ch].sum += f; chStat[ch].cnt += 1;
@@ -170,35 +172,32 @@
         }
         factorMap[r.customer] = fac;
       });
+      const targetRef = goal || (sumFac(l3mSum) > 0 ? l3mSum : null);
       const sumChW = zeroOutlets.reduce((a, r) => a + getChW(r.ch), 0) || 1;
       const resMap = {}; list.forEach(r => { resMap[r.customer] = zeroBio(); });
 
-      if (goal) {
+      if (targetRef) {
         BIO_KEYS.forEach(bk => {
-          const gValTarget = n(goal[bk]); if (gValTarget <= 0) return;
+          const refVal = n(targetRef[bk]); if (refVal <= 0) return;
           const hasHist = adjSum[bk] > 0;
           const seedRatio = hasHist ? (zeroOutlets.length ? 0.08 : 0) : 1;
-          const histBudget = gValTarget * (1 - seedRatio), newBudget = gValTarget * seedRatio;
+          const histBudget = refVal * (1 - seedRatio), newBudget = refVal * seedRatio;
           list.forEach(r => {
             const o = l3mOutletMap[r.customer];
             if (hasHist && sumFac(o) > 0) resMap[r.customer][bk] = ((n(o[bk]) * factorMap[r.customer]) / adjSum[bk]) * histBudget;
             else if (zeroOutlets.length && sumFac(o) <= 0) resMap[r.customer][bk] = (getChW(r.ch) / sumChW) * newBudget;
           });
           const curSum = list.reduce((a, r) => a + resMap[r.customer][bk], 0);
-          if (curSum > 0 && Math.abs(curSum - gValTarget) > 1e-6) {
-            const sc = gValTarget / curSum;
+          if (curSum > 0 && Math.abs(curSum - refVal) > 1e-6) {
+            const sc = refVal / curSum;
             list.forEach(r => { resMap[r.customer][bk] *= sc; });
           } else if (curSum === 0) {
             const allW = list.reduce((a, r) => a + getChW(r.ch), 0) || 1;
-            list.forEach(r => { resMap[r.customer][bk] = (getChW(r.ch) / allW) * gValTarget; });
+            list.forEach(r => { resMap[r.customer][bk] = (getChW(r.ch) / allW) * refVal; });
           }
         });
       } else {
-        list.forEach(r => {
-          const o = l3mOutletMap[r.customer];
-          if (o && sumFac(o) > 0) BIO_KEYS.forEach(bk => { resMap[r.customer][bk] = n(o[bk]) * factorMap[r.customer]; });
-          else { const w = getChW(r.ch) * 0.05; resMap[r.customer].TSPM = w; resMap[r.customer].ESSE_FAM = w; }
-        });
+        list.forEach(r => { const w = getChW(r.ch) * 0.05; resMap[r.customer].TSPM = w; resMap[r.customer].ESSE_FAM = w; });
       }
       list.forEach(r => { outletTargetMap[r.customer] = resMap[r.customer]; });
     });
@@ -293,15 +292,15 @@
         </div>
       </section>
       <div id="csSumModal" class="hidden fixed inset-0 z-[9995] bg-white w-screen h-screen flex-col overflow-hidden">
-        <div class="bg-[#1E3A5F] text-white px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
-          <span id="csSumTitle" class="text-[11px] font-extrabold">Σ Summarize — Daily Callsheet</span>
+        <div class="bg-[#1E3A5F] text-white px-3.5 py-2 flex items-center justify-between gap-2 shrink-0">
+          <span id="csSumTitle" class="text-[12px] font-extrabold">Σ Summarize — Daily Callsheet</span>
           <div class="flex items-center gap-1.5">
-            <button type="button" id="csSumExpBtn" class="px-2.5 py-0.5 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-xs text-[9.5px] font-bold cursor-pointer">Excel</button>
-            <button type="button" id="csSumClose" class="px-2.5 py-0.5 bg-[#d65a5a] hover:bg-rose-600 text-white rounded-xs text-[9.5px] font-bold cursor-pointer">Close</button>
+            <button type="button" id="csSumExpBtn" class="px-3 py-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-xs text-[10px] font-bold cursor-pointer">Excel</button>
+            <button type="button" id="csSumClose" class="px-3 py-1 bg-[#d65a5a] hover:bg-rose-600 text-white rounded-xs text-[10px] font-bold cursor-pointer">Close</button>
           </div>
         </div>
         <div class="flex-1 min-h-0 overflow-auto bg-[#F8FAFC]">
-          <table class="w-full border-collapse whitespace-nowrap bg-white" style="font-size:7.6px;letter-spacing:-0.02em;">
+          <table class="w-max min-w-full border-collapse whitespace-nowrap bg-white" style="font-size:9.5px;">
             <thead id="csSumHead" class="sticky top-0 z-20 font-extrabold" style="background:#dce6f2;color:#16345d;"></thead>
             <tbody id="csSumBody" class="divide-y divide-slate-200"></tbody>
           </table>
@@ -411,23 +410,23 @@
   function renderSummarize() {
     const div = BD_DIV[cfg.targetMode] || 1, TOTAL_COLS = 38;
     $('csSumTitle').textContent = `Σ Summarize — Daily Callsheet (${cfg.period} • ${cfg.targetMode})`;
-    const stWh = 'position:sticky;left:0px;z-index:30;max-width:74px;';
-    const stReg = 'position:sticky;left:74px;z-index:30;max-width:96px;';
-    const stCh = 'position:sticky;left:170px;z-index:30;max-width:44px;box-shadow:1px 0 3px rgba(15,23,42,.12);border-right:1.5px solid #94a3b8;';
+    const stWh = 'position:sticky;left:0px;z-index:30;width:105px;min-width:105px;';
+    const stReg = 'position:sticky;left:105px;z-index:30;width:140px;min-width:140px;';
+    const stCh = 'position:sticky;left:245px;z-index:30;width:62px;min-width:62px;box-shadow:2px 0 4px rgba(15,23,42,.12);border-right:2px solid #94a3b8;';
 
-    $('csSumHead').innerHTML = `<tr style="font-size:7px;">
-      <th rowspan="2" class="px-1 py-0.5 border-r border-b border-[#a5b7cd] text-left" style="${stWh}background:#dce6f2;">WH</th>
-      <th rowspan="2" class="px-1 py-0.5 border-r border-b border-[#a5b7cd] text-left" style="${stReg}background:#dce6f2;">REGION / LDR</th>
-      <th rowspan="2" class="px-0.5 py-0.5 border-b border-[#a5b7cd] text-center" style="${stCh}background:#dce6f2;">CH</th>
-      <th rowspan="2" class="px-0.5 py-0.5 border-r border-b border-[#a5b7cd] text-right">RO</th>
-      <th rowspan="2" class="px-0.5 py-0.5 border-r border-b border-[#a5b7cd] text-center leading-tight">%OUT<br>ACT</th>
-      <th rowspan="2" class="px-0.5 py-0.5 border-r border-b border-[#a5b7cd] text-center leading-tight">%TSPM<br>ACT</th>
-      ${GROUPS.map(g => `<th colspan="3" class="px-0.5 py-0.5 border-r border-b border-[#a5b7cd] text-center leading-tight" style="${g.tot ? 'background:#dcfce7;color:#065f46;' : ''}">${g.l.replace('TOTAL FACTORY','TOT. FAC').replace('OTHER PARTNER','OTH. PRT').replace('OTHER TSPM','OTH. TSPM')}</th>`).join('')}
-      <th colspan="2" class="px-0.5 py-0.5 border-b border-[#a5b7cd] text-center leading-tight" style="background:#e0f2fe;color:#0c4a6e;">VOL. CONT</th>
-    </tr><tr style="font-size:6.8px;background:#f1f5f9;">
-      ${GROUPS.map(g => { const bg = g.tot ? 'background:#dcfce7;color:#065f46;' : ''; return `<th class="px-[2px] py-0.5 border-r border-[#cbd5e1]" style="${bg}">TGT</th><th class="px-[2px] py-0.5 border-r border-[#cbd5e1]" style="${bg}">ACH</th><th class="px-[2px] py-0.5 border-r border-[#a5b7cd]" style="${bg}">GAP</th>`; }).join('')}
-      <th class="px-[2px] py-0.5 border-r border-[#cbd5e1]" style="background:#e0f2fe;color:#0c4a6e;">%T</th>
-      <th class="px-[2px] py-0.5" style="background:#e0f2fe;color:#0c4a6e;">%P</th>
+    $('csSumHead').innerHTML = `<tr style="font-size:9px;">
+      <th rowspan="2" class="px-2 py-1 border-r border-b border-[#a5b7cd] text-left" style="${stWh}background:#dce6f2;">WH</th>
+      <th rowspan="2" class="px-2 py-1 border-r border-b border-[#a5b7cd] text-left" style="${stReg}background:#dce6f2;">REGION / LEADER</th>
+      <th rowspan="2" class="px-1 py-1 border-b border-[#a5b7cd] text-center" style="${stCh}background:#dce6f2;">CH</th>
+      <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">RO</th>
+      <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-center leading-tight">%OUTLET<br>ACTIVE</th>
+      <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-center leading-tight">%TSPM<br>ACTIVE</th>
+      ${GROUPS.map(g => `<th colspan="3" class="px-1 py-1 border-r border-b border-[#a5b7cd] text-center leading-tight" style="${g.tot ? 'background:#dcfce7;color:#065f46;' : ''}">${g.l}</th>`).join('')}
+      <th colspan="2" class="px-1 py-1 border-b border-[#a5b7cd] text-center leading-tight" style="background:#e0f2fe;color:#0c4a6e;">Volume Contribution</th>
+    </tr><tr style="font-size:8.5px;background:#f1f5f9;">
+      ${GROUPS.map(g => { const bg = g.tot ? 'background:#dcfce7;color:#065f46;' : ''; return `<th class="px-1.5 py-0.5 border-r border-[#cbd5e1]" style="${bg}">TGT</th><th class="px-1.5 py-0.5 border-r border-[#cbd5e1]" style="${bg}">ACH</th><th class="px-1.5 py-0.5 border-r border-[#a5b7cd]" style="${bg}">GAP</th>`; }).join('')}
+      <th class="px-1.5 py-0.5 border-r border-[#cbd5e1]" style="background:#e0f2fe;color:#0c4a6e;">%TSPM</th>
+      <th class="px-1.5 py-0.5" style="background:#e0f2fe;color:#0c4a6e;">%PARTNER</th>
     </tr>`;
 
     const newAgg = (wh = '', ldr = '', reg = '') => ({ wh, ldr, reg, chSet: new Set(), cnt:0, act:0, tspm:0, t:zeroBio(), a:zeroBio() });
@@ -438,7 +437,7 @@
     };
     const isSpoCh = c => String(c || '').toUpperCase().includes('SPO');
     const isSpoGrp = g => [...g.chSet].some(isSpoCh);
-    const chTxt = o => [...o.chSet].sort((a, b) => (isSpoCh(a) ? 1 : 0) - (isSpoCh(b) ? 1 : 0) || a.localeCompare(b)).join(',') || '-';
+    const chTxt = o => [...o.chSet].sort((a, b) => (isSpoCh(a) ? 1 : 0) - (isSpoCh(b) ? 1 : 0) || a.localeCompare(b)).join(', ') || '-';
     const vcPct = o => { const tot = sumFac(o.a); return [fmtPct(o.a.TSPM, tot), fmtPct(o.a.PARTNER, tot)]; };
 
     const regMap = new Map();
@@ -472,19 +471,19 @@
       const [vpT, vpP] = vcPct(o);
       const vcStyle = isSub ? 'background:#0c4a6e;color:#bae6fd;' : 'background:#f0f9ff;color:#0369a1;';
       return `<tr style="background:${bg};${tc}">
-        <td class="px-1 py-[1px] border-r truncate" style="${stWh.replace('z-index:30','z-index:5')}background:${bg};" title="${esc(lbl1)}">${esc(lbl1.replace(/_WH$/i,''))}</td>
-        <td class="px-1 py-[1px] border-r font-bold truncate" style="${stReg.replace('z-index:30','z-index:5')}background:${bg};" title="${esc(lbl2)}">${esc(lbl2)}</td>
-        <td class="px-0.5 py-[1px] text-center font-semibold truncate" style="${stCh.replace('z-index:30','z-index:5')}background:${bg};" title="${esc(chTxt(o))}">${esc(chTxt(o))}</td>
-        <td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono">${o.cnt}</td>
-        <td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono font-bold">${fmtPct(o.act, o.cnt)}</td>
-        <td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono font-bold">${fmtPct(o.tspm, o.cnt)}</td>
+        <td class="px-2 py-0.5 border-r truncate" style="${stWh.replace('z-index:30','z-index:5')}background:${bg};" title="${esc(lbl1)}">${esc(lbl1)}</td>
+        <td class="px-2 py-0.5 border-r font-bold truncate" style="${stReg.replace('z-index:30','z-index:5')}background:${bg};" title="${esc(lbl2)}">${esc(lbl2)}</td>
+        <td class="px-1 py-0.5 text-center font-semibold truncate" style="${stCh.replace('z-index:30','z-index:5')}background:${bg};" title="${esc(chTxt(o))}">${esc(chTxt(o))}</td>
+        <td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono">${o.cnt}</td>
+        <td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold">${fmtPct(o.act, o.cnt)}</td>
+        <td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold">${fmtPct(o.tspm, o.cnt)}</td>
         ${GROUPS.map(gr => {
           const t = gVal(o.t, gr.k) / div, a = gVal(o.a, gr.k), gp = a - t;
           const tb = gr.tot ? totBg : '', gc = isSub ? '' : (gp >= 0 ? 'color:#059669;' : 'color:#dc2626;');
-          return `<td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono" style="${tb}">${fmtBio(t)}</td><td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono" style="${tb}">${fmtBio(a)}</td><td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono font-bold" style="${tb}${gc}">${fmtBio(gp)}</td>`;
+          return `<td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono" style="${tb}">${fmtBio(t)}</td><td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono" style="${tb}">${fmtBio(a)}</td><td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold" style="${tb}${gc}">${fmtBio(gp)}</td>`;
         }).join('')}
-        <td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono font-bold" style="${vcStyle}">${vpT}</td>
-        <td class="px-[2px] py-[1px] text-right font-mono font-bold" style="${vcStyle}">${vpP}</td>
+        <td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold" style="${vcStyle}">${vpT}</td>
+        <td class="px-1.5 py-0.5 text-right font-mono font-bold" style="${vcStyle}">${vpP}</td>
       </tr>`;
     };
 
@@ -509,7 +508,7 @@
     });
     if (ldrSub) html += flushLeader(ldrSub);
     if (whSub) html += flushWh(whSub);
-    html += makeRow(grand, '#15803d', 'color:#ffffff;font-weight:800;', 'background:#166534;color:#fef08a;', true, '★ TOTAL AMO', `${regList.length} Reg`);
+    html += makeRow(grand, '#15803d', 'color:#ffffff;font-weight:800;', 'background:#166534;color:#fef08a;', true, '★ TOTAL AMO', `${regList.length} Region`);
     pushExp(`TOTAL AMO (${regList.length} Region)`, '', grand);
 
     $('csSumBody').innerHTML = regList.length ? html : `<tr><td colspan="${TOTAL_COLS}" class="p-4 text-center text-slate-400">Tidak ada data.</td></tr>`;

@@ -18,6 +18,13 @@ export async function handleCmEc(request, env, url, p, m) {
         if (body.skip_r2_archive !== true) try { r2Archive = await archiveOneOldCmEcMonthToR2(env, 1); } catch (_) {}
         return { r2Archive };
       };
+      const rDates = Array.isArray(body.replace_dates) ? [...new Set(body.replace_dates.map(d => String(d || "").trim()).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)))] : [];
+      if (rDates.length) {
+        for (let i = 0; i < rDates.length; i += 50) {
+          const sl = rDates.slice(i, i + 50);
+          await env.DB.prepare(`DELETE FROM cm_ec WHERE sales_date IN (${sl.map(() => "?").join(",")})`).bind(...sl).run();
+        }
+      }
       if (!rows.length) return jsonWithCors({ ok:true, success:true, inserted:0, ...await doPost() });
       const stmt = env.DB.prepare(`INSERT INTO cm_ec (sales_date,sales_ym,org_code,org_name,region_code,employee_id,employee_name,tetap_outlet,cm_tetap,ec_tetap,cm_dummy,ec_dummy,cm_total,ec_total,channel_high,channel_mid,channel_low,sales_qty,sales_price,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(sales_date,org_code,region_code,employee_id,channel_high,channel_mid,channel_low) DO UPDATE SET sales_ym=excluded.sales_ym,org_name=excluded.org_name,employee_name=excluded.employee_name,tetap_outlet=excluded.tetap_outlet,cm_tetap=excluded.cm_tetap,ec_tetap=excluded.ec_tetap,cm_dummy=excluded.cm_dummy,ec_dummy=excluded.ec_dummy,cm_total=excluded.cm_total,ec_total=excluded.ec_total,sales_qty=excluded.sales_qty,sales_price=excluded.sales_price,updated_at=datetime('now')`);
       let inserted = 0;
@@ -38,7 +45,7 @@ export async function handleCmEc(request, env, url, p, m) {
         });
         if (batch.length) { const res = await env.DB.batch(batch); inserted += res.reduce((a, b) => a + (b?.meta?.changes || 0), 0); }
       }
-      return jsonWithCors({ ok:true, success:true, inserted, skipped:Math.max(0, rows.length - inserted), ...await doPost() });
+      return jsonWithCors({ ok:true, success:true, inserted, skipped:Math.max(0, rows.length - inserted), replacedDates:rDates.length, ...await doPost() });
     } catch (e) { return jsonWithCors({ ok:false, success:false, message:e.message, error:e.message }, 500); }
   }
 

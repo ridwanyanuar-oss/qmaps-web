@@ -1,11 +1,11 @@
 // =========================================================================
-// QMAPS MODULE: DAILY CALLSHEET (MATCH TARGET GOAL MNT. + READABLE SUMMARIZE)
+// QMAPS MODULE: DAILY CALLSHEET (EXACT MATCH TARGET GOAL MNT. + L3M_BY_SR)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_CALLSHEET_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
-  const K_CFG = 'qm_cs_cfg_v11', BATCH = 120;
+  const K_CFG = 'qm_cs_cfg_v12', BATCH = 120;
   const FLOOR_RATIO = 0.30, MAX_MULT = 2.5;
   const MONS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const FAC_KEYS = ['TSPM', 'PARTNER'];
@@ -43,8 +43,9 @@
   const extractList = j => Array.isArray(j) ? j : (j?.rows || j?.data || j?.items || j?.records || []);
   const parseT = v => { try { return typeof v === 'string' ? JSON.parse(v || '{}') : (v || {}); } catch { return {}; } };
   const normWh = s => String(s || '').trim().toUpperCase().replace(/_WH$/i, '');
+  const normKey = s => String(s || '').trim().toUpperCase();
   const fzCss = (f, bg, z) => `position:sticky;left:${f.left}px;z-index:${z};width:${f.w}px;min-width:${f.w}px;max-width:${f.w}px;background:${bg};${f.last ? 'box-shadow:2px 0 4px rgba(15,23,42,.12);border-right:2px solid #94a3b8;' : 'border-right:1px solid #a5b7cd;'}`;
-  const getChW = ch => { const c = String(ch || '').toUpperCase(); return c.includes('WS') ? CH_WEIGHT.WS : c.includes('SPO') ? CH_WEIGHT.SPO : c.includes('MO') ? CH_WEIGHT.MO : CH_WEIGHT.RT; };
+  const getChW = ch => { const c = normKey(ch); return c.includes('WS') ? CH_WEIGHT.WS : c.includes('SPO') ? CH_WEIGHT.SPO : c.includes('MO') ? CH_WEIGHT.MO : CH_WEIGHT.RT; };
 
   const nowD = new Date(Date.now() + 8 * 36e5), curY = nowD.getUTCFullYear(), curM = nowD.getUTCMonth();
   const curYm = `${curY}-${String(curM + 1).padStart(2, '0')}`;
@@ -61,7 +62,8 @@
 
   let cfg = loadCfg(), rows = [], filtered = [], prodMap = null, renderLimit = BATCH;
   let txAnySet = new Set(), txTspmSet = new Set(), txBioMap = {}, txRawCount = 0, txSrc = '-';
-  let l3mOutletMap = {}, l3mLabel = '-', regToLeader = {}, tgUsers = [], outletTargetMap = {}, sumExportData = [];
+  let l3mOutletMap = {}, l3mLabel = '-', regToLeader = {}, tgUsers = [], srL3mByNik = {}, srL3mByName = {}, srL3mByReg = {};
+  let outletTargetMap = {}, sumExportData = [];
   const monthTxCache = new Map();
 
   const curOpt = () => PERIOD_OPTS.find(o => o.label === cfg.period) || PERIOD_OPTS[0];
@@ -87,8 +89,8 @@
     try {
       const r = await fetch(`${API_BASE}/api/product_detail`, { cache:'no-store' });
       extractList(await r.json().catch(() => ({}))).forEach(p => {
-        const code = String(p?.['Prod. Code'] || p?.prod_code || '').trim().toUpperCase();
-        if (code) map[code] = { stick: n(p.Stick ?? p.stick ?? p.sticks), fac: String(p.FACTORY || p.factory || '').trim().toUpperCase(), fam: String(p.FAM || p.fam || '').trim().toUpperCase() };
+        const code = normKey(p?.['Prod. Code'] || p?.prod_code);
+        if (code) map[code] = { stick: n(p.Stick ?? p.stick ?? p.sticks), fac: normKey(p.FACTORY || p.factory), fam: normKey(p.FAM || p.fam) };
       });
     } catch {}
     return (prodMap = map);
@@ -115,34 +117,53 @@
     } catch {}
   }
 
+  // Muat org-structure + l3m_by_sr persis seperti modul Target Goal MNT.
   async function loadOrgTargets() {
-    regToLeader = {}; tgUsers = [];
+    regToLeader = {}; tgUsers = []; srL3mByNik = {}; srL3mByName = {}; srL3mByReg = {};
+    const addMap = (obj, k, src) => {
+      if (!k) return;
+      if (!obj[k]) obj[k] = zeroBio();
+      BIO_KEYS.forEach(bk => { obj[k][bk] += n(src[bk]); });
+    };
     try {
-      const r = await fetch(`${API_BASE}/api/org-structure?_t=${Date.now()}`, { cache:'no-store' });
-      const d = await r.json().catch(() => ({}));
-      (d.users || []).forEach(u => {
-        const reg = String(u.region || '').trim().toUpperCase(), ldr = String(u.leader || u.leader_name || '-').trim();
+      const [orgRes, srRes] = await Promise.all([
+        fetch(`${API_BASE}/api/org-structure?_t=${Date.now()}`, { cache:'no-store' }).then(r => r.json()).catch(() => ({})),
+        fetch(`${API_BASE}/api/sales_detail/l3m_by_sr?_t=${Date.now()}`, { cache:'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}))
+      ]);
+      (Array.isArray(srRes?.rows) ? srRes.rows : []).forEach(x => {
+        const nik = normKey(x.nik), nm = normKey(x.name), rg = normKey(x.region);
+        if (nik) addMap(srL3mByNik, nik, x);
+        if (nm) addMap(srL3mByName, nm, x);
+        if (rg) addMap(srL3mByReg, rg, x);
+      });
+      (orgRes.users || []).forEach(u => {
+        const reg = normKey(u.region), ldr = String(u.leader || u.leader_name || '-').trim();
         if (reg && ldr && ldr !== '-') regToLeader[reg] = ldr;
-        const pos = String(u.position || u.role || '').trim().toUpperCase();
-        if (/^(SR-WS|SR-MO|SR-RT|SR)$/.test(pos)) tgUsers.push({ wh: normWh(u.wh), reg, ldr, _t: parseT(u.targets_2027) });
+        const pos = normKey(u.position || u.role);
+        if (/^(SR-WS|SR-MO|SR-RT|SR)$/.test(pos)) {
+          tgUsers.push({ wh: normWh(u.wh), reg, ldr, nik: normKey(u.nik || u.emp_id), name: normKey(u.name || u.full_name), _t: parseT(u.targets_2027) });
+        }
       });
     } catch {}
   }
 
   function getGoalBioForWhReg(wh, reg) {
-    const ym = curOpt().ym, lbl = curOpt().label, w = normWh(wh), rg = String(reg || '').trim().toUpperCase(), acc = zeroBio();
+    const ym = curOpt().ym, lbl = curOpt().label, w = normWh(wh), rg = normKey(reg), acc = zeroBio();
     let hit = false;
     tgUsers.forEach(u => {
       if (u.reg !== rg) return;
       if (w && u.wh && !w.includes(u.wh) && !u.wh.includes(w)) return;
-      const m = u._t?.[ym] || u._t?.[lbl];
-      if (!m) return;
-      BIO_KEYS.forEach(k => { const v = n(m[k]); if (v) { acc[k] += v; hit = true; } });
+      const saved = u._t?.[ym] || u._t?.[lbl];
+      const hasSaved = saved && (sumFac(saved) > 0 || sumFam(saved) > 0);
+      const src = hasSaved ? saved : (srL3mByNik[u.nik] || srL3mByName[u.name] || null);
+      if (!src) return;
+      BIO_KEYS.forEach(k => { const v = n(src[k]); if (v) { acc[k] += v; hit = true; } });
     });
+    if (!hit && srL3mByReg[rg] && sumFac(srL3mByReg[rg]) > 0) return { ...srL3mByReg[rg] };
     return hit ? acc : null;
   }
 
-  // Distribusi proporsional (soft floor + cap + bobot CH) yang SELALU match 100% ke Target Goal MNT. (atau total L3M murni bila Goal kosong)
+  // Distribusi proporsional (soft floor + cap + bobot CH) yang SELALU match 100% ke Target Goal MNT.
   function rebuildOutletTargets() {
     outletTargetMap = {};
     const byReg = new Map();
@@ -154,7 +175,7 @@
         const o = l3mOutletMap[r.customer], f = sumFac(o);
         if (f <= 0) { zeroOutlets.push(r); return; }
         BIO_KEYS.forEach(bk => { l3mSum[bk] += n(o[bk]); });
-        const ch = String(r.ch || 'RT').toUpperCase();
+        const ch = normKey(r.ch || 'RT');
         chStat[ch] = chStat[ch] || { sum: 0, cnt: 0 };
         chStat[ch].sum += f; chStat[ch].cnt += 1;
       });
@@ -163,7 +184,7 @@
         const o = l3mOutletMap[r.customer], l3m = sumFac(o);
         let fac = 1;
         if (l3m > 0) {
-          const st = chStat[String(r.ch || 'RT').toUpperCase()];
+          const st = chStat[normKey(r.ch || 'RT')];
           if (st?.cnt) {
             const floor = (st.sum / st.cnt) * FLOOR_RATIO;
             if (l3m < floor) fac = Math.min(floor, l3m * MAX_MULT) / l3m;
@@ -244,8 +265,8 @@
       const qty = n(s.sales_qty ?? s['Sales Qty.'] ?? s.qty);
       if (!cid || qty <= 0) continue;
       any.add(cid);
-      const code = String(s.prod_code ?? s['Prod. Code'] ?? '').trim().toUpperCase();
-      const pm = pMap[code] || { stick: n(s.Stick ?? s.stick), fac: String(s.FACTORY ?? s.factory ?? '').trim().toUpperCase(), fam: String(s.FAM ?? s.fam ?? '').trim().toUpperCase() };
+      const code = normKey(s.prod_code ?? s['Prod. Code']);
+      const pm = pMap[code] || { stick: n(s.Stick ?? s.stick), fac: normKey(s.FACTORY ?? s.factory), fam: normKey(s.FAM ?? s.fam) };
       if (pm.fac.includes('TSPM')) tspm.add(cid);
       bioMap[cid] = bioMap[cid] || zeroBio();
       addBio(bioMap[cid], pm, (qty * pm.stick) / 10000);
@@ -435,14 +456,14 @@
       src.chSet.forEach(c => dst.chSet.add(c));
       BIO_KEYS.forEach(k => { dst.t[k] += src.t[k]; dst.a[k] += src.a[k]; });
     };
-    const isSpoCh = c => String(c || '').toUpperCase().includes('SPO');
+    const isSpoCh = c => normKey(c).includes('SPO');
     const isSpoGrp = g => [...g.chSet].some(isSpoCh);
     const chTxt = o => [...o.chSet].sort((a, b) => (isSpoCh(a) ? 1 : 0) - (isSpoCh(b) ? 1 : 0) || a.localeCompare(b)).join(', ') || '-';
     const vcPct = o => { const tot = sumFac(o.a); return [fmtPct(o.a.TSPM, tot), fmtPct(o.a.PARTNER, tot)]; };
 
     const regMap = new Map();
     filtered.forEach(r => {
-      const ldr = r.leader || regToLeader[r.region.toUpperCase()] || '-';
+      const ldr = r.leader || regToLeader[normKey(r.region)] || '-';
       const k = `${r.wh}||${ldr}||${r.region}`;
       if (!regMap.has(k)) regMap.set(k, newAgg(r.wh, ldr, r.region));
       const g = regMap.get(k), tO = getOutletTarget(r), aO = txBioMap[r.customer] || {};
@@ -454,7 +475,7 @@
     const regList = [...regMap.values()].sort((a, b) => {
       const wCmp = a.wh.localeCompare(b.wh); if (wCmp) return wCmp;
       const lCmp = a.ldr.localeCompare(b.ldr); if (lCmp) return lCmp;
-      if (a.ldr.toUpperCase().includes('KHUSUYUDI USMAN')) {
+      if (normKey(a.ldr).includes('KHUSUYUDI USMAN')) {
         const sCmp = (isSpoGrp(a) ? 1 : 0) - (isSpoGrp(b) ? 1 : 0);
         if (sCmp) return sCmp;
       }

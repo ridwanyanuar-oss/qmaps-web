@@ -272,8 +272,9 @@
     company: String(r.company || r.Company || r['Company'] || r.cust_name || r['Cust. Name'] || r.outlet_name || '-').trim()
   });
 
-  const isOutletActive = r => txAnySet.has(r.customer) || sumFac(l3mOutletMap[r.customer]) > 0;
-  const isTspmActive = r => txTspmSet.has(r.customer) || n(l3mOutletMap[r.customer]?.TSPM) > 0;
+  // Murni sesuai transaksi pada filter bulan terpilih
+  const isOutletActive = r => txAnySet.has(r.customer);
+  const isTspmActive = r => txTspmSet.has(r.customer);
 
   window.runCallsheetInquiry = async function (showMsg = false, force = false) {
     $('csBody').innerHTML = `<tr><td colspan="39" class="p-4 text-center text-slate-500">Memuat cust_detail, L3M &amp; realisasi ${esc(cfg.period)}...</td></tr>`;

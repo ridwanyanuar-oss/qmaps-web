@@ -136,7 +136,6 @@
         <div class="flex items-center gap-1.5"><label class="w-15 text-right font-semibold text-slate-700 shrink-0">WH</label><select id="cmEcFilterWh" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-bold text-slate-800"><option value="ALL">ALL</option><option value="Banjarmasin_Wh">Banjarmasin_Wh</option><option value="Batulicin_Wh">Batulicin_Wh</option><option value="Hulu Sungai_Wh">Hulu Sungai_Wh</option></select></div>
         <div class="flex items-center gap-1.5"><label class="w-15 text-right font-semibold text-slate-700 shrink-0">Region</label><select id="cmEcFilterReg" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800"><option value="ALL">ALL</option></select></div>
         <div class="flex items-center gap-1.5"><label class="w-15 text-right font-semibold text-slate-700 shrink-0">End Date</label><input type="date" id="cmEcFilterDateTo" class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs font-semibold text-slate-800" /></div>
-        <div class="flex items-center gap-1.5"><label class="w-15 text-right font-semibold text-slate-700 shrink-0">Salesman</label><input type="text" id="cmEcFilterEmp" onkeyup="if(event.key==='Enter')runCmEcReportInquiry(false)" placeholder="NIK / Nama..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800" /></div>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
         <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9.5px]">▶</span><span>CM EC Report</span><span id="cmEcShowingLabel" class="ml-1 font-semibold text-slate-600">(0 / 0 rows loaded)</span><span id="cmEcRenderProgressLabel" class="ml-1 font-semibold text-slate-500 text-[10px]"></span></div>
@@ -398,11 +397,10 @@
       if (appendMore) { cmState.loadedCount = Math.min(cmState.filteredRecords.length, cmState.loadedCount + cmState.pageSize); await new Promise(r => requestAnimationFrame(r)); return updateTableAndRender(false, () => showCmEcLoadingOverlay(false)); }
       const targetYms = cmState.selectedMonths.size ? [...cmState.selectedMonths] : getMonthsInRange(fFrom, fTo);
       await fetchCmEcHybrid(targetYms);
-      const fAmo = document.getElementById('cmEcFilterAmo')?.value || 'ALL', fWh = document.getElementById('cmEcFilterWh')?.value || 'ALL', fReg = document.getElementById('cmEcFilterReg')?.value || 'ALL', fCh = document.getElementById('cmEcFilterCh')?.value || 'ALL', fEmp = (document.getElementById('cmEcFilterEmp')?.value || '').trim().toUpperCase();
+      const fAmo = document.getElementById('cmEcFilterAmo')?.value || 'ALL', fWh = document.getElementById('cmEcFilterWh')?.value || 'ALL', fReg = document.getElementById('cmEcFilterReg')?.value || 'ALL', fCh = document.getElementById('cmEcFilterCh')?.value || 'ALL';
       cmState.filteredRecords = cmState.rawRecords.filter(r =>
         (fAmo === 'ALL' || r['Amo'] === fAmo) && (fWh === 'ALL' || r['Wh'] === fWh) && (fReg === 'ALL' || r['Region Code'] === fReg) && (fCh === 'ALL' || r._chGroup === fCh) &&
-        (!cmState.selectedMonths.size || cmState.selectedMonths.has(r._ym)) && (!fFrom || !r._isoDate || r._isoDate >= fFrom) && (!fTo || !r._isoDate || r._isoDate <= fTo) &&
-        (!fEmp || `${r['Employee ID']} ${r['Employee Name']}`.toUpperCase().includes(fEmp))
+        (!cmState.selectedMonths.size || cmState.selectedMonths.has(r._ym)) && (!fFrom || !r._isoDate || r._isoDate >= fFrom) && (!fTo || !r._isoDate || r._isoDate <= fTo)
       ).sort((a, b) => { const dA = a._isoDate || '', dB = b._isoDate || ''; return dA === dB ? 0 : !dA ? 1 : !dB ? -1 : dB.localeCompare(dA); });
       cmState.hasQueried = true; cmState.loadedCount = Math.min(cmState.filteredRecords.length, cmState.pageSize);
       buildAndRenderSummaryTable(cmState.filteredRecords); updateTableAndRender(true, () => showCmEcLoadingOverlay(false));
@@ -414,7 +412,7 @@
     if (cmState.isBusy) return;
     cmState.filteredRecords = []; cmState.summaryRows = []; cmState.loadedCount = 0; cmState.renderedCount = 0; cmState.hasQueried = false; cmState.selectedMonths.clear(); updateCmEcMonthButtonLabel();
     ['cmEcFilterAmo','cmEcFilterWh','cmEcFilterReg','cmEcFilterCh'].forEach(id => { const el = document.getElementById(id); if (el) el.value = 'ALL'; });
-    ['cmEcFilterDateFrom','cmEcFilterDateTo','cmEcFilterEmp'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    ['cmEcFilterDateFrom','cmEcFilterDateTo'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     window.closeCmEcSummaryModal(); window.closeCmEcUploadPwdModal(); setCmEcDataButtonsEnabled(false); syncCmEcAddInquiryBtnState();
     const dw = document.getElementById('cmEcDetailSectionWrap'); if (dw) { dw.classList.add('hidden'); dw.classList.remove('flex'); }
     const pb = document.getElementById('cmEcPeriodPromptBox'); if (pb) { pb.classList.remove('hidden'); pb.style.display = 'flex'; }

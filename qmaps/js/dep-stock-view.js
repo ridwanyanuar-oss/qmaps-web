@@ -441,5 +441,6 @@
     const sec = document.getElementById('tab-depstock'); if (sec) { sec.classList.remove('hidden'); sec.classList.add('flex'); }
     const bc = document.getElementById('gnisBreadcrumbTitle'); if (bc) bc.textContent = 'Dep. Sales MNT. > Dep. Stock Status';
     window.resetDepStockViewState();
+    setTimeout(() => document.getElementById('dsInquiryBtn')?.click(), 50);
   };
 })();

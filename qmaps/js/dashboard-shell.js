@@ -5,7 +5,7 @@
 (function () {
   window.__QMAPS_DASHBOARD_SHELL_LOADED__ = true;
 
-  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202612300010';
+  const HOLO_SOUND_URL = 'assets/holo-click.mp3', QMAPS_LOGO_PNG = 'assets/ry-cube.png', MOD_VER = '202701020001';
   const SPEC_ALLOWED_NIK = '20210005';
   let holoBaseAudio = null, portalSparkCanvas = null, portalSparkCtx = null, portalSparks = [], portalSparkRafId = null;
   let __clickCombo = 0, __lastComboTs = 0, __activeSyncTasks = 0, __logoSparkTimer = null;
@@ -103,7 +103,8 @@
     try {
       if ('caches' in window) { try { await Promise.all((await caches.keys()).map(k => caches.delete(k))); } catch (_) {} }
       const isVis = id => { const el = document.getElementById(id); return el && !el.classList.contains('hidden'); }, tasks = [];
-      if (isVis('tab-depstock') && typeof window.runDepStockInquiry === 'function') tasks.push(window.runDepStockInquiry());
+      if (isVis('tab-callsheet') && typeof window.runCallsheetInquiry === 'function') tasks.push(window.runCallsheetInquiry(true));
+      else if (isVis('tab-depstock') && typeof window.runDepStockInquiry === 'function') tasks.push(window.runDepStockInquiry());
       else if (isVis('tab-product-mnt') && typeof window.loadProductMntData === 'function') tasks.push(window.loadProductMntData());
       else if (isVis('tab-org-table') && typeof window.runOrgTableInquiry === 'function') tasks.push(window.runOrgTableInquiry(true));
       else if (isVis('tab-org-chart') && typeof window.loadAndRenderOrgChart === 'function') tasks.push(window.loadAndRenderOrgChart());
@@ -255,7 +256,10 @@
                 <ul id="rootPortalSubtree" class="gnis-tree-sub space-y-0.5 mt-0.5">
                   <li>
                     <div onclick="toggleSidebarMenuGroup('fieldOperationSubmenu','fieldOperationToggleIcon',this)" class="gnis-tree-group-bar"><span id="fieldOperationToggleIcon" class="gnis-pm-icon">+</span><span class="whitespace-nowrap">Field Operation MNT.</span></div>
-                    <ul id="fieldOperationSubmenu" class="gnis-tree-leaf-list hidden"><li><button type="button" data-sidebar-leaf="utama" onclick="selectSidebarLeaf(this); switchTab('utama'); window.playEarthToUserZoomIntro?.(true);" class="gnis-tree-node is-active w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Live Map Tracking</span></button></li></ul>
+                    <ul id="fieldOperationSubmenu" class="gnis-tree-leaf-list hidden">
+                      <li><button type="button" data-sidebar-leaf="utama" onclick="selectSidebarLeaf(this); switchTab('utama'); window.playEarthToUserZoomIntro?.(true);" class="gnis-tree-node is-active w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Live Map Tracking</span></button></li>
+                      <li><button type="button" data-sidebar-leaf="callsheet" onclick="selectSidebarLeaf(this); setActiveTopRibbon(null); openCallsheetView();" class="gnis-tree-node w-full text-left"><span class="gnis-doc-icon">≡</span><span class="whitespace-nowrap">Callsheet</span></button></li>
+                    </ul>
                   </li>
                   <li>
                     <div onclick="toggleSidebarMenuGroup('masterDataSubmenu','masterDataToggleIcon',this)" class="gnis-tree-group-bar"><span id="masterDataToggleIcon" class="gnis-pm-icon">+</span><span class="whitespace-nowrap">Customer Data MNT.</span></div>
@@ -457,12 +461,13 @@
 
   const makeLoader = (src, fnName, pre) => async function () {
     if (pre && pre() === false) return; window.hideAllWorkspaceSections(); updateSyncTaskIndicator(1);
-    try { await window.loadExternalScriptOnce(`${src}?v=202612301459${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
+    try { await window.loadExternalScriptOnce(`${src}?v=20270102${MOD_VER}`); if (typeof window[fnName] === 'function') await window[fnName](); } finally { updateSyncTaskIndicator(-1); }
   };
-  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=202612301459${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
-  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=202612301459${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
-  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=202612301459${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
+  const studioShellLoader = async () => { if (!isCurrentUserAllowedForStudio()) return window.showToast?.('Akses Q-MAPS Studio khusus NIK 20210005.', 'warning'); setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/qmaps-studio-master.js?v=20270102${MOD_VER}`); if (window.openQmapsStudioModule !== studioShellLoader) window.openQmapsStudioModule?.(); };
+  const operationalPlanShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/operational-plan.js?v=20270102${MOD_VER}`); if (window.openOperationalPlan !== operationalPlanShellLoader) window.openOperationalPlan?.(); };
+  const rerouteProjectShellLoader = async () => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/reroute-project.js?v=20270102${MOD_VER}`); if (window.openRerouteProject !== rerouteProjectShellLoader) window.openRerouteProject?.(); };
   window.openQmapsStudioModule = studioShellLoader; window.openOperationalPlan = operationalPlanShellLoader; window.openRerouteProject = rerouteProjectShellLoader;
+  window.openCallsheetView = makeLoader('js/callsheet-view.js', 'mountCallsheetView', () => setActiveTopRibbon(null));
   window.openUserInformationView = makeLoader('js/user-information.js', 'mountUserInformationView', () => setActiveTopRibbon('profile'));
   window.openCustomerDatabase = makeLoader('js/cust-detail-inquiry.js', 'mountCustDetailInquiryView', () => setActiveTopRibbon('database'));
   window.openDepStockStatusView = makeLoader('js/dep-stock-view.js', '__mountDepStockStatusImpl', () => { setActiveTopRibbon(null); document.getElementById('qmapsSubMenuDepStockBtn')?.classList.add('is-active'); });
@@ -474,8 +479,8 @@
   window.openSalesmanSalesDetailView = makeLoader('js/sales-detail-view.js', 'openSalesmanSalesDetailView', () => setActiveTopRibbon('salesreport'));
   window.openCmEcReportView = makeLoader('js/cm-ec-report-view.js', 'mountCmEcReportView', () => setActiveTopRibbon(null));
   window.openSummaryReportDbView = makeLoader('js/summary-report-db.js', 'mountSummaryReportDbView', () => setActiveTopRibbon(null));
-  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612301459${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
-  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=202612301459${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
+  window.openWarehouseCctvSession = async (forcedWh = '') => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=20270102${MOD_VER}`); window.openWarehouseCctvSession?.(forcedWh); };
+  window.openMyMenuItem = async (name, rawUrl) => { setActiveTopRibbon(null); window.hideAllWorkspaceSections(); await window.loadExternalScriptOnce(`js/live-mess-cctv.js?v=20270102${MOD_VER}`); window.openMyMenuItem?.(name, rawUrl); };
 
   window.toggleAllSidebarTrees = function (expand) {
     window.playPortalWakeupSound(); const panel = document.getElementById('leftSidebarSelectPanel'); if (!panel) return;

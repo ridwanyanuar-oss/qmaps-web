@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: TARGET GOAL MNT. (ORG_USERS TARGETS 2027 + MULTI-CHECKLIST)
+// QMAPS MODULE: TARGET GOAL MNT. (ORG_USERS TARGETS 2027 + MERGED WH SUMMARY)
 // File: qmaps/js/org-targets-2027.js
 // =========================================================================
 (function () {
@@ -27,22 +27,26 @@
   const isSubTotal = u => !isAreaMgr(u) && /^(SPV-WS|SPV-RT|HOD|SPV|SUPERVISOR|LEADER)$/.test(uPos(u));
   const isSr = u => /^(SR-WS|SR-MO|SR-RT|SR)$/.test(uPos(u));
   const normWh = w => {
-    const u = String(w || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    return u.includes('BANJARMASIN') ? 'Banjarmasin_Wh' : u.includes('BATULICIN') ? 'Batulicin_Wh' : u.includes('HULUSUNGAI') ? 'Hulu Sungai_Wh' : (String(w || '-').trim() || 'OTHER_WH');
+    const raw = String(w || '').trim(), u = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (u.includes('BANJARMASIN') && u.includes('AMO')) return 'AMO Banjarmasin';
+    if (u.includes('BANJARMASIN')) return 'Banjarmasin_Wh';
+    if (u.includes('BATULICIN')) return 'Batulicin_Wh';
+    if (u.includes('HULUSUNGAI')) return 'Hulu Sungai_Wh';
+    return raw ? raw.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : 'Other_Wh';
   };
-  const whRank = w => w === 'Banjarmasin_Wh' ? 1 : w === 'Batulicin_Wh' ? 2 : w === 'Hulu Sungai_Wh' ? 3 : 9;
+  const whRank = w => w === 'Banjarmasin_Wh' ? 1 : w === 'Batulicin_Wh' ? 2 : w === 'Hulu Sungai_Wh' ? 3 : w === 'AMO Banjarmasin' ? 4 : 9;
   const normCh = c => {
     const u = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     return (u === 'WS' || u.includes('WHOLESALER') || u.includes('SRWS')) ? 'WS' : 'NON WS';
   };
   const roleBadge = u => {
     const p = uPos(u);
-    if (isAreaMgr(u)) return { tr: 'bg-[#16345d] text-white font-extrabold', badge: 'bg-amber-400 text-[#0f294a]', label: 'TOTAL AM', numCls: 'bg-[#1f4478] text-amber-200', totCls: 'bg-[#0f294a] text-emerald-300' };
-    if (p.includes('SPV-WS')) return { tr: 'bg-sky-100/80 text-sky-950 font-bold', badge: 'bg-sky-700 text-white', label: 'SUB SPV-WS', numCls: 'bg-sky-100/90 text-sky-950', totCls: 'bg-[#bae6fd] text-sky-950' };
-    if (p.includes('SPV-RT')) return { tr: 'bg-indigo-100/80 text-indigo-950 font-bold', badge: 'bg-indigo-700 text-white', label: 'SUB SPV-RT', numCls: 'bg-indigo-100/90 text-indigo-950', totCls: 'bg-[#c7d2fe] text-indigo-950' };
-    if (p.includes('HOD')) return { tr: 'bg-amber-100/80 text-amber-950 font-bold', badge: 'bg-amber-600 text-white', label: 'SUB HOD', numCls: 'bg-amber-100/90 text-amber-950', totCls: 'bg-[#fde68a] text-amber-950' };
-    if (isSubTotal(u)) return { tr: 'bg-slate-200/80 text-slate-900 font-bold', badge: 'bg-slate-700 text-white', label: `SUB ${p || 'LDR'}`, numCls: 'bg-slate-200/90', totCls: 'bg-emerald-100 text-emerald-900' };
-    return { tr: 'bg-white hover:bg-[#f4f8fc]', badge: '', label: p || 'SR', numCls: '', totCls: 'bg-[#dcfce7] text-emerald-900' };
+    if (isAreaMgr(u)) return { tr: 'bg-[#15803d] text-white font-extrabold', badge: 'bg-[#14532d] text-emerald-100', label: 'TOTAL AMO', numCls: 'bg-[#15803d] text-white', totCls: 'bg-[#166534] text-amber-200', brd: 'border-emerald-900' };
+    if (isSubTotal(u)) {
+      const lbl = p.includes('SPV-WS') ? 'SUB SPV-WS' : p.includes('SPV-RT') ? 'SUB SPV-RT' : p.includes('HOD') ? 'SUB HOD' : `SUB ${p || 'LDR'}`;
+      return { tr: 'bg-[#1d4b8a] text-white font-bold', badge: 'bg-[#0f294a] text-sky-100', label: lbl, numCls: 'bg-[#1d4b8a] text-white', totCls: 'bg-[#16345d] text-amber-200', brd: 'border-[#0f294a]' };
+    }
+    return { tr: 'bg-white hover:bg-[#f4f8fc]', badge: '', label: p || 'SR', numCls: '', totCls: 'bg-[#dcfce7] text-emerald-900', brd: 'border-[#cbd5e1]' };
   };
 
   let users = [], filtered = [], curYm = MONTHS[0].ym;
@@ -155,7 +159,7 @@
                 </tr>
               </thead>
               <tbody id="otBody" class="divide-y divide-slate-200 text-slate-700"></tbody>
-              <tfoot id="otFoot" class="border-t-2 border-[#16345d]"></tfoot>
+              <tfoot id="otFoot"></tfoot>
             </table>
           </div>
         </div>
@@ -221,36 +225,51 @@
       const obj = am ? grand : sub ? getLeaderScopeSum(u, byLeader) : (u._t[curYm] || {});
       if (auto) subCnt++; else srCnt++;
       const cell = k => auto
-        ? `<td class="px-1.5 py-0.5 border-r border-[#cbd5e1] text-right font-mono ${st.numCls}">${fmt(obj[k])}</td>`
+        ? `<td class="px-1.5 py-0.5 border-r ${st.brd} text-right font-mono ${st.numCls}">${fmt(obj[k])}</td>`
         : `<td class="p-0 border-r border-[#cbd5e1]"><input type="number" step="0.01" data-i="${idx}" data-k="${k}" value="${n(obj[k]) || ''}" placeholder="0" class="w-16 px-1 py-0.5 text-right bg-transparent outline-none focus:bg-[#FFF9DB]"></td>`;
       return `<tr class="${st.tr}">
-        <td class="px-2 py-0.5 border-r border-[#cbd5e1]">${esc(u.wh || '-')}</td>
-        <td class="px-2 py-0.5 border-r border-[#cbd5e1]">${esc(u.region || '-')}</td>
-        <td class="px-2 py-0.5 border-r border-[#cbd5e1]">${esc(u.leader || u.leader_name || '-')}</td>
-        <td class="px-2 py-0.5 border-r border-[#cbd5e1]"><span class="font-mono opacity-80">${esc(u.nik || '-')}</span> — ${esc(nm)}</td>
-        <td class="px-2 py-0.5 border-r border-[#cbd5e1] text-center">${st.badge ? `<span class="px-1.5 py-0.5 rounded-xs text-[8.5px] font-extrabold ${st.badge}">${st.label}</span>` : esc(st.label)}</td>
+        <td class="px-2 py-0.5 border-r ${st.brd}">${esc(normWh(u.wh))}</td>
+        <td class="px-2 py-0.5 border-r ${st.brd}">${esc(u.region || '-')}</td>
+        <td class="px-2 py-0.5 border-r ${st.brd}">${esc(u.leader || u.leader_name || '-')}</td>
+        <td class="px-2 py-0.5 border-r ${st.brd}"><span class="font-mono opacity-85">${esc(u.nik || '-')}</span> — ${esc(nm)}</td>
+        <td class="px-2 py-0.5 border-r ${st.brd} text-center">${st.badge ? `<span class="px-1.5 py-0.5 rounded-xs text-[8.5px] font-extrabold ${st.badge}">${st.label}</span>` : esc(st.label)}</td>
         ${cell('TSPM')}${cell('PARTNER')}
-        <td class="px-1.5 py-0.5 border-r border-[#a5b7cd] text-right font-mono font-extrabold ${st.totCls}">${fmt(sumFac(obj))}</td>
+        <td class="px-1.5 py-0.5 border-r ${st.brd} text-right font-mono font-extrabold ${st.totCls}">${fmt(sumFac(obj))}</td>
         ${cell('ESSE_FAM')}${cell('JUARA_FAM')}${cell('OTHER_TSPM')}${cell('WIN_FAM')}${cell('CLIMAX_FAM')}${cell('OTHER_PARTNER')}
         <td class="px-1.5 py-0.5 text-right font-mono font-extrabold ${st.totCls}">${fmt(sumFam(obj))}</td>
       </tr>`;
     }).join('') || `<tr><td colspan="15" class="p-4 text-center text-slate-400">Tidak ada user sesuai filter.</td></tr>`;
 
     const whNames = Object.keys(byWh).sort((a, b) => (whRank(a) - whRank(b)) || a.localeCompare(b));
-    const numRow = (o, cCls, tCls) => `<td class="px-1.5 py-0.5 border-r border-[#cbd5e1] text-right font-mono ${cCls}">${fmt(o.TSPM)}</td><td class="px-1.5 py-0.5 border-r border-[#cbd5e1] text-right font-mono ${cCls}">${fmt(o.PARTNER)}</td><td class="px-1.5 py-0.5 border-r border-[#a5b7cd] text-right font-mono font-extrabold ${tCls}">${fmt(sumFac(o))}</td>` +
-      FAM_KEYS.map(k => `<td class="px-1.5 py-0.5 border-r border-[#cbd5e1] text-right font-mono ${cCls}">${fmt(o[k])}</td>`).join('') +
+    const numRow = (o, cCls, tCls, brd = 'border-slate-600/40') =>
+      `<td class="px-1.5 py-0.5 border-r ${brd} text-right font-mono ${cCls}">${fmt(o.TSPM)}</td>` +
+      `<td class="px-1.5 py-0.5 border-r ${brd} text-right font-mono ${cCls}">${fmt(o.PARTNER)}</td>` +
+      `<td class="px-1.5 py-0.5 border-r ${brd} text-right font-mono font-extrabold ${tCls}">${fmt(sumFac(o))}</td>` +
+      FAM_KEYS.map(k => `<td class="px-1.5 py-0.5 border-r ${brd} text-right font-mono ${cCls}">${fmt(o[k])}</td>`).join('') +
       `<td class="px-1.5 py-0.5 text-right font-mono font-extrabold ${tCls}">${fmt(sumFam(o))}</td>`;
+
     $('otFoot').innerHTML = `
-      <tr class="bg-[#1e3a5f] text-amber-200 font-extrabold text-[9.5px]"><td colspan="15" class="px-2 py-1">▸ SUMMARY BY WH &amp; CHANNEL (${esc(mLbl)})</td></tr>
+      <tr class="h-4 bg-[#eef3f8]"><td colspan="15" class="p-0 border-0"></td></tr>
+      <tr class="bg-[#0f294a] text-amber-200 font-extrabold text-[9.5px] border-t-2 border-[#0f294a]"><td colspan="15" class="px-2 py-1">▸ SUMMARY BY WH &amp; CHANNEL (${esc(mLbl)})</td></tr>
       ${whNames.map(wh => `
-        <tr class="bg-white text-slate-700"><td colspan="4" class="pl-5 pr-2 py-0.5 border-r border-[#cbd5e1] font-semibold">${esc(wh)} — <span class="text-sky-700 font-bold">WS</span></td><td class="px-2 py-0.5 border-r border-[#cbd5e1] text-center text-[8.5px] font-bold text-sky-700">BY CH</td>${numRow(byWh[wh].WS, '', 'bg-slate-100 text-slate-800')}</tr>
-        <tr class="bg-slate-50/70 text-slate-700"><td colspan="4" class="pl-5 pr-2 py-0.5 border-r border-[#cbd5e1] font-semibold">${esc(wh)} — <span class="text-amber-700 font-bold">NON WS</span></td><td class="px-2 py-0.5 border-r border-[#cbd5e1] text-center text-[8.5px] font-bold text-amber-700">BY CH</td>${numRow(byWh[wh]['NON WS'], '', 'bg-slate-100 text-slate-800')}</tr>
-        <tr class="bg-[#dbeafe] text-[#16345d] font-extrabold border-b border-[#9eb1c8]"><td colspan="4" class="px-2 py-0.5 border-r border-[#a5b7cd]">SUBTOTAL ${esc(wh.toUpperCase())}</td><td class="px-2 py-0.5 border-r border-[#a5b7cd] text-center text-[8.5px]">SUBTOTAL</td>${numRow(byWh[wh].total, '', 'bg-[#dcfce7] text-emerald-900')}</tr>
+        <tr class="bg-[#334155] text-white border-b border-slate-600">
+          <td rowspan="3" colspan="4" class="px-2.5 py-1 border-r border-b-2 border-[#0f294a] bg-[#1e3a5f] text-white font-extrabold align-middle text-[10.5px]">${esc(wh)}</td>
+          <td class="px-2 py-0.5 border-r border-slate-600 text-center bg-[#0284c7] text-white font-extrabold text-[9px]">WS</td>
+          ${numRow(byWh[wh].WS, 'text-white', 'bg-[#0369a1] text-white', 'border-slate-600')}
+        </tr>
+        <tr class="bg-[#475569] text-white border-b border-slate-600">
+          <td class="px-2 py-0.5 border-r border-slate-600 text-center bg-[#b45309] text-white font-extrabold text-[9px]">NON WS</td>
+          ${numRow(byWh[wh]['NON WS'], 'text-white', 'bg-[#92400e] text-white', 'border-slate-600')}
+        </tr>
+        <tr class="bg-[#1d4b8a] text-white font-extrabold border-b-2 border-[#0f294a]">
+          <td class="px-2 py-0.5 border-r border-[#0f294a] text-center bg-[#16345d] text-amber-200 font-extrabold text-[9px]">SUBTOTAL</td>
+          ${numRow(byWh[wh].total, 'text-white', 'bg-[#16345d] text-amber-200', 'border-[#0f294a]')}
+        </tr>
       `).join('')}
-      <tr class="bg-[#0f294a] text-white font-extrabold border-t-2 border-amber-400">
-        <td colspan="4" class="px-2 py-1 border-r border-slate-500 text-amber-300">★ TOTAL AMO BANJARMASIN</td>
-        <td class="px-2 py-1 border-r border-slate-500 text-center text-[8.5px] text-amber-200">TOTAL AMO</td>
-        ${numRow(grand, 'text-slate-100', 'bg-[#173863] text-emerald-300')}
+      <tr class="bg-[#15803d] text-white font-extrabold border-t-2 border-emerald-950">
+        <td colspan="4" class="px-2.5 py-1 border-r border-emerald-900 text-white">★ TOTAL AMO BANJARMASIN</td>
+        <td class="px-2 py-1 border-r border-emerald-900 text-center bg-[#14532d] text-amber-200 text-[9px]">TOTAL AMO</td>
+        ${numRow(grand, 'text-white', 'bg-[#166534] text-amber-200', 'border-emerald-900')}
       </tr>`;
 
     $('otBody').querySelectorAll('input[data-i]').forEach(inp => inp.onchange = () => {
@@ -259,7 +278,7 @@
       u._t[curYm][inp.dataset.k] = n(inp.value);
       renderTable();
     });
-    $('otSummary').innerHTML = `<span>Menampilkan: ${filtered.length}/${users.length} baris (SR: ${srCnt} • Subtotal/AM: ${subCnt}) | Periode: ${esc(mLbl)}</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">TOTAL AMO Factory: ${fmt(sumFac(grand))} • FAM: ${fmt(sumFam(grand))}</span>`;
+    $('otSummary').innerHTML = `<span>Menampilkan: ${filtered.length}/${users.length} baris (SR: ${srCnt} • Subtotal/AMO: ${subCnt}) | Periode: ${esc(mLbl)}</span><span class="px-2 py-0.5 rounded-xs bg-[#15803d] text-white">TOTAL AMO Factory: ${fmt(sumFac(grand))} • FAM: ${fmt(sumFam(grand))}</span>`;
   }
 
   async function saveTargets() {
@@ -281,14 +300,15 @@
     const lines = [hdr.join(',')];
     filtered.forEach(u => {
       const o = isAreaMgr(u) ? grand : isSubTotal(u) ? getLeaderScopeSum(u, byLeader) : (u._t[curYm] || {});
-      lines.push(rowArr(u.wh||'', u.region||'', u.leader||u.leader_name||'', u.nik||'', uName(u)||u.region||'', isAreaMgr(u)?'TOTAL AM':isSubTotal(u)?`SUB ${uPos(u)}`:uPos(u), o));
+      lines.push(rowArr(normWh(u.wh), u.region||'', u.leader||u.leader_name||'', u.nik||'', uName(u)||u.region||'', isAreaMgr(u)?'TOTAL AMO':isSubTotal(u)?`SUB ${uPos(u)}`:uPos(u), o));
     });
+    lines.push('');
     Object.keys(byWh).sort((a, b) => (whRank(a) - whRank(b)) || a.localeCompare(b)).forEach(wh => {
-      lines.push(rowArr(wh, 'WS', '', '', `${wh} - WS`, 'BY CH', byWh[wh].WS));
-      lines.push(rowArr(wh, 'NON WS', '', '', `${wh} - NON WS`, 'BY CH', byWh[wh]['NON WS']));
+      lines.push(rowArr(wh, 'WS', '', '', `${wh} - WS`, 'WS', byWh[wh].WS));
+      lines.push(rowArr(wh, 'NON WS', '', '', `${wh} - NON WS`, 'NON WS', byWh[wh]['NON WS']));
       lines.push(rowArr(wh, 'SUBTOTAL', '', '', `SUBTOTAL ${wh}`, 'SUBTOTAL', byWh[wh].total));
     });
-    lines.push(rowArr('AMO BANJARMASIN', 'TOTAL AMO', '', '', 'TOTAL AMO BANJARMASIN', 'TOTAL AMO', grand));
+    lines.push(rowArr('AMO Banjarmasin', 'TOTAL AMO', '', '', 'TOTAL AMO BANJARMASIN', 'TOTAL AMO', grand));
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type:'text/csv;charset=utf-8;' }));
     a.download = `Target_Goal_${mLbl}.csv`; a.click();
   }

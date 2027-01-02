@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: CALLSHEET (CUST_DETAIL + KPP BEFORE CUSTOMER + R2/D1)
+// QMAPS MODULE: CALLSHEET (CUST_DETAIL + KPP STATUS + R2/D1 LOOKUP)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
@@ -294,7 +294,7 @@
     region: String(r.region || r.Region || r.REGION || r.reg || '-').trim(),
     city: String(r.city || r.City || r.CITY || r.kota || r.kabupaten || '-').trim(),
     ch: String(r.ch || r.Ch || r.CH || r.channel || r.Channel || r['Ch'] || r['Channel'] || '-').trim(),
-    kpp: String(r['KPP'] ?? r.kpp ?? r.Kpp ?? r['Status KPP'] ?? r.is_kpp ?? '-').trim(),
+    kpp: String(r['Kpp Status'] ?? r['KPP Status'] ?? r.kpp_status ?? r.kppStatus ?? r['KPP'] ?? r.kpp ?? r.Kpp ?? r['Status KPP'] ?? r.is_kpp ?? '-').trim(),
     customer: fmtCust8(r.customer ?? r.Customer ?? r['Customer'] ?? r.cust_id ?? r['Cust. ID'] ?? r.outlet_id ?? ''),
     company: String(r.company || r.Company || r['Company'] || r.cust_name || r['Cust. Name'] || r.outlet_name || '-').trim(),
     vol: Number(r.volume || r.vol || 0)

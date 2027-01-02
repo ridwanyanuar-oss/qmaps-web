@@ -61,11 +61,20 @@
     b.disabled = cmState.isBusy || !more;
     b.className = (!cmState.isBusy && more) ? 'px-2.5 py-0.5 bg-[#3A5F85] hover:bg-[#2B547E] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer shrink-0' : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0';
   }
-  function setCmEcSummarizeButtonEnabled(enabled) {
-    const b = document.getElementById('cmEcSummarizeBtn'); if (!b) return;
-    const ok = Boolean(enabled) && !cmState.isBusy; b.disabled = !ok;
-    b.className = ok ? 'px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs transition-colors' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed';
-    b.title = ok ? 'Tampilkan ringkasan CM EC by Warehouse & Channel' : 'Klik Inquiry terlebih dahulu untuk mengaktifkan Summarize';
+  function setCmEcDataButtonsEnabled(hasData) {
+    const ok = Boolean(hasData) && !cmState.isBusy;
+    const sb = document.getElementById('cmEcSummarizeBtn');
+    if (sb) {
+      sb.disabled = !ok;
+      sb.className = ok ? 'px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs transition-colors' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed';
+      sb.title = ok ? 'Tampilkan ringkasan CM EC by Warehouse & Channel' : 'Klik Inquiry terlebih dahulu untuk mengaktifkan Summarize';
+    }
+    const eb = document.getElementById('cmEcExportBtn');
+    if (eb) {
+      eb.disabled = !ok;
+      eb.className = ok ? 'px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-not-allowed';
+      eb.title = ok ? 'Export tabel CM EC ke CSV/Excel' : 'Klik Inquiry terlebih dahulu untuk mengaktifkan Excel';
+    }
   }
   function setCmEcPageLocked(locked) {
     cmState.isBusy = Boolean(locked); window.__CMEC_IS_BUSY__ = cmState.isBusy;
@@ -76,7 +85,7 @@
       if (locked) { if (!el.hasAttribute('data-prev-disabled')) el.setAttribute('data-prev-disabled', el.disabled ? '1' : '0'); el.disabled = true; }
       else { el.disabled = el.getAttribute('data-prev-disabled') === '1'; el.removeAttribute('data-prev-disabled'); }
     });
-    if (!locked) { syncCmEcAddInquiryBtnState(); setCmEcSummarizeButtonEnabled(cmState.hasQueried && cmState.summaryRows?.length > 0); }
+    if (!locked) { syncCmEcAddInquiryBtnState(); setCmEcDataButtonsEnabled(cmState.hasQueried && cmState.filteredRecords.length > 0); }
   }
   const showCmEcLoadingOverlay = (show, text) => {
     const ov = document.getElementById('cmEcLoadingOverlay'), lt = document.getElementById('cmEcLoadingText');
@@ -115,7 +124,7 @@
           <button type="button" id="cmEcInquiryBtn" onclick="runCmEcReportInquiry(false)" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10.5px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="15.5" y1="15.5" x2="20.5" y2="20.5"></line></svg><span id="cmEcInquiryLabel">Inquiry</span></button>
           <button type="button" id="cmEcSummarizeBtn" disabled onclick="openCmEcSummaryModal()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed"><span>∑</span><span>Summarize</span></button>
           <button type="button" id="cmEcUploadBtn" onclick="triggerCmEcUploadPicker()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs" title="Upload Excel/CSV CM EC (row 2 s/d baris terakhir)">Upload</button>
-          <button type="button" onclick="exportCmEcReportCsv()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs">Excel</button>
+          <button type="button" id="cmEcExportBtn" disabled onclick="exportCmEcReportCsv()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-not-allowed" title="Klik Inquiry terlebih dahulu untuk mengaktifkan Excel">Excel</button>
           <button type="button" onclick="if(!window.__CMEC_IS_BUSY__){resetCmEcReportState();switchTab('utama');}" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs">Close</button>
         </div>
       </div>
@@ -326,7 +335,7 @@
   const finalizeSum = it => ({ ...it, pctCm:it.tetap>0?(it.cm/it.tetap)*100:0, pctEc:it.cm>0?(it.ec/it.cm)*100:0, dropsize:it.ec>0?(it.volPack/it.ec):0 });
   function buildAndRenderSummaryTable(rows) {
     const tbody = document.getElementById('cmEcSummaryTableBody'); if (!tbody) return;
-    if (!cmState.hasQueried || !rows.length) { tbody.innerHTML = ''; cmState.summaryRows = []; return setCmEcSummarizeButtonEnabled(false); }
+    if (!cmState.hasQueried || !rows.length) { tbody.innerHTML = ''; cmState.summaryRows = []; return setCmEcDataButtonsEnabled(false); }
     const fCh = document.getElementById('cmEcFilterCh')?.value || 'ALL', chs = fCh === 'ALL' ? ALLOWED_CH_LIST : [fCh];
     const mk = (label, rowType) => ({ label, rowType, tetap:0, cm:0, ec:0, volPack:0, byCh:{ 'WS':{tetap:0,cm:0,ec:0,volPack:0}, 'NON WS':{tetap:0,cm:0,ec:0,volPack:0} } });
     const whMap = {}, grand = mk('★ TOTAL AMO', 'GRAND');
@@ -347,7 +356,7 @@
       const lbl = (isGC || isWC) ? `<span class="px-1.5 py-0.2 rounded-xs border text-[9.5px] font-bold ${isGC?(s.chName==='WS'?'bg-sky-400/20 text-sky-200 border-sky-400/40':'bg-amber-400/20 text-amber-200 border-amber-400/40'):(s.chName==='WS'?'bg-sky-50 text-sky-800 border-sky-300':'bg-slate-100 text-slate-700 border-slate-300')}">${s.label}</span>` : s.label;
       return `<tr class="${rc}"><td class="${(isGC||isWC)?'pl-5 pr-2':'px-2'} py-0.5 border-r ${bd} text-left ${isG?'text-amber-300':(s.label==='Unregistered'?'text-rose-600':'')}">${lbl}</td><td class="px-2 py-0.5 border-r ${bd} text-right font-mono">${fmtInt(s.tetap)}</td><td class="px-2 py-0.5 border-r ${bd} text-right font-mono">${fmtInt(s.cm)}</td><td class="px-2 py-0.5 border-r ${bd} text-right">${fmtPct(s.pctCm)}</td><td class="px-2 py-0.5 border-r ${bd} text-right font-mono">${fmtInt(s.ec)}</td><td class="px-2 py-0.5 border-r ${bd} text-right ${ecC}">${fmtPct(s.pctEc)}</td><td class="px-2 py-0.5 border-r ${bd} text-right font-mono">${fmtInt(s.volPack)}</td><td class="px-2 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1})}</td></tr>`;
     }).join('');
-    setCmEcSummarizeButtonEnabled(true);
+    setCmEcDataButtonsEnabled(true);
   }
 
   function formatCmCell(col, row) {
@@ -406,7 +415,7 @@
     cmState.filteredRecords = []; cmState.summaryRows = []; cmState.loadedCount = 0; cmState.renderedCount = 0; cmState.hasQueried = false; cmState.selectedMonths.clear(); updateCmEcMonthButtonLabel();
     ['cmEcFilterAmo','cmEcFilterWh','cmEcFilterReg','cmEcFilterCh'].forEach(id => { const el = document.getElementById(id); if (el) el.value = 'ALL'; });
     ['cmEcFilterDateFrom','cmEcFilterDateTo','cmEcFilterEmp'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
-    window.closeCmEcSummaryModal(); window.closeCmEcUploadPwdModal(); setCmEcSummarizeButtonEnabled(false); syncCmEcAddInquiryBtnState();
+    window.closeCmEcSummaryModal(); window.closeCmEcUploadPwdModal(); setCmEcDataButtonsEnabled(false); syncCmEcAddInquiryBtnState();
     const dw = document.getElementById('cmEcDetailSectionWrap'); if (dw) { dw.classList.add('hidden'); dw.classList.remove('flex'); }
     const pb = document.getElementById('cmEcPeriodPromptBox'); if (pb) { pb.classList.remove('hidden'); pb.style.display = 'flex'; }
     updateProgressBadge();

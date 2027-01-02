@@ -5,6 +5,7 @@
 (function () {
   window.__QMAPS_CM_EC_REPORT_LOADED__ = true;
   const CM_EC_API = '/api/cm_ec', CM_EC_SYNC_API = '/api/sync/cm_ec', CM_EC_ARCH_API = '/api/cm_ec/archives', CM_EC_ARCH_GET = '/api/cm_ec/archive/', ORG_API = '/api/org-structure';
+  const UPLOAD_VALID_PWD = '20210005';
   const BATCH_RENDER_SIZE = 40, FIXED_PAGE_SIZE = 100000, CHUNK_SIZE = 300;
   const ALLOWED_WH_LIST = ['Banjarmasin_Wh', 'Batulicin_Wh', 'Hulu Sungai_Wh'], ALLOWED_CH_LIST = ['WS', 'NON WS'];
   const cmState = {
@@ -90,11 +91,29 @@
   }
   const showCmEcLoadingOverlay = (show, text) => {
     const ov = document.getElementById('cmEcLoadingOverlay'), lt = document.getElementById('cmEcLoadingText');
+    if (show) {
+      const pb = document.getElementById('cmEcPeriodPromptBox'); if (pb) { pb.classList.add('hidden'); pb.style.display = 'none'; }
+      const dw = document.getElementById('cmEcDetailSectionWrap'); if (dw) { dw.classList.remove('hidden'); dw.classList.add('flex'); }
+    }
     if (text && lt) lt.textContent = text;
     setCmEcPageLocked(show); if (ov) { ov.classList.toggle('hidden', !show); ov.style.display = show ? 'flex' : 'none'; }
   };
   window.openCmEcSummaryModal = () => { if (cmState.isBusy) return; if (!cmState.hasQueried || !cmState.summaryRows?.length) return typeof showToast === 'function' && showToast('Pilih periode dan klik Inquiry terlebih dahulu untuk melihat Summarize.', 'warning'); const m = document.getElementById('cmEcSummaryModal'); if (m) { m.classList.remove('hidden'); m.classList.add('flex'); } };
   window.closeCmEcSummaryModal = () => { const m = document.getElementById('cmEcSummaryModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
+
+  window.syncCmEcUploadSubmitState = () => {
+    const pwd = (document.getElementById('cmEcUploadPwdInput')?.value || '').trim();
+    const btn = document.getElementById('cmEcUploadConfirmBtn');
+    const errEl = document.getElementById('cmEcUploadErr');
+    if (errEl && pwd) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+    if (!btn) return;
+    const on = pwd.length > 0;
+    btn.disabled = !on;
+    btn.style.background = on ? '#059669' : '#CBD5E1';
+    btn.style.color = on ? '#FFFFFF' : '#64748B';
+    btn.style.border = on ? '1px solid #047857' : '1px solid #94A3B8';
+    btn.style.cursor = on ? 'pointer' : 'not-allowed';
+  };
 
   async function ensureOrgWhMappingLoaded() {
     if (cmState.orgLoaded && Object.keys(cmState.orgByRegionMap).length) return;
@@ -152,7 +171,7 @@
         <div id="cmEcTableScrollWrap" onscroll="onCmEcProgressiveScroll()" class="w-full h-full overflow-x-auto lg:overflow-x-hidden overflow-y-auto"><table class="w-full table-fixed border-collapse text-[10px]"><thead id="cmEcTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead><tbody id="cmEcTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody></table></div>
       </div>
       <div id="cmEcSummaryModal" onclick="closeCmEcSummaryModal()" class="hidden fixed inset-0 z-[120] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4"><div onclick="event.stopPropagation()" class="w-full max-w-[1280px] max-h-[85vh] bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col"><div class="px-3 py-2 bg-[#1E3A5F] text-white flex items-center justify-between gap-2 shrink-0"><div class="flex items-center gap-2 font-extrabold text-[11.5px]"><span>∑</span><span>Summarize — CM EC by Warehouse & Channel</span></div><button type="button" onclick="closeCmEcSummaryModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold flex items-center justify-center cursor-pointer">✕</button></div><div class="p-2.5 overflow-auto bg-[#F8FAFC]"><div class="w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs"><div class="w-full overflow-x-auto"><table class="w-full table-fixed border-collapse text-[10.5px]"><thead class="bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none"><tr><th style="width:22%;" class="px-2 py-1 border-r border-slate-500 text-left">Summary Wh / Ch / Total Amo</th><th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">Outlet Tetap</th><th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">CM</th><th style="width:10%;" class="px-2 py-1 border-r border-slate-500 text-right">%CM</th><th style="width:11%;" class="px-2 py-1 border-r border-slate-500 text-right">EC</th><th style="width:10%;" class="px-2 py-1 border-r border-slate-500 text-right">%EC</th><th style="width:13%;" class="px-2 py-1 border-r border-slate-500 text-right">Vol Pack</th><th style="width:12%;" class="px-2 py-1 text-right">Dropsize</th></tr></thead><tbody id="cmEcSummaryTableBody" class="divide-y divide-slate-200 text-slate-800"></tbody></table></div></div></div></div></div>
-      <div id="cmEcUploadPwdModal" class="hidden fixed inset-0 z-[130] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4"><div class="w-full max-w-sm bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden text-[11px]"><div class="px-3 py-2 bg-[#1E3A5F] text-white font-extrabold flex items-center justify-between"><span>🔐 Konfirmasi Password Upload CM EC</span><button type="button" onclick="closeCmEcUploadPwdModal()" class="w-5 h-5 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button></div><div class="p-3 space-y-2.5"><div id="cmEcUploadMeta" class="text-[10.5px] bg-slate-50 border border-slate-200 rounded-xs p-2 text-slate-700 leading-relaxed"></div><div><label class="block text-[10px] font-bold text-slate-700 mb-1">Masukkan Password Admin Upload:</label><input type="password" id="cmEcUploadPwdInput" onkeyup="if(event.key==='Enter')confirmCmEcUpload()" placeholder="Password / Admin Token..." class="w-full px-2 py-1.5 border border-slate-400 rounded-xs outline-none focus:border-[#1E3A5F]" /></div><div id="cmEcUploadErr" class="hidden text-[10px] font-bold text-rose-600"></div><div class="flex justify-end gap-1.5 pt-1"><button type="button" onclick="closeCmEcUploadPwdModal()" class="px-3 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-bold rounded-xs cursor-pointer">Batal</button><button type="button" id="cmEcUploadConfirmBtn" onclick="confirmCmEcUpload()" class="px-3 py-1 bg-[#059669] hover:bg-emerald-700 text-white font-bold rounded-xs cursor-pointer">Upload & Replace</button></div></div></div></div>
+      <div id="cmEcUploadPwdModal" class="hidden fixed inset-0 z-[130] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4"><div class="w-full max-w-sm bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden text-[11px]"><div class="px-3 py-2 bg-[#1E3A5F] text-white font-extrabold flex items-center justify-between"><span>🔐 Konfirmasi Password Upload CM EC</span><button type="button" onclick="closeCmEcUploadPwdModal()" class="w-5 h-5 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button></div><div class="p-3 space-y-2.5"><div id="cmEcUploadMeta" class="text-[10.5px] bg-slate-50 border border-slate-200 rounded-xs p-2 text-slate-700 leading-relaxed"></div><div><label class="block text-[10px] font-bold text-slate-700 mb-1">Masukkan Password Admin Upload:</label><input type="password" id="cmEcUploadPwdInput" autocomplete="new-password" oninput="syncCmEcUploadSubmitState()" onkeyup="if(event.key==='Enter'&&!document.getElementById('cmEcUploadConfirmBtn')?.disabled)confirmCmEcUpload()" placeholder="Password / Admin Token..." class="w-full px-2 py-1.5 border border-slate-400 rounded-xs outline-none focus:border-[#1E3A5F]" /></div><div id="cmEcUploadErr" class="hidden text-[10px] font-bold text-rose-600"></div><div class="flex justify-end gap-1.5 pt-1"><button type="button" onclick="closeCmEcUploadPwdModal()" style="padding:5px 14px;background:#FFFFFF;color:#334155;border:1px solid #94A3B8;border-radius:3px;font-weight:700;cursor:pointer;">Cancel</button><button type="button" id="cmEcUploadConfirmBtn" disabled onclick="confirmCmEcUpload()" style="padding:5px 14px;background:#CBD5E1;color:#64748B;border:1px solid #94A3B8;border-radius:3px;font-weight:700;cursor:not-allowed;">Submit</button></div></div></div></div>
       <div id="cmEcPageLockOverlay" class="hidden absolute inset-0 z-[100] bg-slate-900/10 cursor-wait"></div>`;
     mainEl.appendChild(sec);
     const th = document.getElementById('cmEcTableHead'); if (th) th.innerHTML = `<tr>${CM_EC_COLUMNS.map(c => `<th style="width:${c.width};text-align:${c.align};" class="px-1 py-1 border-r border-slate-300 whitespace-normal break-words leading-tight text-[9.5px]">${c.label}</th>`).join('')}</tr>`;
@@ -201,6 +220,7 @@
       if (meta) meta.innerHTML = `<div><b>File:</b> ${file.name}</div><div><b>Jumlah Baris (Row 2+):</b> ${rows.length.toLocaleString('id-ID')} baris</div><div><b>Tanggal yang di-replace (${dates.length}):</b> ${dates.slice(0,5).join(', ')}${dates.length > 5 ? ', ...' : ''}</div>`;
       if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
       if (pwdEl) pwdEl.value = '';
+      window.syncCmEcUploadSubmitState();
       if (modal) { modal.classList.remove('hidden'); modal.classList.add('flex'); setTimeout(() => pwdEl?.focus(), 60); }
     } catch (e) {
       typeof showToast === 'function' ? showToast('Gagal membaca file CM EC: ' + e.message, 'error') : alert(e.message);
@@ -211,8 +231,12 @@
     const p = cmState.pendingUpload; if (!p) return;
     const pwd = (document.getElementById('cmEcUploadPwdInput')?.value || '').trim();
     const errEl = document.getElementById('cmEcUploadErr');
-    if (!pwd) { if (errEl) { errEl.textContent = 'Password wajib diisi.'; errEl.classList.remove('hidden'); } return; }
+    if (pwd !== UPLOAD_VALID_PWD) {
+      if (errEl) { errEl.textContent = 'Password salah! Masukkan password yang valid.'; errEl.classList.remove('hidden'); }
+      return;
+    }
     const m = document.getElementById('cmEcUploadPwdModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+    cmState.pendingUpload = null;
     showCmEcLoadingOverlay(true, `Mengupload ${p.rows.length.toLocaleString('id-ID')} baris CM EC ke Cloudflare D1...`);
     try {
       let totalIns = 0;
@@ -224,12 +248,12 @@
           body: JSON.stringify({ rows:chunk, replace_dates: i === 0 ? p.dates : [], skip_r2_archive: i + CHUNK_SIZE < p.rows.length })
         });
         const j = await res.json().catch(() => ({}));
-        if (!res.ok || (!j.ok && !j.success)) throw new Error(j.message || j.error || `HTTP ${res.status} (cek password admin)`);
+        if (!res.ok || (!j.ok && !j.success)) throw new Error(j.message || j.error || `HTTP ${res.status}`);
         totalIns += Number(j.inserted || chunk.length);
         const lt = document.getElementById('cmEcLoadingText');
         if (lt) lt.textContent = `Uploading CM EC: ${Math.min(i + chunk.length, p.rows.length).toLocaleString('id-ID')} / ${p.rows.length.toLocaleString('id-ID')} baris...`;
       }
-      cmState.pendingUpload = null; cmState.d1Cache = null; cmState.r2Cache = {};
+      cmState.d1Cache = null; cmState.r2Cache = {};
       p.dates.forEach(d => cmState.selectedMonths.add(d.slice(0, 7)));
       updateCmEcMonthButtonLabel();
       showCmEcLoadingOverlay(false);
@@ -388,8 +412,6 @@
     const fFrom = (document.getElementById('cmEcFilterDateFrom')?.value || '').trim(), fTo = (document.getElementById('cmEcFilterDateTo')?.value || '').trim();
     if (!cmState.selectedMonths.size && !fFrom && !fTo) return typeof showToast === 'function' && showToast('Pilih filter periode (Month atau Start/End Date) terlebih dahulu!', 'warning');
     window.closeCmEcSummaryModal(); const mp = document.getElementById('cmEcMonthPanel'); if (mp) { mp.classList.add('hidden'); mp.classList.remove('flex'); }
-    const pb = document.getElementById('cmEcPeriodPromptBox'); if (pb) { pb.classList.add('hidden'); pb.style.display = 'none'; }
-    const dw = document.getElementById('cmEcDetailSectionWrap'); if (dw) { dw.classList.remove('hidden'); dw.classList.add('flex'); }
     const lbl = document.getElementById('cmEcInquiryLabel');
     showCmEcLoadingOverlay(true, appendMore ? 'Loading Additional Rows...' : 'Loading CM EC Report from Cloudflare D1 & R2...');
     if (lbl) lbl.textContent = 'Retrieving...';

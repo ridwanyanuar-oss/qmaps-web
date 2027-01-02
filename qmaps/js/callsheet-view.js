@@ -1,24 +1,16 @@
 // =========================================================================
-// QMAPS MODULE: DAILY CALLSHEET (FREEZE COLS + CH STD TARGET + SUMMARIZE)
+// QMAPS MODULE: DAILY CALLSHEET (TARGET MATCH GOAL MNT. + 1-FRAME SUMMARIZE)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_CALLSHEET_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
-  const K_CFG = 'qm_cs_cfg_v8', BATCH = 120;
+  const K_CFG = 'qm_cs_cfg_v10', BATCH = 120;
   const MONS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const FAC_KEYS = ['TSPM', 'PARTNER'];
   const FAM_KEYS = ['ESSE_FAM', 'JUARA_FAM', 'OTHER_TSPM', 'WIN_FAM', 'CLIMAX_FAM', 'OTHER_PARTNER'];
   const BIO_KEYS = [...FAC_KEYS, ...FAM_KEYS];
-
-  // Standar target bulanan (Bio) untuk outlet tanpa riwayat L3M per Channel
-  const NEW_OUTLET_STD_BY_CH = {
-    WS:  { TSPM: 0.50, PARTNER: 0, ESSE_FAM: 0.40, JUARA_FAM: 0.10, OTHER_TSPM: 0, WIN_FAM: 0, CLIMAX_FAM: 0, OTHER_PARTNER: 0 },
-    MO:  { TSPM: 0.25, PARTNER: 0, ESSE_FAM: 0.20, JUARA_FAM: 0.05, OTHER_TSPM: 0, WIN_FAM: 0, CLIMAX_FAM: 0, OTHER_PARTNER: 0 },
-    SPO: { TSPM: 0.25, PARTNER: 0, ESSE_FAM: 0.20, JUARA_FAM: 0.05, OTHER_TSPM: 0, WIN_FAM: 0, CLIMAX_FAM: 0, OTHER_PARTNER: 0 },
-    RT:  { TSPM: 0.10, PARTNER: 0, ESSE_FAM: 0.08, JUARA_FAM: 0.02, OTHER_TSPM: 0, WIN_FAM: 0, CLIMAX_FAM: 0, OTHER_PARTNER: 0 }
-  };
-
+  const CH_WEIGHT = { WS: 5, MO: 2.5, SPO: 2.5, RT: 1 };
   const GROUPS = [
     { k:'TSPM', l:'TSPM' }, { k:'PARTNER', l:'PARTNER' }, { k:'_FAC', l:'TOTAL FACTORY', tot:true },
     { k:'ESSE_FAM', l:'ESSE FAM' }, { k:'JUARA_FAM', l:'JUARA FAM' }, { k:'OTHER_TSPM', l:'OTHER TSPM' },
@@ -51,18 +43,7 @@
   const parseT = v => { try { return typeof v === 'string' ? JSON.parse(v || '{}') : (v || {}); } catch { return {}; } };
   const normWh = s => String(s || '').trim().toUpperCase().replace(/_WH$/i, '');
   const fzCss = (f, bg, z) => `position:sticky;left:${f.left}px;z-index:${z};width:${f.w}px;min-width:${f.w}px;max-width:${f.w}px;background:${bg};${f.last ? 'box-shadow:2px 0 4px rgba(15,23,42,.12);border-right:2px solid #94a3b8;' : 'border-right:1px solid #a5b7cd;'}`;
-
-  const getStdByCh = ch => {
-    const c = String(ch || '').trim().toUpperCase();
-    if (c.includes('WS')) return NEW_OUTLET_STD_BY_CH.WS;
-    if (c.includes('SPO')) return NEW_OUTLET_STD_BY_CH.SPO;
-    if (c.includes('MO')) return NEW_OUTLET_STD_BY_CH.MO;
-    return NEW_OUTLET_STD_BY_CH.RT;
-  };
-  const getOutletTarget = r => {
-    const l3m = l3mOutletMap[r.customer];
-    return (l3m && sumFac(l3m) > 0) ? l3m : getStdByCh(r.ch);
-  };
+  const getChW = ch => { const c = String(ch || '').toUpperCase(); return c.includes('WS') ? CH_WEIGHT.WS : c.includes('SPO') ? CH_WEIGHT.SPO : c.includes('MO') ? CH_WEIGHT.MO : CH_WEIGHT.RT; };
 
   const nowD = new Date(Date.now() + 8 * 36e5), curY = nowD.getUTCFullYear(), curM = nowD.getUTCMonth();
   const curYm = `${curY}-${String(curM + 1).padStart(2, '0')}`;
@@ -79,7 +60,7 @@
 
   let cfg = loadCfg(), rows = [], filtered = [], prodMap = null, renderLimit = BATCH;
   let txAnySet = new Set(), txTspmSet = new Set(), txBioMap = {}, txRawCount = 0, txSrc = '-';
-  let l3mOutletMap = {}, l3mLabel = '-', regToLeader = {}, tgUsers = [], sumExportData = [];
+  let l3mOutletMap = {}, l3mLabel = '-', regToLeader = {}, tgUsers = [], outletTargetMap = {}, sumExportData = [];
   const monthTxCache = new Map();
 
   const curOpt = () => PERIOD_OPTS.find(o => o.label === cfg.period) || PERIOD_OPTS[0];
@@ -141,8 +122,8 @@
       (d.users || []).forEach(u => {
         const reg = String(u.region || '').trim().toUpperCase(), ldr = String(u.leader || u.leader_name || '-').trim();
         if (reg && ldr && ldr !== '-') regToLeader[reg] = ldr;
-        const pos = String(u.position || u.role || '').trim().toUpperCase();
-        if (/^(SR-WS|SR-MO|SR-RT|SR)$/.test(pos)) tgUsers.push({ wh: normWh(u.wh), reg, ldr, _t: parseT(u.targets_2027) });
+        const tObj = parseT(u.targets_2027), pos = String(u.position || u.role || '').trim().toUpperCase();
+        if (/^(SR-WS|SR-MO|SR-RT|SR)$/.test(pos) || (tObj && Object.keys(tObj).length > 0)) tgUsers.push({ wh: normWh(u.wh), reg, ldr, _t: tObj });
       });
     } catch {}
   }
@@ -153,12 +134,58 @@
     tgUsers.forEach(u => {
       if (u.reg !== rg) return;
       if (w && u.wh && !w.includes(u.wh) && !u.wh.includes(w)) return;
-      const m = u._t?.[ym];
-      if (!m) return;
+      const m = u._t?.[ym]; if (!m) return;
       BIO_KEYS.forEach(k => { const v = n(m[k]); if (v) { acc[k] += v; hit = true; } });
     });
     return hit ? acc : null;
   }
+
+  // Alokasi target ke SEMUA outlet (termasuk tanpa L3M) yang 100% MATCH dengan Target Goal MNT. per Region
+  function rebuildOutletTargets() {
+    outletTargetMap = {};
+    const byReg = new Map();
+    rows.forEach(r => { const k = `${r.wh}||${r.region}`; if (!byReg.has(k)) byReg.set(k, []); byReg.get(k).push(r); });
+    byReg.forEach((list, k) => {
+      const [wh, reg] = k.split('||'), goal = getGoalBioForWhReg(wh, reg);
+      const l3mSum = zeroBio(), zeroOutlets = list.filter(r => sumFac(l3mOutletMap[r.customer]) <= 0);
+      list.forEach(r => { const o = l3mOutletMap[r.customer]; if (o) BIO_KEYS.forEach(bk => { l3mSum[bk] += n(o[bk]); }); });
+      const sumChW = zeroOutlets.reduce((a, r) => a + getChW(r.ch), 0) || 1;
+      const resMap = {}; list.forEach(r => { resMap[r.customer] = zeroBio(); });
+
+      if (goal) {
+        BIO_KEYS.forEach(bk => {
+          const gValTarget = n(goal[bk]); if (gValTarget <= 0) return;
+          // Outlet tanpa riwayat diberi bobot awal kecil (maks 10% total jika ada L3M, 100% jika belum ada L3M)
+          const hasHist = l3mSum[bk] > 0;
+          const baseSum = hasHist ? l3mSum[bk] : 0;
+          const seedRatio = hasHist ? (zeroOutlets.length ? 0.08 : 0) : 1;
+          const histBudget = gValTarget * (1 - seedRatio), newBudget = gValTarget * seedRatio;
+          list.forEach(r => {
+            const o = l3mOutletMap[r.customer], ov = n(o?.[bk]);
+            if (hasHist && sumFac(o) > 0) resMap[r.customer][bk] = (ov / baseSum) * histBudget;
+            else if (zeroOutlets.length && sumFac(o) <= 0) resMap[r.customer][bk] = (getChW(r.ch) / sumChW) * newBudget;
+          });
+          // Fallback bila tidak ada outlet di zeroOutlets untuk menampung seedRatio
+          const curSum = list.reduce((a, r) => a + resMap[r.customer][bk], 0);
+          if (curSum > 0 && Math.abs(curSum - gValTarget) > 1e-6) {
+            const sc = gValTarget / curSum;
+            list.forEach(r => { resMap[r.customer][bk] *= sc; });
+          } else if (curSum === 0) {
+            const allW = list.reduce((a, r) => a + getChW(r.ch), 0) || 1;
+            list.forEach(r => { resMap[r.customer][bk] = (getChW(r.ch) / allW) * gValTarget; });
+          }
+        });
+      } else {
+        list.forEach(r => {
+          const o = l3mOutletMap[r.customer];
+          if (o && sumFac(o) > 0) BIO_KEYS.forEach(bk => { resMap[r.customer][bk] = n(o[bk]); });
+          else { const w = getChW(r.ch) * 0.05; resMap[r.customer].TSPM = w; resMap[r.customer].ESSE_FAM = w; }
+        });
+      }
+      list.forEach(r => { outletTargetMap[r.customer] = resMap[r.customer]; });
+    });
+  }
+  const getOutletTarget = r => outletTargetMap[r.customer] || l3mOutletMap[r.customer] || zeroBio();
 
   async function fetchMonthTxSummary(ym, force = false) {
     if (!force && monthTxCache.has(ym)) return monthTxCache.get(ym);
@@ -222,7 +249,7 @@
     main.insertAdjacentHTML('beforeend', `
       <section id="tab-callsheet" class="hidden flex-1 flex-col min-w-0 min-h-0 overflow-hidden p-2.5 gap-2 bg-[#eef3f8] text-[10.5px]">
         <div class="bg-[#dce6f2] border border-[#a5b7cd] rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <span class="text-[11px] font-extrabold text-[#16345d]">▸ Daily Callsheet — Target (L3M / Std CH), Ach &amp; Gap Bio Per Outlet</span>
+          <span class="text-[11px] font-extrabold text-[#16345d]">▸ Daily Callsheet — Target (Goal MNT. &amp; L3M), Ach &amp; Gap Bio</span>
           <div class="flex items-center gap-1.5 flex-wrap">
             <button type="button" id="csInqBtn" class="px-2.5 py-1 bg-[#1d4b8a] text-white text-[10px] font-bold rounded-xs cursor-pointer">Inquiry</button>
             <button type="button" id="csSumBtn" class="px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs"><span class="font-extrabold text-[11px] leading-none">Σ</span><span>Summarize</span></button>
@@ -247,16 +274,16 @@
           </div>
         </div>
       </section>
-      <div id="csSumModal" class="hidden fixed inset-0 z-[9995] bg-white w-screen h-screen flex-col overflow-hidden text-[10px]">
-        <div class="bg-[#1E3A5F] text-white px-3.5 py-2 flex items-center justify-between gap-2 shrink-0">
-          <span id="csSumTitle" class="text-[12px] font-extrabold">Σ Summarize — Daily Callsheet</span>
+      <div id="csSumModal" class="hidden fixed inset-0 z-[9995] bg-white w-screen h-screen flex-col overflow-hidden">
+        <div class="bg-[#1E3A5F] text-white px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
+          <span id="csSumTitle" class="text-[11px] font-extrabold">Σ Summarize — Daily Callsheet</span>
           <div class="flex items-center gap-1.5">
-            <button type="button" id="csSumExpBtn" class="px-3 py-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-xs text-[10px] font-bold cursor-pointer">Excel</button>
-            <button type="button" id="csSumClose" class="px-3 py-1 bg-[#d65a5a] hover:bg-rose-600 text-white rounded-xs text-[10px] font-bold cursor-pointer">Close</button>
+            <button type="button" id="csSumExpBtn" class="px-2.5 py-0.5 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-xs text-[9.5px] font-bold cursor-pointer">Excel</button>
+            <button type="button" id="csSumClose" class="px-2.5 py-0.5 bg-[#d65a5a] hover:bg-rose-600 text-white rounded-xs text-[9.5px] font-bold cursor-pointer">Close</button>
           </div>
         </div>
         <div class="flex-1 min-h-0 overflow-auto bg-[#F8FAFC]">
-          <table class="border-collapse whitespace-nowrap w-max min-w-full bg-white">
+          <table class="w-full border-collapse whitespace-nowrap bg-white" style="font-size:7.6px;letter-spacing:-0.02em;">
             <thead id="csSumHead" class="sticky top-0 z-20 font-extrabold" style="background:#dce6f2;color:#16345d;"></thead>
             <tbody id="csSumBody" class="divide-y divide-slate-200"></tbody>
           </table>
@@ -300,7 +327,7 @@
   const isTspmActive = r => txTspmSet.has(r.customer);
 
   window.runCallsheetInquiry = async function (showMsg = false, force = false) {
-    $('csBody').innerHTML = `<tr><td colspan="39" class="p-4 text-center text-slate-500">Memuat cust_detail, L3M, Target Goal MNT. &amp; realisasi ${esc(cfg.period)}...</td></tr>`;
+    $('csBody').innerHTML = `<tr><td colspan="39" class="p-4 text-center text-slate-500">Memuat cust_detail, Avg L3M, Target Goal MNT. &amp; realisasi ${esc(cfg.period)}...</td></tr>`;
     try {
       const custP = (!force && rows.length) ? Promise.resolve(null) : fetch(`${API_BASE}/api/cust_detail`, { cache:'no-store' }).then(r => r.json()).catch(() => ({}));
       const [custJson] = await Promise.all([custP, loadSalesTxSets(force), (!Object.keys(l3mOutletMap).length || force) ? loadL3mByOutlet() : Promise.resolve(), (!tgUsers.length || force) ? loadOrgTargets() : Promise.resolve()]);
@@ -309,6 +336,7 @@
         $('csWh').innerHTML = `<option value="ALL">ALL</option>` + [...new Set(rows.map(x => x.wh).filter(Boolean))].sort().map(w => `<option value="${esc(w)}">${esc(w)}</option>`).join('');
         $('csReg').innerHTML = `<option value="ALL">ALL</option>` + [...new Set(rows.map(x => x.region).filter(Boolean))].sort().map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
       }
+      rebuildOutletTargets();
       applyFilter();
       if (showMsg) window.showToast?.(`Daily Callsheet dimuat (${rows.length} outlet • L3M: ${l3mLabel} • TX: ${txRawCount.toLocaleString('id-ID')} [${txSrc}])`, 'success');
     } catch (e) {
@@ -359,29 +387,29 @@
         ${gCells(getOutletTarget(r), txBioMap[r.customer] || {})}
       </tr>`;
     }).join('') || `<tr><td colspan="39" class="p-4 text-center text-slate-400">Tidak ada outlet sesuai filter.</td></tr>`;
-    $('csSummary').innerHTML = `<span>Outlet: ${Math.min(renderLimit, filtered.length)}/${filtered.length} (Master ${rows.length}) | <span class="text-emerald-700">Active: ${fmtPct(cntOA, filtered.length)}</span> | <span class="text-emerald-700">TSPM: ${fmtPct(cntTA, filtered.length)}</span> | L3M: ${esc(l3mLabel)} | Std: WS ${fmtBio(NEW_OUTLET_STD_BY_CH.WS.TSPM)} / MO ${fmtBio(NEW_OUTLET_STD_BY_CH.MO.TSPM)} / RT ${fmtBio(NEW_OUTLET_STD_BY_CH.RT.TSPM)} | TX: ${txRawCount.toLocaleString('id-ID')} [${txSrc}]</span><span class="px-2 py-0.5 rounded-xs text-white" style="background:#15803d;">TGT: ${fmtBio(tFac)} • ACH: ${fmtBio(aFac)} • GAP: ${fmtBio(aFac - tFac)}</span>`;
+    $('csSummary').innerHTML = `<span>Outlet: ${Math.min(renderLimit, filtered.length)}/${filtered.length} (Master ${rows.length}) | <span class="text-emerald-700">Active: ${fmtPct(cntOA, filtered.length)}</span> | <span class="text-emerald-700">TSPM: ${fmtPct(cntTA, filtered.length)}</span> | L3M: ${esc(l3mLabel)} | TX: ${txRawCount.toLocaleString('id-ID')} [${txSrc}]</span><span class="px-2 py-0.5 rounded-xs text-white" style="background:#15803d;">TGT: ${fmtBio(tFac)} • ACH: ${fmtBio(aFac)} • GAP: ${fmtBio(aFac - tFac)}</span>`;
   }
 
   function renderSummarize() {
     const div = BD_DIV[cfg.targetMode] || 1, TOTAL_COLS = 38;
     $('csSumTitle').textContent = `Σ Summarize — Daily Callsheet (${cfg.period} • ${cfg.targetMode})`;
-    const stWh = 'position:sticky;left:0px;z-index:30;width:105px;min-width:105px;';
-    const stReg = 'position:sticky;left:105px;z-index:30;width:125px;min-width:125px;';
-    const stCh = 'position:sticky;left:230px;z-index:30;width:68px;min-width:68px;box-shadow:2px 0 4px rgba(15,23,42,.12);border-right:2px solid #94a3b8;';
+    const stWh = 'position:sticky;left:0px;z-index:30;max-width:74px;';
+    const stReg = 'position:sticky;left:74px;z-index:30;max-width:96px;';
+    const stCh = 'position:sticky;left:170px;z-index:30;max-width:44px;box-shadow:1px 0 3px rgba(15,23,42,.12);border-right:1.5px solid #94a3b8;';
 
-    $('csSumHead').innerHTML = `<tr>
-      <th rowspan="2" class="px-2 py-1 border-r border-b border-[#a5b7cd] text-left" style="${stWh}background:#dce6f2;">WH</th>
-      <th rowspan="2" class="px-2 py-1 border-r border-b border-[#a5b7cd] text-left" style="${stReg}background:#dce6f2;">REGION / LEADER</th>
-      <th rowspan="2" class="px-1.5 py-1 border-b border-[#a5b7cd] text-center" style="${stCh}background:#dce6f2;">CH</th>
-      <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">RO</th>
-      <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">%OUTLET<br>ACTIVE</th>
-      <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">%TSPM<br>ACTIVE</th>
-      ${GROUPS.map(g => `<th colspan="3" class="px-1.5 py-0.5 border-r border-b border-[#a5b7cd] text-center" style="${g.tot ? 'background:#dcfce7;color:#065f46;' : ''}">${g.l}</th>`).join('')}
-      <th colspan="2" class="px-1.5 py-0.5 border-b border-[#a5b7cd] text-center" style="background:#e0f2fe;color:#0c4a6e;">Volume Contribution</th>
-    </tr><tr class="text-[8.5px]" style="background:#f1f5f9;">
-      ${GROUPS.map(g => { const bg = g.tot ? 'background:#dcfce7;color:#065f46;' : ''; return `<th class="px-1 py-0.5 border-r border-[#cbd5e1]" style="${bg}">TGT</th><th class="px-1 py-0.5 border-r border-[#cbd5e1]" style="${bg}">ACH</th><th class="px-1 py-0.5 border-r border-[#a5b7cd]" style="${bg}">GAP</th>`; }).join('')}
-      <th class="px-1 py-0.5 border-r border-[#cbd5e1]" style="background:#e0f2fe;color:#0c4a6e;">%TSPM</th>
-      <th class="px-1 py-0.5" style="background:#e0f2fe;color:#0c4a6e;">%PARTNER</th>
+    $('csSumHead').innerHTML = `<tr style="font-size:7px;">
+      <th rowspan="2" class="px-1 py-0.5 border-r border-b border-[#a5b7cd] text-left" style="${stWh}background:#dce6f2;">WH</th>
+      <th rowspan="2" class="px-1 py-0.5 border-r border-b border-[#a5b7cd] text-left" style="${stReg}background:#dce6f2;">REGION / LDR</th>
+      <th rowspan="2" class="px-0.5 py-0.5 border-b border-[#a5b7cd] text-center" style="${stCh}background:#dce6f2;">CH</th>
+      <th rowspan="2" class="px-0.5 py-0.5 border-r border-b border-[#a5b7cd] text-right">RO</th>
+      <th rowspan="2" class="px-0.5 py-0.5 border-r border-b border-[#a5b7cd] text-center leading-tight">%OUT<br>ACT</th>
+      <th rowspan="2" class="px-0.5 py-0.5 border-r border-b border-[#a5b7cd] text-center leading-tight">%TSPM<br>ACT</th>
+      ${GROUPS.map(g => `<th colspan="3" class="px-0.5 py-0.5 border-r border-b border-[#a5b7cd] text-center leading-tight" style="${g.tot ? 'background:#dcfce7;color:#065f46;' : ''}">${g.l.replace('TOTAL FACTORY','TOT. FAC').replace('OTHER PARTNER','OTH. PRT').replace('OTHER TSPM','OTH. TSPM')}</th>`).join('')}
+      <th colspan="2" class="px-0.5 py-0.5 border-b border-[#a5b7cd] text-center leading-tight" style="background:#e0f2fe;color:#0c4a6e;">VOL. CONT</th>
+    </tr><tr style="font-size:6.8px;background:#f1f5f9;">
+      ${GROUPS.map(g => { const bg = g.tot ? 'background:#dcfce7;color:#065f46;' : ''; return `<th class="px-[2px] py-0.5 border-r border-[#cbd5e1]" style="${bg}">TGT</th><th class="px-[2px] py-0.5 border-r border-[#cbd5e1]" style="${bg}">ACH</th><th class="px-[2px] py-0.5 border-r border-[#a5b7cd]" style="${bg}">GAP</th>`; }).join('')}
+      <th class="px-[2px] py-0.5 border-r border-[#cbd5e1]" style="background:#e0f2fe;color:#0c4a6e;">%T</th>
+      <th class="px-[2px] py-0.5" style="background:#e0f2fe;color:#0c4a6e;">%P</th>
     </tr>`;
 
     const newAgg = (wh = '', ldr = '', reg = '') => ({ wh, ldr, reg, chSet: new Set(), cnt:0, act:0, tspm:0, t:zeroBio(), a:zeroBio() });
@@ -390,7 +418,9 @@
       src.chSet.forEach(c => dst.chSet.add(c));
       BIO_KEYS.forEach(k => { dst.t[k] += src.t[k]; dst.a[k] += src.a[k]; });
     };
-    const chTxt = o => [...o.chSet].sort().join(', ') || '-';
+    const isSpoCh = c => String(c || '').toUpperCase().includes('SPO');
+    const isSpoGrp = g => [...g.chSet].some(isSpoCh);
+    const chTxt = o => [...o.chSet].sort((a, b) => (isSpoCh(a) ? 1 : 0) - (isSpoCh(b) ? 1 : 0) || a.localeCompare(b)).join(',') || '-';
     const vcPct = o => { const tot = sumFac(o.a); return [fmtPct(o.a.TSPM, tot), fmtPct(o.a.PARTNER, tot)]; };
 
     const regMap = new Map();
@@ -404,11 +434,16 @@
       BIO_KEYS.forEach(c => { g.t[c] += n(tO[c]); g.a[c] += n(aO[c]); });
     });
 
-    const regList = [...regMap.values()].map(g => {
-      const goalT = getGoalBioForWhReg(g.wh, g.reg);
-      if (goalT) g.t = goalT;
-      return g;
-    }).sort((a, b) => a.wh.localeCompare(b.wh) || a.ldr.localeCompare(b.ldr) || a.reg.localeCompare(b.reg));
+    // Target Region = sum of outlet targets (sudah 100% match Target Goal MNT.); urutkan SPO paling bawah di grup KHUSUYUDI USMAN
+    const regList = [...regMap.values()].sort((a, b) => {
+      const wCmp = a.wh.localeCompare(b.wh); if (wCmp) return wCmp;
+      const lCmp = a.ldr.localeCompare(b.ldr); if (lCmp) return lCmp;
+      if (a.ldr.toUpperCase().includes('KHUSUYUDI USMAN')) {
+        const sCmp = (isSpoGrp(a) ? 1 : 0) - (isSpoGrp(b) ? 1 : 0);
+        if (sCmp) return sCmp;
+      }
+      return a.reg.localeCompare(b.reg);
+    });
 
     sumExportData = [['WH','REGION / LEADER','CH','RO','%OUTLET ACTIVE','%TSPM ACTIVE', ...GROUPS.flatMap(g => [`${g.l} TGT`,`${g.l} ACH`,`${g.l} GAP`]), 'VC %TSPM (ACH)','VC %PARTNER (ACH)']];
     const pushExp = (c1, c2, o) => {
@@ -420,31 +455,29 @@
       const [vpT, vpP] = vcPct(o);
       const vcStyle = isSub ? 'background:#0c4a6e;color:#bae6fd;' : 'background:#f0f9ff;color:#0369a1;';
       return `<tr style="background:${bg};${tc}">
-        <td class="px-2 py-0.5 border-r" style="${stWh.replace('z-index:30','z-index:5')}background:${bg};">${esc(lbl1)}</td>
-        <td class="px-2 py-0.5 border-r font-bold truncate" style="${stReg.replace('z-index:30','z-index:5')}background:${bg};" title="${esc(lbl2)}">${esc(lbl2)}</td>
-        <td class="px-1.5 py-0.5 text-center font-semibold truncate" style="${stCh.replace('z-index:30','z-index:5')}background:${bg};" title="${esc(chTxt(o))}">${esc(chTxt(o))}</td>
-        <td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono">${o.cnt}</td>
-        <td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold">${fmtPct(o.act, o.cnt)}</td>
-        <td class="px-1.5 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold">${fmtPct(o.tspm, o.cnt)}</td>
+        <td class="px-1 py-[1px] border-r truncate" style="${stWh.replace('z-index:30','z-index:5')}background:${bg};" title="${esc(lbl1)}">${esc(lbl1.replace(/_WH$/i,''))}</td>
+        <td class="px-1 py-[1px] border-r font-bold truncate" style="${stReg.replace('z-index:30','z-index:5')}background:${bg};" title="${esc(lbl2)}">${esc(lbl2)}</td>
+        <td class="px-0.5 py-[1px] text-center font-semibold truncate" style="${stCh.replace('z-index:30','z-index:5')}background:${bg};" title="${esc(chTxt(o))}">${esc(chTxt(o))}</td>
+        <td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono">${o.cnt}</td>
+        <td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono font-bold">${fmtPct(o.act, o.cnt)}</td>
+        <td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono font-bold">${fmtPct(o.tspm, o.cnt)}</td>
         ${GROUPS.map(gr => {
           const t = gVal(o.t, gr.k) / div, a = gVal(o.a, gr.k), gp = a - t;
           const tb = gr.tot ? totBg : '', gc = isSub ? '' : (gp >= 0 ? 'color:#059669;' : 'color:#dc2626;');
-          return `<td class="px-1 py-0.5 border-r border-slate-300/60 text-right font-mono" style="${tb}">${fmtBio(t)}</td><td class="px-1 py-0.5 border-r border-slate-300/60 text-right font-mono" style="${tb}">${fmtBio(a)}</td><td class="px-1 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold" style="${tb}${gc}">${fmtBio(gp)}</td>`;
+          return `<td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono" style="${tb}">${fmtBio(t)}</td><td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono" style="${tb}">${fmtBio(a)}</td><td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono font-bold" style="${tb}${gc}">${fmtBio(gp)}</td>`;
         }).join('')}
-        <td class="px-1 py-0.5 border-r border-slate-300/60 text-right font-mono font-bold" style="${vcStyle}">${vpT}</td>
-        <td class="px-1 py-0.5 text-right font-mono font-bold" style="${vcStyle}">${vpP}</td>
+        <td class="px-[2px] py-[1px] border-r border-slate-300/60 text-right font-mono font-bold" style="${vcStyle}">${vpT}</td>
+        <td class="px-[2px] py-[1px] text-right font-mono font-bold" style="${vcStyle}">${vpP}</td>
       </tr>`;
     };
 
-    const grand = newAgg('TOTAL AMO', '', ''), flushLeader = (ls) => {
+    const grand = newAgg('TOTAL AMO', '', ''), flushLeader = ls => {
       const h = makeRow(ls, '#dbeafe', 'color:#1e3a8a;font-weight:800;', 'background:#bfdbfe;color:#1e3a8a;font-weight:800;', true, ls.wh, `SUB: ${ls.ldr}`);
-      pushExp(ls.wh, `SUBTOTAL LEADER: ${ls.ldr}`, ls);
-      return h;
+      pushExp(ls.wh, `SUBTOTAL LEADER: ${ls.ldr}`, ls); return h;
     };
-    const flushWh = (ws) => {
-      const h = makeRow(ws, '#1e3a5f', 'color:#ffffff;font-weight:800;', 'background:#16345d;color:#fde68a;', true, `SUBTOTAL`, ws.wh);
-      pushExp(`SUBTOTAL ${ws.wh}`, '', ws);
-      return h;
+    const flushWh = ws => {
+      const h = makeRow(ws, '#1e3a5f', 'color:#ffffff;font-weight:800;', 'background:#16345d;color:#fde68a;', true, 'SUBTOTAL', ws.wh);
+      pushExp(`SUBTOTAL ${ws.wh}`, '', ws); return h;
     };
 
     let html = '', ldrSub = null, whSub = null;
@@ -459,7 +492,7 @@
     });
     if (ldrSub) html += flushLeader(ldrSub);
     if (whSub) html += flushWh(whSub);
-    html += makeRow(grand, '#15803d', 'color:#ffffff;font-weight:800;', 'background:#166534;color:#fef08a;', true, '★ TOTAL AMO', `${regList.length} Region`);
+    html += makeRow(grand, '#15803d', 'color:#ffffff;font-weight:800;', 'background:#166534;color:#fef08a;', true, '★ TOTAL AMO', `${regList.length} Reg`);
     pushExp(`TOTAL AMO (${regList.length} Region)`, '', grand);
 
     $('csSumBody').innerHTML = regList.length ? html : `<tr><td colspan="${TOTAL_COLS}" class="p-4 text-center text-slate-400">Tidak ada data.</td></tr>`;

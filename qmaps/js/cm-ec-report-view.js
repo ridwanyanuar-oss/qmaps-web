@@ -83,7 +83,7 @@
     document.getElementById('cmEcPageLockOverlay')?.classList.toggle('hidden', !locked);
     const sec = document.getElementById('tab-cmecreport'); if (!sec) return;
     sec.querySelectorAll('button, input, select').forEach(el => {
-      if (el.closest('#cmEcUploadPwdModal') || el.closest('#cmEcSummaryModal')) return;
+      if (el.closest('#cmEcUploadPwdModal')) return;
       if (locked) { if (!el.hasAttribute('data-prev-disabled')) el.setAttribute('data-prev-disabled', el.disabled ? '1' : '0'); el.disabled = true; }
       else { el.disabled = el.getAttribute('data-prev-disabled') === '1'; el.removeAttribute('data-prev-disabled'); }
     });
@@ -98,9 +98,59 @@
     if (text && lt) lt.textContent = text;
     setCmEcPageLocked(show); if (ov) { ov.classList.toggle('hidden', !show); ov.style.display = show ? 'flex' : 'none'; }
   };
-  window.openCmEcSummaryModal = () => { if (cmState.isBusy) return; if (!cmState.hasQueried || !cmState.summaryRows?.length) return typeof showToast === 'function' && showToast('Pilih periode dan klik Inquiry terlebih dahulu untuk melihat Summarize.', 'warning'); const m = document.getElementById('cmEcSummaryModal'); if (m) { m.classList.remove('hidden'); m.classList.add('flex'); } };
-  window.closeCmEcSummaryModal = () => { const m = document.getElementById('cmEcSummaryModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = document.getElementById('cmEcSummaryModal'); if (m && !m.classList.contains('hidden')) window.closeCmEcSummaryModal(); } });
+
+  function ensureSummaryModalOnBody() {
+    let m = document.getElementById('cmEcSummaryModal');
+    if (m) return m;
+    m = document.createElement('div');
+    m.id = 'cmEcSummaryModal';
+    m.style.cssText = 'display:none;position:fixed;inset:0;width:100vw;height:100vh;z-index:99999;background:#F8FAFC;flex-direction:column;overflow:hidden;';
+    m.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 14px;background:#1E3A5F;color:#FFFFFF;border-bottom:1px solid #0F294A;flex-shrink:0;">
+        <div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:12.5px;">
+          <span>∑</span><span>Summarize — CM EC Report</span>
+          <span id="cmEcSummarySubtitle" style="font-size:10.5px;font-weight:500;color:#BAE6FD;"></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" onclick="exportCmEcSummaryCsv()" style="padding:4px 12px;background:#FFFFFF;color:#1E293B;border:1px solid #CBD5E1;border-radius:3px;font-size:11px;font-weight:700;cursor:pointer;">Excel</button>
+          <button type="button" onclick="closeCmEcSummaryModal()" style="padding:4px 12px;background:#D96B6B;color:#FFFFFF;border:1px solid #B91C1C;border-radius:3px;font-size:11px;font-weight:700;cursor:pointer;">Close</button>
+        </div>
+      </div>
+      <div style="flex:1;padding:6px;overflow:auto;background:#F1F5F9;">
+        <div style="width:100%;background:#FFFFFF;border:1px solid #94A3B8;overflow:auto;">
+          <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
+            <thead style="position:sticky;top:0;z-index:10;background:#1E3A5F;color:#FFFFFF;font-weight:800;">
+              <tr>
+                <th style="width:11%;padding:6px 8px;border-right:1px solid #475569;text-align:left;">WH</th>
+                <th style="width:24%;padding:6px 8px;border-right:1px solid #475569;text-align:left;">REGION / LEADER</th>
+                <th style="width:8%;padding:6px 6px;border-right:1px solid #475569;text-align:center;">CH</th>
+                <th style="width:9%;padding:6px 8px;border-right:1px solid #475569;text-align:right;">Outlet Tetap</th>
+                <th style="width:7%;padding:6px 8px;border-right:1px solid #475569;text-align:right;">CM</th>
+                <th style="width:8%;padding:6px 8px;border-right:1px solid #475569;text-align:right;">%CM</th>
+                <th style="width:7%;padding:6px 8px;border-right:1px solid #475569;text-align:right;">EC</th>
+                <th style="width:8%;padding:6px 8px;border-right:1px solid #475569;text-align:right;">%EC</th>
+                <th style="width:10%;padding:6px 8px;border-right:1px solid #475569;text-align:right;">Vol Pack</th>
+                <th style="width:8%;padding:6px 8px;text-align:right;">Dropsize</th>
+              </tr>
+            </thead>
+            <tbody id="cmEcSummaryTableBody"></tbody>
+          </table>
+        </div>
+      </div>`;
+    document.body.appendChild(m);
+    return m;
+  }
+
+  window.openCmEcSummaryModal = () => {
+    if (cmState.isBusy) return;
+    if (!cmState.hasQueried || !cmState.summaryRows?.length) return typeof showToast === 'function' && showToast('Pilih periode dan klik Inquiry terlebih dahulu untuk melihat Summarize.', 'warning');
+    const m = ensureSummaryModalOnBody();
+    const sub = document.getElementById('cmEcSummarySubtitle');
+    if (sub) { const ms = [...cmState.selectedMonths].sort(); sub.textContent = ms.length ? `(${ms.join(', ')})` : ''; }
+    m.style.display = 'flex';
+  };
+  window.closeCmEcSummaryModal = () => { const m = document.getElementById('cmEcSummaryModal'); if (m) m.style.display = 'none'; };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = document.getElementById('cmEcSummaryModal'); if (m && m.style.display !== 'none') window.closeCmEcSummaryModal(); } });
 
   window.syncCmEcUploadSubmitState = () => {
     const pwd = (document.getElementById('cmEcUploadPwdInput')?.value || '').trim();
@@ -134,6 +184,7 @@
   }
 
   function injectCmEcSection() {
+    ensureSummaryModalOnBody();
     if (document.getElementById('tab-cmecreport')) return;
     const mainEl = document.querySelector('#appShell main') || document.body, sec = document.createElement('section');
     sec.id = 'tab-cmecreport'; sec.className = 'hidden relative flex-1 flex-col min-w-0 overflow-hidden p-2 gap-1.5 bg-[#F8FAFC]';
@@ -170,35 +221,6 @@
       <div id="cmEcDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[150px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
         <div id="cmEcLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2 px-4"><div class="w-10 h-10 rounded-full border-4 border-sky-200 border-t-[#0284C7] animate-spin"></div><span id="cmEcLoadingText" class="text-[11.5px] font-extrabold text-[#2B547E]">Loading CM EC Report from Cloudflare D1 & R2...</span></div>
         <div id="cmEcTableScrollWrap" onscroll="onCmEcProgressiveScroll()" class="w-full h-full overflow-x-auto lg:overflow-x-hidden overflow-y-auto"><table class="w-full table-fixed border-collapse text-[10px]"><thead id="cmEcTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead><tbody id="cmEcTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody></table></div>
-      </div>
-      <div id="cmEcSummaryModal" class="hidden fixed inset-0 z-[120] w-screen h-screen bg-[#F8FAFC] flex-col overflow-hidden">
-        <div class="px-3 py-2 bg-[#1E3A5F] text-white flex items-center justify-between gap-2 shrink-0 border-b border-slate-600">
-          <div class="flex items-center gap-2 font-extrabold text-[12px]"><span>∑</span><span>Summarize — CM EC by Warehouse, Leader & Region</span><span class="text-[10px] font-normal text-sky-200 ml-1">(Tekan ESC untuk Close)</span></div>
-          <div class="flex items-center gap-1.5">
-            <button type="button" onclick="exportCmEcSummaryCsv()" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs">Excel</button>
-            <button type="button" onclick="closeCmEcSummaryModal()" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs">Close</button>
-          </div>
-        </div>
-        <div class="flex-1 p-2 overflow-auto">
-          <div class="w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
-            <table class="w-full table-fixed border-collapse text-[10.5px]">
-              <thead class="sticky top-0 z-10 bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none">
-                <tr>
-                  <th style="width:28%;" class="px-2 py-1.5 border-r border-slate-500 text-left">Wh / Leader / Region (Nama)</th>
-                  <th style="width:8%;" class="px-2 py-1.5 border-r border-slate-500 text-center">Ch</th>
-                  <th style="width:9%;" class="px-2 py-1.5 border-r border-slate-500 text-right">Outlet Tetap</th>
-                  <th style="width:8%;" class="px-2 py-1.5 border-r border-slate-500 text-right">CM</th>
-                  <th style="width:8%;" class="px-2 py-1.5 border-r border-slate-500 text-right">%CM</th>
-                  <th style="width:8%;" class="px-2 py-1.5 border-r border-slate-500 text-right">EC</th>
-                  <th style="width:8%;" class="px-2 py-1.5 border-r border-slate-500 text-right">%EC</th>
-                  <th style="width:12%;" class="px-2 py-1.5 border-r border-slate-500 text-right">Vol Pack</th>
-                  <th style="width:11%;" class="px-2 py-1.5 text-right">Dropsize</th>
-                </tr>
-              </thead>
-              <tbody id="cmEcSummaryTableBody" class="divide-y divide-slate-200 text-slate-800"></tbody>
-            </table>
-          </div>
-        </div>
       </div>
       <div id="cmEcUploadPwdModal" class="hidden fixed inset-0 z-[130] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4"><div class="w-full max-w-sm bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden text-[11px]"><div class="px-3 py-2 bg-[#1E3A5F] text-white font-extrabold flex items-center justify-between"><span>🔐 Konfirmasi Password Upload CM EC</span><button type="button" onclick="closeCmEcUploadPwdModal()" class="w-5 h-5 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer">✕</button></div><div class="p-3 space-y-2.5"><div id="cmEcUploadMeta" class="text-[10.5px] bg-slate-50 border border-slate-200 rounded-xs p-2 text-slate-700 leading-relaxed"></div><div><label class="block text-[10px] font-bold text-slate-700 mb-1">Masukkan Password Admin Upload:</label><input type="password" id="cmEcUploadPwdInput" autocomplete="new-password" oninput="syncCmEcUploadSubmitState()" onkeyup="if(event.key==='Enter'&&!document.getElementById('cmEcUploadConfirmBtn')?.disabled)confirmCmEcUpload()" placeholder="Password / Admin Token..." class="w-full px-2 py-1.5 border border-slate-400 rounded-xs outline-none focus:border-[#1E3A5F]" /></div><div id="cmEcUploadErr" class="hidden text-[10px] font-bold text-rose-600"></div><div class="flex justify-end gap-1.5 pt-1"><button type="button" onclick="closeCmEcUploadPwdModal()" style="padding:5px 14px;background:#FFFFFF;color:#334155;border:1px solid #94A3B8;border-radius:3px;font-weight:700;cursor:pointer;">Cancel</button><button type="button" id="cmEcUploadConfirmBtn" disabled onclick="confirmCmEcUpload()" style="padding:5px 14px;background:#CBD5E1;color:#64748B;border:1px solid #94A3B8;border-radius:3px;font-weight:700;cursor:not-allowed;">Submit</button></div></div></div></div>
       <div id="cmEcPageLockOverlay" class="hidden absolute inset-0 z-[100] bg-slate-900/10 cursor-wait"></div>`;
@@ -375,45 +397,50 @@
 
   const finalizeSum = it => ({ ...it, pctCm:it.tetap>0?(it.cm/it.tetap)*100:0, pctEc:it.cm>0?(it.ec/it.cm)*100:0, dropsize:it.ec>0?(it.volPack/it.ec):0 });
   function buildAndRenderSummaryTable(rows) {
+    ensureSummaryModalOnBody();
     const tbody = document.getElementById('cmEcSummaryTableBody'); if (!tbody) return;
     if (!cmState.hasQueried || !rows.length) { tbody.innerHTML = ''; cmState.summaryRows = []; return setCmEcDataButtonsEnabled(false); }
-    const fCh = document.getElementById('cmEcFilterCh')?.value || 'ALL', chs = fCh === 'ALL' ? ALLOWED_CH_LIST : [fCh];
-    const mk = (label, rowType, chName = '') => ({ label, rowType, chName, tetap:0, cm:0, ec:0, volPack:0, byCh:{ 'WS':{tetap:0,cm:0,ec:0,volPack:0}, 'NON WS':{tetap:0,cm:0,ec:0,volPack:0} } });
-    const whMap = {}, grand = mk('★ TOTAL AMO', 'GRAND');
+    const mk = (wh, label, rowType, chSet) => ({ wh, label, rowType, chs:chSet || new Set(), tetap:0, cm:0, ec:0, volPack:0 });
+    const whMap = {}, grand = mk('★ TOTAL AMO', 'GRAND TOTAL', 'GRAND');
     rows.forEach(r => {
       const wn = ALLOWED_WH_LIST.includes(r['Wh']) ? r['Wh'] : 'Unregistered', ld = r._leader || 'Unassigned';
       const cn = r._chGroup === 'WS' ? 'WS' : 'NON WS', rg = r['Region Code'] || '-', emp = r['Employee Name'] || '-';
-      if (!whMap[wn]) whMap[wn] = { ...mk(wn, 'WH'), leaders:{} };
-      if (!whMap[wn].leaders[ld]) whMap[wn].leaders[ld] = { ...mk(ld, 'LEADER'), regs:{} };
+      if (!whMap[wn]) whMap[wn] = { ...mk(wn, wn, 'SUBTOTAL'), leaders:{} };
+      if (!whMap[wn].leaders[ld]) whMap[wn].leaders[ld] = { ...mk(wn, `SUB: ${ld}`, 'LEADER'), regs:{} };
       const rKey = `${rg}|${cn}`;
-      if (!whMap[wn].leaders[ld].regs[rKey]) whMap[wn].leaders[ld].regs[rKey] = { ...mk(`${rg} — ${emp}`, 'REG', cn), reg:rg, wh:wn, leader:ld, emp };
+      if (!whMap[wn].leaders[ld].regs[rKey]) whMap[wn].leaders[ld].regs[rKey] = mk(wn, `${rg} — ${emp}`, 'REG', new Set([cn]));
       const t = +r['Tetap outlet'] || 0, c = +r['CM Total (1+3)'] || 0, e = +r['EC Total (2+4)'] || 0, p = +r['Sales Qty.'] || 0;
-      [whMap[wn], whMap[wn].byCh[cn], whMap[wn].leaders[ld], whMap[wn].leaders[ld].regs[rKey], grand, grand.byCh[cn]].forEach(o => { o.tetap += t; o.cm += c; o.ec += e; o.volPack += p; });
+      [whMap[wn], whMap[wn].leaders[ld], whMap[wn].leaders[ld].regs[rKey], grand].forEach(o => { o.chs.add(cn); o.tetap += t; o.cm += c; o.ec += e; o.volPack += p; });
     });
     const flat = [];
-    Object.values(whMap).sort((a, b) => compareWhOrder(a.label, b.label)).forEach(w => {
-      flat.push(finalizeSum({ ...w, label:w.label, csvLabel:w.label, rowType:'WH_HDR' }));
+    Object.values(whMap).sort((a, b) => compareWhOrder(a.wh, b.wh)).forEach(w => {
       Object.values(w.leaders).sort((a, b) => a.label.localeCompare(b.label)).forEach(l => {
-        flat.push(finalizeSum({ ...l, label:`▸ ${l.label}`, csvLabel:`${w.label} | ${l.label}`, rowType:'LEADER' }));
-        Object.values(l.regs).sort((a, b) => a.reg.localeCompare(b.reg) || a.chName.localeCompare(b.chName)).forEach(rg => {
-          flat.push(finalizeSum({ ...rg, csvLabel:`${w.label} | ${l.label} | ${rg.reg} - ${rg.emp}` }));
-        });
+        Object.values(l.regs).sort((a, b) => a.label.localeCompare(b.label)).forEach(rg => flat.push(finalizeSum({ ...rg, chText:[...rg.chs].join(', ') })));
+        flat.push(finalizeSum({ ...l, chText:[...l.chs].sort().join(', ') }));
       });
-      flat.push(finalizeSum({ ...w, label:`Subtotal ${w.label}`, csvLabel:`SUBTOTAL ${w.label}`, rowType:'WH_SUB' }));
-      chs.forEach(ch => flat.push(finalizeSum({ label:ch, csvLabel:`${w.label} - ${ch}`, rowType:'WH_CH', chName:ch, ...w.byCh[ch] })));
+      flat.push(finalizeSum({ ...w, label:'SUBTOTAL', chText:[...w.chs].sort().join(', ') }));
     });
-    flat.push(finalizeSum({ ...grand, csvLabel:'TOTAL AMO' }));
-    chs.forEach(ch => flat.push(finalizeSum({ label:`Total ${ch}`, csvLabel:`TOTAL AMO - ${ch}`, rowType:'GRAND_CH', chName:ch, ...grand.byCh[ch] })));
+    flat.push(finalizeSum({ ...grand, chText:[...grand.chs].sort().join(', ') }));
     cmState.summaryRows = flat;
-    const chBadge = (ch, dark) => ch ? `<span class="px-1.5 py-0.2 rounded-xs border text-[9px] font-bold ${dark?(ch==='WS'?'bg-sky-400/20 text-sky-200 border-sky-400/40':'bg-amber-400/20 text-amber-200 border-amber-400/40'):(ch==='WS'?'bg-sky-50 text-sky-800 border-sky-300':'bg-slate-100 text-slate-700 border-slate-300')}">${ch}</span>` : '';
     tbody.innerHTML = flat.map(s => {
-      const t = s.rowType, isG = t === 'GRAND', isGC = t === 'GRAND_CH', isWH = t === 'WH_HDR', isWS = t === 'WH_SUB', isWC = t === 'WH_CH', isLD = t === 'LEADER', isRG = t === 'REG';
-      const bd = (isG || isGC) ? 'border-slate-600' : 'border-slate-300';
-      const rc = isG ? 'bg-[#0F294A] text-white font-extrabold border-t-2 border-amber-400' : isGC ? 'bg-[#163660] text-slate-100 font-semibold' : isWH ? 'bg-[#2B547E]/10 text-[#1E3A5F] font-extrabold border-t-2 border-[#3A5F85]' : isWS ? 'bg-[#E6F0FA] text-[#1E3A5F] font-extrabold border-t border-slate-400' : isLD ? 'bg-slate-100 text-slate-800 font-bold' : isWC ? 'bg-[#F1F5F9] text-slate-700 font-semibold' : 'bg-white hover:bg-blue-50/60 text-slate-700';
-      const pad = isRG ? 'pl-8 pr-2' : (isLD || isWC || isGC) ? 'pl-4 pr-2' : 'px-2';
-      const ecC = (isG || isGC) ? 'text-emerald-300' : (s.pctEc >= 85 ? 'text-emerald-700' : (s.pctEc >= 65 ? 'text-amber-700' : 'text-rose-600'));
-      const lbl = (isGC || isWC) ? chBadge(s.chName, isGC) : s.label;
-      return `<tr class="${rc}"><td class="${pad} py-0.5 border-r ${bd} text-left truncate ${isG?'text-amber-300':(s.label==='Unregistered'?'text-rose-600':'')}">${lbl}</td><td class="px-1 py-0.5 border-r ${bd} text-center">${isRG?chBadge(s.chName,false):''}</td><td class="px-2 py-0.5 border-r ${bd} text-right font-mono">${fmtInt(s.tetap)}</td><td class="px-2 py-0.5 border-r ${bd} text-right font-mono">${fmtInt(s.cm)}</td><td class="px-2 py-0.5 border-r ${bd} text-right">${fmtPct(s.pctCm)}</td><td class="px-2 py-0.5 border-r ${bd} text-right font-mono">${fmtInt(s.ec)}</td><td class="px-2 py-0.5 border-r ${bd} text-right ${ecC}">${fmtPct(s.pctEc)}</td><td class="px-2 py-0.5 border-r ${bd} text-right font-mono">${fmtInt(s.volPack)}</td><td class="px-2 py-0.5 text-right font-mono">${s.dropsize.toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1})}</td></tr>`;
+      const isG = s.rowType === 'GRAND', isS = s.rowType === 'SUBTOTAL', isL = s.rowType === 'LEADER';
+      const bg = isG ? '#0F294A' : isS ? '#1E3A5F' : isL ? '#DBEAFE' : '#FFFFFF';
+      const fg = (isG || isS) ? '#FFFFFF' : isL ? '#1E3A5F' : '#1E293B';
+      const bd = (isG || isS) ? '#475569' : '#CBD5E1';
+      const fw = (isG || isS || isL) ? '700' : '400';
+      const ecC = (isG || isS) ? '#6EE7B7' : (s.pctEc >= 85 ? '#047857' : s.pctEc >= 65 ? '#B45309' : '#BE123C');
+      const bt = isG ? '2px solid #F59E0B' : `1px solid ${bd}`;
+      return `<tr style="background:${bg};color:${fg};font-weight:${fw};border-top:${bt};border-bottom:1px solid ${bd};">` +
+        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:left;${isG?'color:#FCD34D;':''}">${s.wh}</td>` +
+        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:left;">${s.label}</td>` +
+        `<td style="padding:3px 6px;border-right:1px solid ${bd};text-align:center;">${s.chText}</td>` +
+        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:right;font-family:monospace;">${fmtInt(s.tetap)}</td>` +
+        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:right;font-family:monospace;">${fmtInt(s.cm)}</td>` +
+        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:right;">${fmtPct(s.pctCm)}</td>` +
+        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:right;font-family:monospace;">${fmtInt(s.ec)}</td>` +
+        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:right;color:${ecC};font-weight:700;">${fmtPct(s.pctEc)}</td>` +
+        `<td style="padding:3px 8px;border-right:1px solid ${bd};text-align:right;font-family:monospace;">${fmtInt(s.volPack)}</td>` +
+        `<td style="padding:3px 8px;text-align:right;font-family:monospace;">${s.dropsize.toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1})}</td></tr>`;
     }).join('');
     setCmEcDataButtonsEnabled(true);
   }
@@ -477,7 +504,7 @@
     updateProgressBadge();
   };
 
-  const sumCsvLines = () => [['Wh / Leader / Region','Ch','Outlet Tetap','CM','%CM','EC','%EC','Vol Pack','Dropsize'].join(','), ...cmState.summaryRows.map(s => [`"${(s.csvLabel||s.label).replace(/"/g,'""')}"`, `"${s.chName||''}"`, Math.round(s.tetap), Math.round(s.cm), `"${s.pctCm.toFixed(1)}%"`, Math.round(s.ec), `"${s.pctEc.toFixed(1)}%"`, Math.round(s.volPack), s.dropsize.toFixed(1)].join(','))];
+  const sumCsvLines = () => [['WH','REGION / LEADER','CH','Outlet Tetap','CM','%CM','EC','%EC','Vol Pack','Dropsize'].join(','), ...cmState.summaryRows.map(s => [`"${(s.wh||'').replace(/"/g,'""')}"`, `"${(s.label||'').replace(/"/g,'""')}"`, `"${s.chText||''}"`, Math.round(s.tetap), Math.round(s.cm), `"${s.pctCm.toFixed(1)}%"`, Math.round(s.ec), `"${s.pctEc.toFixed(1)}%"`, Math.round(s.volPack), s.dropsize.toFixed(1)].join(','))];
   window.exportCmEcSummaryCsv = () => {
     if (!cmState.summaryRows.length) return typeof showToast === 'function' && showToast('Tidak ada data Summarize untuk di-export.', 'warning');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + sumCsvLines().join('\n')], { type:'text/csv;charset=utf-8;' })); a.download = `CM_EC_Summary_${new Date().toISOString().slice(0,10)}.csv`; a.click();

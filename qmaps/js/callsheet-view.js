@@ -287,7 +287,7 @@
         <div class="bg-[#dce6f2] border border-[#a5b7cd] rounded-xs px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <span class="text-[11px] font-extrabold text-[#16345d]">▸ Daily Callsheet — Target (Goal MNT. &amp; L3M), Ach &amp; Gap Bio</span>
           <div class="flex items-center gap-1.5 flex-wrap">
-            <button type="button" id="csInqBtn" class="px-2.5 py-1 bg-[#1d4b8a] text-white text-[10px] font-bold rounded-xs cursor-pointer">Inquiry</button>
+            <button type="button" id="csInqBtn" class="px-2.5 py-1 bg-[#4a5b71] hover:bg-[#3b4a5e] text-white border border-[#3a495c] text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs"><svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg><span>Inquiry</span></button>
             <button type="button" id="csSumBtn" class="px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs"><span class="font-extrabold text-[11px] leading-none">Σ</span><span>Summarize</span></button>
             <button type="button" id="csExpBtn" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold rounded-xs cursor-pointer shadow-xs">Excel</button>
             <button type="button" onclick="window.switchTab('utama')" class="px-2.5 py-1 bg-[#d65a5a] text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>

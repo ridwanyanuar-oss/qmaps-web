@@ -19,19 +19,19 @@
 
   const defCfg = () => ({
     periods: [curLabel], targetMode: 'Target Harian',
-    extraCols: [
-      { id:'vol', label:'Volume', target:10, unit:'Pack', on:true },
-      { id:'dist', label:'Distribusi', target:1, unit:'SKU', on:true },
-      { id:'cm', label:'CM', target:1, unit:'Call', on:true },
-      { id:'ec', label:'EC', target:1, unit:'Call', on:true }
-    ],
+    extraCols: [{ id:'vol', label:'Volume', target:10, unit:'Pack', on:true }],
     brandFocus: [], breakdowns: ['Target Harian', 'Target Bulanan']
   });
   const loadCfg = () => {
     try {
       const v = JSON.parse(localStorage.getItem(K_CFG) || 'null');
       return v && Array.isArray(v.extraCols)
-        ? { ...defCfg(), ...v, periods: Array.isArray(v.periods) && v.periods.length ? v.periods : [curLabel], brandFocus: Array.isArray(v.brandFocus) ? v.brandFocus : [] }
+        ? {
+            ...defCfg(), ...v,
+            extraCols: v.extraCols.filter(c => !['dist','cm','ec'].includes(c.id)),
+            periods: Array.isArray(v.periods) && v.periods.length ? v.periods : [curLabel],
+            brandFocus: Array.isArray(v.brandFocus) ? v.brandFocus : []
+          }
         : defCfg();
     } catch { return defCfg(); }
   };
@@ -74,7 +74,6 @@
     prodMap = map; return map;
   }
 
-  // Ambil 1 bulan persis seperti sales-detail-view.js: R2 archive -> fallback D1 7-day chunk
   async function fetchMonthTxSummary(ym, force = false) {
     if (!force && monthTxCache.has(ym)) return monthTxCache.get(ym);
     const [yy, mm] = ym.split('-').map(Number), lastDay = new Date(yy, mm, 0).getDate();
@@ -184,7 +183,7 @@
           <div class="bg-[#1d4b8a] text-white px-3 py-2 flex items-center justify-between font-bold"><span>⚙ Setting Kolom KPI, Brand Focus &amp; Target Breakdown</span><button type="button" id="csCfgClose" class="cursor-pointer">✕</button></div>
           <div class="p-3 space-y-3 max-h-[75vh] overflow-y-auto">
             <div>
-              <div class="flex items-center justify-between gap-2 mb-1.5"><span class="font-bold text-[#16345d]">Daftar Kolom KPI (Volume / Distribusi / CM / EC / Custom)</span><button type="button" id="csAddCol" class="sap-btn px-2 py-0.5 text-[9.5px] font-bold rounded-xs cursor-pointer">+ Tambah Kolom</button></div>
+              <div class="flex items-center justify-between gap-2 mb-1.5"><span class="font-bold text-[#16345d]">Daftar Kolom KPI (Volume / Custom)</span><button type="button" id="csAddCol" class="sap-btn px-2 py-0.5 text-[9.5px] font-bold rounded-xs cursor-pointer">+ Tambah Kolom</button></div>
               <div id="csColList" class="space-y-1.5"></div>
             </div>
             <div class="border-t pt-2">
@@ -213,7 +212,7 @@
     };
     $('csCfgSave').onclick = saveCfgModal;
     $('csExpBtn').onclick = exportCsv;
-    $('csBd').onchange = () => { cfg.targetMode = $('csBd').value; saveCfg(cfg); renderRows(); };
+    $('csBd').onchange = () => { cfg.targetMode = $('csBd').value; saveCfg(cfg); renderTable(); };
     ['csWh','csReg'].forEach(id => $(id).onchange = applyFilter);
     let qt; $('csQ').oninput = () => { clearTimeout(qt); qt = setTimeout(applyFilter, 120); };
     $('csScroll').onscroll = e => {
@@ -297,11 +296,10 @@
     ch: String(r.ch || r.Ch || r.CH || r.channel || r.Channel || r['Ch'] || r['Channel'] || '-').trim(),
     customer: fmtCust8(r.customer ?? r.Customer ?? r['Customer'] ?? r.cust_id ?? r['Cust. ID'] ?? r.outlet_id ?? ''),
     company: String(r.company || r.Company || r['Company'] || r.cust_name || r['Cust. Name'] || r.outlet_name || '-').trim(),
-    vol: Number(r.volume || r.vol || 0), dist: Number(r.distribution || r.dist || 0),
-    cm: Number(r.cm || 0), ec: Number(r.ec || 0)
+    vol: Number(r.volume || r.vol || 0)
   });
 
-  const isOutletActive = r => txAnySet.has(r.customer) || r.vol > 0 || r.dist > 0 || r.cm > 0 || r.ec > 0 || ['vol','dist','cm','ec'].some(k => getVal(r.customer, k, 'a', 0) > 0);
+  const isOutletActive = r => txAnySet.has(r.customer) || r.vol > 0 || getVal(r.customer, 'vol', 'a', 0) > 0;
   const isTspmActive = r => txTspmSet.has(r.customer);
 
   window.runCallsheetInquiry = async function (showMsg = false, force = false) {
@@ -333,7 +331,7 @@
   }
 
   function renderTable() {
-    const cols = cfg.extraCols.filter(c => c.on), bf = cfg.brandFocus.filter(b => b.on);
+    const cols = cfg.extraCols.filter(c => c.on), bf = cfg.brandFocus.filter(b => b.on), perLbl = pText();
     $('csHead').innerHTML = `<tr>
       <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">WH</th>
       <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">REGION</th>
@@ -344,7 +342,7 @@
       <th rowspan="2" class="px-1.5 py-1 border-r border-[#a5b7cd] text-center">OUTLET<br>ACTIVE</th>
       <th rowspan="2" class="px-1.5 py-1 border-r border-[#a5b7cd] text-center">TSPM<br>ACTIVE</th>
       ${bf.length ? `<th colspan="${bf.length}" class="px-2 py-1 border-r border-[#a5b7cd] text-center bg-[#cfe0f5]">DIST BRAND FOCUS</th>` : ''}
-      ${cols.map(c => `<th class="px-2 py-1 border-r border-[#a5b7cd] text-center" colspan="3">${esc(c.label)} (${esc(cfg.targetMode)})</th>`).join('')}
+      ${cols.map(c => `<th class="px-2 py-1 border-r border-[#a5b7cd] text-center" colspan="3">${c.id === 'vol' ? `Target Vol Month (${esc(perLbl)})` : `${esc(c.label)} (${esc(cfg.targetMode)})`}</th>`).join('')}
     </tr><tr class="bg-[#e8eff7] text-[9px]">
       ${bf.map(b => `<th class="px-1.5 py-0.5 border-r border-[#a5b7cd] text-center max-w-[90px] truncate" title="${esc(b.name)}">${esc(b.name)}</th>`).join('')}
       ${cols.map(() => `<th class="px-1 py-0.5 border-r border-[#c2d0e0]">TGT</th><th class="px-1 py-0.5 border-r border-[#c2d0e0]">ACT</th><th class="px-1 py-0.5 border-r border-[#a5b7cd]">ACH%</th>`).join('')}
@@ -358,7 +356,7 @@
     for (let i = 0; i < filtered.length; i++) {
       const r = filtered[i]; if (isOutletActive(r)) cntOA++; if (isTspmActive(r)) cntTA++;
       for (const c of cols) {
-        const fbAct = c.id === 'vol' ? (txVolMap.get(r.customer) || r.vol) : c.id === 'dist' ? r.dist : c.id === 'cm' ? r.cm : c.id === 'ec' ? r.ec : 0;
+        const fbAct = c.id === 'vol' ? (txVolMap.get(r.customer) || r.vol) : 0;
         sumT += getVal(r.customer, c.id, 't', c.target); sumA += getVal(r.customer, c.id, 'a', fbAct);
       }
     }
@@ -369,7 +367,7 @@
         return `<td class="px-1 py-0.5 border-r border-[#a5b7cd] text-center"><input type="checkbox" data-chk="1" data-id="${esc(r.customer)}" data-c="_bf" data-f="${esc(b.id)}" ${on ? 'checked' : ''} class="cursor-pointer"></td>`;
       }).join('');
       const cells = cols.map(c => {
-        const fbAct = c.id === 'vol' ? (txVolMap.get(r.customer) || r.vol) : c.id === 'dist' ? r.dist : c.id === 'cm' ? r.cm : c.id === 'ec' ? r.ec : 0;
+        const fbAct = c.id === 'vol' ? (txVolMap.get(r.customer) || r.vol) : 0;
         const tgt = getVal(r.customer, c.id, 't', c.target), act = getVal(r.customer, c.id, 'a', fbAct);
         const pct = tgt > 0 ? Math.round((act / tgt) * 100) : (act > 0 ? 100 : 0);
         const cls = pct >= 100 ? 'text-emerald-700 bg-emerald-50' : pct >= 70 ? 'text-amber-700 bg-amber-50' : 'text-rose-700 bg-rose-50';
@@ -399,14 +397,14 @@
   }
 
   function exportCsv() {
-    const cols = cfg.extraCols.filter(c => c.on), bf = cfg.brandFocus.filter(b => b.on);
-    const hdr = ['WH','REGION','CITY','CH','CUSTOMER','COMPANY','OUTLET_ACTIVE','TSPM_ACTIVE', ...bf.map(b => `DBF_${b.name}`), ...cols.flatMap(c => [`${c.label}_TGT`,`${c.label}_ACT`,`${c.label}_ACH%`])];
+    const cols = cfg.extraCols.filter(c => c.on), bf = cfg.brandFocus.filter(b => b.on), perLbl = pText();
+    const hdr = ['WH','REGION','CITY','CH','CUSTOMER','COMPANY','OUTLET_ACTIVE','TSPM_ACTIVE', ...bf.map(b => `DBF_${b.name}`), ...cols.flatMap(c => { const p = c.id === 'vol' ? `Target_Vol_Month_${perLbl}` : c.label; return [`${p}_TGT`,`${p}_ACT`,`${p}_ACH%`]; })];
     const lines = [hdr.join(',')];
     filtered.forEach(r => {
       const oa = isOutletActive(r) ? 'Active' : 'Inactive', ta = isTspmActive(r) ? 'Active' : 'Inactive';
       const bfV = bf.map(b => getVal(r.customer, '_bf', b.id, 0) ? 'YES' : 'NO');
       const vals = cols.flatMap(c => {
-        const fbAct = c.id === 'vol' ? (txVolMap.get(r.customer) || r.vol) : c.id === 'dist' ? r.dist : c.id === 'cm' ? r.cm : c.id === 'ec' ? r.ec : 0;
+        const fbAct = c.id === 'vol' ? (txVolMap.get(r.customer) || r.vol) : 0;
         const tgt = getVal(r.customer, c.id, 't', c.target), act = getVal(r.customer, c.id, 'a', fbAct);
         return [tgt, act, tgt > 0 ? Math.round((act / tgt) * 100) + '%' : '0%'];
       });

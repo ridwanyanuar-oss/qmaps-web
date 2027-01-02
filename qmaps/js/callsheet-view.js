@@ -353,18 +353,23 @@
     $('csSumHead').innerHTML = `<tr>
       <th rowspan="2" class="px-2 py-1 border-r border-b border-[#a5b7cd] text-left" style="${stWh}background:#dce6f2;">WH</th>
       <th rowspan="2" class="px-2 py-1 border-b border-[#a5b7cd] text-left" style="${stLbl}background:#dce6f2;">${isLdr ? 'LEADER' : 'REGION'}</th>
-      <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">OUTLET</th>
-      <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">ACTIVE%</th>
-      <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">TSPM%</th>
+      <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">RO</th>
+      <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">%OUTLET<br>ACTIVE</th>
+      <th rowspan="2" class="px-1.5 py-1 border-r border-b border-[#a5b7cd] text-right">%TSPM<br>ACTIVE</th>
       ${GROUPS.map(g => `<th colspan="3" class="px-1.5 py-0.5 border-r border-b border-[#a5b7cd] text-center" style="${g.tot ? 'background:#dcfce7;color:#065f46;' : ''}">${g.l}</th>`).join('')}
+      <th colspan="2" class="px-1.5 py-0.5 border-r border-b border-[#a5b7cd] text-center" style="background:#e0f2fe;color:#0c4a6e;">Volume Contribution</th>
       <th rowspan="2" class="px-1.5 py-1 border-b border-[#a5b7cd] text-right">GOAL</th>
     </tr><tr class="text-[8.5px]" style="background:#f1f5f9;">
       ${GROUPS.map(g => { const bg = g.tot ? 'background:#dcfce7;color:#065f46;' : ''; return `<th class="px-1 py-0.5 border-r border-[#cbd5e1]" style="${bg}">TGT</th><th class="px-1 py-0.5 border-r border-[#cbd5e1]" style="${bg}">ACH</th><th class="px-1 py-0.5 border-r border-[#a5b7cd]" style="${bg}">GAP</th>`; }).join('')}
+      <th class="px-1 py-0.5 border-r border-[#cbd5e1]" style="background:#e0f2fe;color:#0c4a6e;">%TSPM</th>
+      <th class="px-1 py-0.5 border-r border-[#a5b7cd]" style="background:#e0f2fe;color:#0c4a6e;">%PARTNER</th>
     </tr>`;
-    const map = new Map(), grand = { cnt:0, act:0, tspm:0, t:zeroBio(), a:zeroBio(), goal:0 };
+    const newAgg = (wh = '', label = '') => ({ wh, label, cnt:0, act:0, tspm:0, t:zeroBio(), a:zeroBio(), goal:0 });
+    const vcPct = o => { const src = sumFac(o.a) > 0 ? o.a : o.t, tot = sumFac(src); return [fmtPct(src.TSPM, tot), fmtPct(src.PARTNER, tot)]; };
+    const map = new Map(), grand = newAgg();
     filtered.forEach(r => {
       const label = isLdr ? (r.leader || regToLeader[r.region.toUpperCase()] || '-') : r.region, k = `${r.wh}||${label}`;
-      if (!map.has(k)) map.set(k, { wh:r.wh, label, cnt:0, act:0, tspm:0, t:zeroBio(), a:zeroBio() });
+      if (!map.has(k)) map.set(k, newAgg(r.wh, label));
       const g = map.get(k), tO = l3mOutletMap[r.customer] || {}, aO = txBioMap[r.customer] || {};
       g.cnt++; grand.cnt++;
       if (isOutletActive(r)) { g.act++; grand.act++; }
@@ -372,10 +377,33 @@
       [...FAC_KEYS, ...FAM_KEYS].forEach(c => { g.t[c] += n(tO[c]); g.a[c] += n(aO[c]); grand.t[c] += n(tO[c]); grand.a[c] += n(aO[c]); });
     });
     const list = [...map.values()].sort((a, b) => a.wh.localeCompare(b.wh) || a.label.localeCompare(b.label));
-    $('csSumBody').innerHTML = list.map((g, ri) => {
-      const goal = (isLdr ? calcGoalByLeader(g.label) : calcGoalByWhReg(g.wh, g.label)).fac; grand.goal += goal;
+    const subRowHtml = (s) => {
+      const [vpT, vpP] = vcPct(s);
+      return `<tr class="font-extrabold text-white" style="background:#1e3a5f;border-top:1px solid #0f172a;border-bottom:2px solid #0f172a;">
+        <td colspan="2" class="px-2 py-1" style="position:sticky;left:0;z-index:6;background:#1e3a5f;border-right:2px solid #0f172a;">SUBTOTAL ${esc(s.wh)}</td>
+        <td class="px-1.5 py-1 border-r border-[#334155] text-right font-mono">${s.cnt}</td>
+        <td class="px-1.5 py-1 border-r border-[#334155] text-right font-mono">${fmtPct(s.act, s.cnt)}</td>
+        <td class="px-1.5 py-1 border-r border-[#334155] text-right font-mono">${fmtPct(s.tspm, s.cnt)}</td>
+        ${GROUPS.map(gr => {
+          const t = gVal(s.t, gr.k) / div, a = gVal(s.a, gr.k), gp = a - t, tb = gr.tot ? 'background:#16345d;color:#fde68a;' : '';
+          return `<td class="px-1 py-1 border-r border-[#334155] text-right font-mono" style="${tb}">${fmtBio(t)}</td><td class="px-1 py-1 border-r border-[#334155] text-right font-mono" style="${tb}">${fmtBio(a)}</td><td class="px-1 py-1 border-r border-[#334155] text-right font-mono" style="${tb}">${fmtBio(gp)}</td>`;
+        }).join('')}
+        <td class="px-1 py-1 border-r border-[#334155] text-right font-mono" style="background:#0c4a6e;color:#bae6fd;">${vpT}</td>
+        <td class="px-1 py-1 border-r border-[#334155] text-right font-mono" style="background:#0c4a6e;color:#bae6fd;">${vpP}</td>
+        <td class="px-1.5 py-1 text-right font-mono">${fmtBio(s.goal)}</td>
+      </tr>`;
+    };
+    let html = '', whSub = null;
+    list.forEach((g, ri) => {
+      if (whSub && whSub.wh !== g.wh) { html += subRowHtml(whSub); whSub = null; }
+      if (!whSub) whSub = newAgg(g.wh);
+      const goal = (isLdr ? calcGoalByLeader(g.label) : calcGoalByWhReg(g.wh, g.label)).fac;
+      grand.goal += goal; whSub.goal += goal;
+      whSub.cnt += g.cnt; whSub.act += g.act; whSub.tspm += g.tspm;
+      [...FAC_KEYS, ...FAM_KEYS].forEach(c => { whSub.t[c] += g.t[c]; whSub.a[c] += g.a[c]; });
       const bg = isLdr ? '#1d4b8a' : (ri % 2 ? '#f8fafc' : '#ffffff'), tc = isLdr ? 'color:#ffffff;font-weight:700;' : '';
-      return `<tr style="background:${bg};${tc}">
+      const [vpT, vpP] = vcPct(g);
+      html += `<tr style="background:${bg};${tc}">
         <td class="px-2 py-0.5 border-r" style="${stWh.replace('z-index:30','z-index:5')}background:${bg};">${esc(g.wh)}</td>
         <td class="px-2 py-0.5 font-bold" style="${stLbl.replace('z-index:30','z-index:5')}background:${bg};">${esc(g.label)}</td>
         <td class="px-1.5 py-0.5 border-r text-right font-mono">${g.cnt}</td>
@@ -386,9 +414,14 @@
           const tb = gr.tot ? (isLdr ? 'background:#16345d;color:#fde68a;font-weight:800;' : 'background:#dcfce7;color:#065f46;font-weight:800;') : '';
           return `<td class="px-1 py-0.5 border-r text-right font-mono" style="${tb}">${fmtBio(t)}</td><td class="px-1 py-0.5 border-r text-right font-mono" style="${tb}">${fmtBio(a)}</td><td class="px-1 py-0.5 border-r text-right font-mono font-bold" style="${tb}${isLdr ? '' : (gp >= 0 ? 'color:#059669;' : 'color:#dc2626;')}">${fmtBio(gp)}</td>`;
         }).join('')}
+        <td class="px-1 py-0.5 border-r text-right font-mono font-bold" style="${isLdr ? '' : 'background:#f0f9ff;color:#0369a1;'}">${vpT}</td>
+        <td class="px-1 py-0.5 border-r text-right font-mono font-bold" style="${isLdr ? '' : 'background:#f0f9ff;color:#0369a1;'}">${vpP}</td>
         <td class="px-1.5 py-0.5 text-right font-mono">${fmtBio(goal)}</td>
       </tr>`;
-    }).join('') || `<tr><td colspan="36" class="p-4 text-center text-slate-400">Tidak ada data.</td></tr>`;
+    });
+    if (whSub) html += subRowHtml(whSub);
+    $('csSumBody').innerHTML = html || `<tr><td colspan="38" class="p-4 text-center text-slate-400">Tidak ada data.</td></tr>`;
+    const [gVpT, gVpP] = vcPct(grand);
     $('csSumFoot').innerHTML = `<tr class="font-extrabold text-white" style="background:#15803d;">
       <td colspan="2" class="px-2 py-1" style="position:sticky;left:0;z-index:30;background:#15803d;border-right:2px solid #14532d;">★ TOTAL AMO (${list.length} ${isLdr ? 'Leader' : 'Region'})</td>
       <td class="px-1.5 py-1 border-r border-[#14532d] text-right font-mono">${grand.cnt}</td>
@@ -399,6 +432,8 @@
         const tb = gr.tot ? 'background:#166534;color:#fef08a;' : '';
         return `<td class="px-1 py-1 border-r border-[#14532d] text-right font-mono" style="${tb}">${fmtBio(t)}</td><td class="px-1 py-1 border-r border-[#14532d] text-right font-mono" style="${tb}">${fmtBio(a)}</td><td class="px-1 py-1 border-r border-[#14532d] text-right font-mono" style="${tb}">${fmtBio(gp)}</td>`;
       }).join('')}
+      <td class="px-1 py-1 border-r border-[#14532d] text-right font-mono" style="background:#166534;color:#fef08a;">${gVpT}</td>
+      <td class="px-1 py-1 border-r border-[#14532d] text-right font-mono" style="background:#166534;color:#fef08a;">${gVpP}</td>
       <td class="px-1.5 py-1 text-right font-mono">${fmtBio(grand.goal)}</td>
     </tr>`;
   }

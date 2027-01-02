@@ -1,11 +1,12 @@
 // =========================================================================
-// QMAPS MODULE: DAILY CALLSHEET (TARGET MATCH GOAL MNT. + 1-FRAME SUMMARIZE)
+// QMAPS MODULE: DAILY CALLSHEET (SOFT FLOOR+CAP + GOAL MNT. + 1-FRAME SUM)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_CALLSHEET_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
   const K_CFG = 'qm_cs_cfg_v10', BATCH = 120;
+  const FLOOR_RATIO = 0.30, MAX_MULT = 2.5; // batas bawah 30% avg aktif CH, maks naik 2.5x L3M
   const MONS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const FAC_KEYS = ['TSPM', 'PARTNER'];
   const FAM_KEYS = ['ESSE_FAM', 'JUARA_FAM', 'OTHER_TSPM', 'WIN_FAM', 'CLIMAX_FAM', 'OTHER_PARTNER'];
@@ -140,32 +141,49 @@
     return hit ? acc : null;
   }
 
-  // Alokasi target ke SEMUA outlet (termasuk tanpa L3M) yang 100% MATCH dengan Target Goal MNT. per Region
+  // Alokasi target: soft floor+cap untuk L3M mikro, bobot CH untuk tanpa L3M, & 100% match Target Goal MNT.
   function rebuildOutletTargets() {
     outletTargetMap = {};
     const byReg = new Map();
     rows.forEach(r => { const k = `${r.wh}||${r.region}`; if (!byReg.has(k)) byReg.set(k, []); byReg.get(k).push(r); });
     byReg.forEach((list, k) => {
       const [wh, reg] = k.split('||'), goal = getGoalBioForWhReg(wh, reg);
-      const l3mSum = zeroBio(), zeroOutlets = list.filter(r => sumFac(l3mOutletMap[r.customer]) <= 0);
-      list.forEach(r => { const o = l3mOutletMap[r.customer]; if (o) BIO_KEYS.forEach(bk => { l3mSum[bk] += n(o[bk]); }); });
+      const chStat = {}, adjSum = zeroBio(), zeroOutlets = [];
+      list.forEach(r => {
+        const f = sumFac(l3mOutletMap[r.customer]);
+        if (f <= 0) { zeroOutlets.push(r); return; }
+        const ch = String(r.ch || 'RT').toUpperCase();
+        chStat[ch] = chStat[ch] || { sum: 0, cnt: 0 };
+        chStat[ch].sum += f; chStat[ch].cnt += 1;
+      });
+      const factorMap = {};
+      list.forEach(r => {
+        const o = l3mOutletMap[r.customer], l3m = sumFac(o);
+        let fac = 1;
+        if (l3m > 0) {
+          const st = chStat[String(r.ch || 'RT').toUpperCase()];
+          if (st?.cnt) {
+            const floor = (st.sum / st.cnt) * FLOOR_RATIO;
+            if (l3m < floor) fac = Math.min(floor, l3m * MAX_MULT) / l3m;
+          }
+          BIO_KEYS.forEach(bk => { adjSum[bk] += n(o[bk]) * fac; });
+        }
+        factorMap[r.customer] = fac;
+      });
       const sumChW = zeroOutlets.reduce((a, r) => a + getChW(r.ch), 0) || 1;
       const resMap = {}; list.forEach(r => { resMap[r.customer] = zeroBio(); });
 
       if (goal) {
         BIO_KEYS.forEach(bk => {
           const gValTarget = n(goal[bk]); if (gValTarget <= 0) return;
-          // Outlet tanpa riwayat diberi bobot awal kecil (maks 10% total jika ada L3M, 100% jika belum ada L3M)
-          const hasHist = l3mSum[bk] > 0;
-          const baseSum = hasHist ? l3mSum[bk] : 0;
+          const hasHist = adjSum[bk] > 0;
           const seedRatio = hasHist ? (zeroOutlets.length ? 0.08 : 0) : 1;
           const histBudget = gValTarget * (1 - seedRatio), newBudget = gValTarget * seedRatio;
           list.forEach(r => {
-            const o = l3mOutletMap[r.customer], ov = n(o?.[bk]);
-            if (hasHist && sumFac(o) > 0) resMap[r.customer][bk] = (ov / baseSum) * histBudget;
+            const o = l3mOutletMap[r.customer];
+            if (hasHist && sumFac(o) > 0) resMap[r.customer][bk] = ((n(o[bk]) * factorMap[r.customer]) / adjSum[bk]) * histBudget;
             else if (zeroOutlets.length && sumFac(o) <= 0) resMap[r.customer][bk] = (getChW(r.ch) / sumChW) * newBudget;
           });
-          // Fallback bila tidak ada outlet di zeroOutlets untuk menampung seedRatio
           const curSum = list.reduce((a, r) => a + resMap[r.customer][bk], 0);
           if (curSum > 0 && Math.abs(curSum - gValTarget) > 1e-6) {
             const sc = gValTarget / curSum;
@@ -178,7 +196,7 @@
       } else {
         list.forEach(r => {
           const o = l3mOutletMap[r.customer];
-          if (o && sumFac(o) > 0) BIO_KEYS.forEach(bk => { resMap[r.customer][bk] = n(o[bk]); });
+          if (o && sumFac(o) > 0) BIO_KEYS.forEach(bk => { resMap[r.customer][bk] = n(o[bk]) * factorMap[r.customer]; });
           else { const w = getChW(r.ch) * 0.05; resMap[r.customer].TSPM = w; resMap[r.customer].ESSE_FAM = w; }
         });
       }
@@ -434,7 +452,6 @@
       BIO_KEYS.forEach(c => { g.t[c] += n(tO[c]); g.a[c] += n(aO[c]); });
     });
 
-    // Target Region = sum of outlet targets (sudah 100% match Target Goal MNT.); urutkan SPO paling bawah di grup KHUSUYUDI USMAN
     const regList = [...regMap.values()].sort((a, b) => {
       const wCmp = a.wh.localeCompare(b.wh); if (wCmp) return wCmp;
       const lCmp = a.ldr.localeCompare(b.ldr); if (lCmp) return lCmp;

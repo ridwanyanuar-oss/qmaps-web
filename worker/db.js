@@ -11,9 +11,10 @@ export async function ensureTable(env, name, ddl, idxs = []) {
 }
 
 export const ensureOrgEmailCol = async env => {
-  if (!env?.DB || __tablesReady.has("org_users_email")) return;
+  if (!env?.DB || __tablesReady.has("org_users_cols")) return;
   try { await env.DB.prepare(`ALTER TABLE org_users ADD COLUMN email TEXT DEFAULT ''`).run(); } catch (_) {}
-  __tablesReady.add("org_users_email");
+  try { await env.DB.prepare(`ALTER TABLE org_users ADD COLUMN targets_2027 TEXT DEFAULT '{}'`).run(); } catch (_) {}
+  __tablesReady.add("org_users_cols");
 };
 
 export const ensureDepStockStatusTable = async env => {
@@ -96,7 +97,8 @@ export async function getAllOrgUsers(env) {
     SELECT nik, amo, wh, COALESCE(chanel,'') AS chanel, COALESCE(nik_leader,'') AS nik_leader, COALESCE(leader,'') AS leader,
            region, name AS name_sr, position, COALESCE(in_out,'') AS in_out, unit, whatsapp AS sr_whatsapp,
            COALESCE(email,'') AS email, COALESCE(login_date,'') AS login_date, COALESCE(device_registration,'') AS device_registration,
-           COALESCE(login_location,'') AS login_location, COALESCE(profile_url,'') AS profile_url, face_descriptor
+           COALESCE(login_location,'') AS login_location, COALESCE(profile_url,'') AS profile_url, face_descriptor,
+           COALESCE(targets_2027,'{}') AS targets_2027
     FROM org_users
     ORDER BY
       CASE WHEN UPPER(position) IN ('SR-WS','SR-MO','SR-RT') THEN 1 WHEN UPPER(position) IN ('HOD','SPV-WS','SPV-RT') THEN 2 WHEN UPPER(position)='AREA MANAGER' THEN 3 WHEN UPPER(position)='FMS' THEN 4 WHEN UPPER(position)='MD' THEN 5 WHEN UPPER(position)='CHIEF ADMIN' THEN 6 WHEN UPPER(position) LIKE 'ADMIN%' THEN 7 WHEN UPPER(position)='DRIVER' THEN 8 ELSE 9 END,
@@ -104,7 +106,7 @@ export async function getAllOrgUsers(env) {
       CASE WHEN UPPER(position)='SR-WS' THEN 1 WHEN UPPER(position)='SR-MO' THEN 2 WHEN UPPER(position)='SR-RT' THEN 3 ELSE 4 END,
       nik ASC
   `).all();
-  return { users:(Array.isArray(results) ? results : []).map(u => ({ ...u, profile_url: cleanProfileUrl(u.profile_url) })), source:"D1" };
+  return { users: (Array.isArray(results) ? results : []).map(u => ({ ...u, profile_url: cleanProfileUrl(u.profile_url) })), source: "D1" };
 }
 
 export async function rebuildSalesL3mSummary(env) {
@@ -112,7 +114,7 @@ export async function rebuildSalesL3mSummary(env) {
   const currentYm = getCurrentYmWita();
   const maxRow = await env.DB.prepare(`SELECT sales_ym AS max_ym FROM sales_detail WHERE sales_ym >= '2000-01' AND sales_ym < ? ORDER BY sales_ym DESC LIMIT 1`).bind(currentYm).first();
   const maxYm = String(maxRow?.max_ym || "").trim(), l3mMonths = [];
-  if (/^\d{4}-\d{2}$/.test(maxYm)) { const [yy, mm] = maxYm.split("-").map(Number); for (let i = 2; i >= 0; i--) { const dt = new Date(Date.UTC(yy, mm - 1 - i, 1)); l3mMonths.push(`${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2,"0")}`); } }
+  if (/^\d{4}-\d{2}$/.test(maxYm)) { const [yy, mm] = maxYm.split("-").map(Number); for (let i = 2; i >= 0; i--) { const dt = new Date(Date.UTC(yy, mm - 1 - i, 1)); l3mMonths.push(`${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`); } }
   const windowLabel = l3mMonths.length ? `${l3mMonths[0]} s/d ${l3mMonths[l3mMonths.length - 1]}` : "", monthsJson = JSON.stringify(l3mMonths);
   const { results: prodRows } = await env.DB.prepare("SELECT prod_code, stick FROM product_detail").all();
   const stickMap = new Map(); (prodRows || []).forEach(p => { const k = normKey(p.prod_code); if (k) stickMap.set(k, Number(String(p.stick || "0").trim()) || 0); });
@@ -121,7 +123,7 @@ export async function rebuildSalesL3mSummary(env) {
     const { results } = await env.DB.prepare(`SELECT TRIM(customer_code) AS cust, UPPER(TRIM(prod_code)) AS prod, sales_date, SUM(COALESCE(sales_qty, 0)) AS qty FROM sales_detail WHERE sales_ym = ? AND customer_code != '' GROUP BY customer_code, prod_code, sales_date`).bind(ym).all();
     for (const r of results || []) {
       const cust = String(r.cust || "").trim(); if (!cust) continue;
-      let e = custMap.get(cust); if (!e) { e = { vol:0, dates:new Set() }; custMap.set(cust, e); }
+      let e = custMap.get(cust); if (!e) { e = { vol: 0, dates: new Set() }; custMap.set(cust, e); }
       if (r.sales_date) e.dates.add(r.sales_date);
       e.vol += ((Number(r.qty) || 0) * (stickMap.get(normKey(r.prod)) || 0)) / 1e4;
     }
@@ -130,7 +132,7 @@ export async function rebuildSalesL3mSummary(env) {
   const stmt = env.DB.prepare(`INSERT INTO sales_l3m_summary (customer_code, total_dates_l3m, total_vol_l3m, l3m_months_json, window_label, updated_at) VALUES (?, ?, ?, ?, ?, datetime('now'))`);
   const entries = [...custMap.entries()];
   for (let i = 0; i < entries.length; i += 100) await env.DB.batch(entries.slice(i, i + 100).map(([c, v]) => stmt.bind(c, v.dates.size, v.vol, monthsJson, windowLabel)));
-  return { currentYm, l3mMonths, windowLabel, cachedRows:entries.length };
+  return { currentYm, l3mMonths, windowLabel, cachedRows: entries.length };
 }
 
 export async function getProgramDetailQtyColIndex(env) {
@@ -195,7 +197,7 @@ export async function syncRealizationFromProgramDetail(env) {
   for (const w of wkRows || []) {
     const k = `${normKey(w.wh)}||${normKey(w.program_name)}||${normKey(w.gimmick_name)}`, wn = toSalesNumber(w.week), cur = wkMap.get(k);
     if (!cur || wn > cur.maxWeek || (wn === cur.maxWeek && (String(w.date || "") > cur.date || (String(w.date || "") === cur.date && Number(w.id || 0) > cur.id))))
-      wkMap.set(k, { maxWeek:wn, openStock:toSalesNumber(w.open_stock), date:String(w.date || ""), id:Number(w.id || 0) });
+      wkMap.set(k, { maxWeek: wn, openStock: toSalesNumber(w.open_stock), date: String(w.date || ""), id: Number(w.id || 0) });
   }
   const { results: srRows } = await env.DB.prepare("SELECT * FROM stock_reservation").all();
   const srStmts = (srRows || []).map(s => {
@@ -205,5 +207,5 @@ export async function syncRealizationFromProgramDetail(env) {
       .bind(op, real, rem, gap, rem > 0 ? "Available" : "Out Of Stock", gap === 0 ? "Match" : "Need Balance", gap === 0 ? "Match" : gap > 0 ? "Less Input" : "Over Input", wi ? wi.maxWeek : 0, s.id);
   });
   for (let i = 0; i < srStmts.length; i += 100) await env.DB.batch(srStmts.slice(i, i + 100));
-  return { qtyColIndex:qtyIdx, updatedDaily:dsdStmts.length, updatedWeekly:affWk.size, updatedReservation:srStmts.length };
+  return { qtyColIndex: qtyIdx, updatedDaily: dsdStmts.length, updatedWeekly: affWk.size, updatedReservation: srStmts.length };
 }

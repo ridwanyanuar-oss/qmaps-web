@@ -1,16 +1,15 @@
 // =========================================================================
-// QMAPS: SALES DETAIL VIEW (qmaps-server + R2 + 7-DAY CHUNK + SISA ROW + GIF)
+// QMAPS: SALES DETAIL VIEW (qmaps-server + R2 + CHROMIUM THEME)
 // File: qmaps/js/sales-detail-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_SALES_DETAIL_VIEW_LOADED__ = true;
   const SALES_API_URL = '/api/sales_detail', BATCH_RENDER_SIZE = 40;
-  const ALLOWED_WH_LIST = ['Banjarmasin_Wh', 'Batulicin_Wh', 'Hulu Sungai_Wh'], ALLOWED_CH_LIST = ['WS', 'NON WS'];
+  const ALLOWED_WH_LIST = ['Banjarmasin_Wh','Batulicin_Wh','Hulu Sungai_Wh'], ALLOWED_CH_LIST = ['WS','NON WS'];
   const MONTH_NAMES_ID = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-  const RAW_HEADERS_12 = ["Ws. Name","CH","Region","Sales Date","Customer Code","Customer Name","Pita Cukai","Prod. Code","Brand","Sales Qty.","Sales Price","Bio","FACTORY","FAM"];
+  const RAW_HEADERS_12 = ['Ws. Name','CH','Region','Sales Date','Customer Code','Customer Name','Pita Cukai','Prod. Code','Brand','Sales Qty.','Sales Price','Bio','FACTORY','FAM'];
   const srState = { monthCache:{}, comparisonCache:{}, latestDataDateIso:null, filteredRecords:[], summaryExportRows:[], loadedCount:0, renderedCount:0, pageSize:100000, hasQueried:false, isBusy:false, lastMetrics:null, multiFilters:{ wh:new Set(), ch:new Set(), region:new Set(), factory:new Set(), brand:new Set(), fam:new Set() }, optionsCache:{ wh:[], ch:[], region:[], factory:[], brand:[], fam:[] } };
-  let __productMapCache = null;
-  const __monthInflight = {};
+  let __productMapCache = null; const __monthInflight = {};
 
   const getCurrentYmWitaClient = () => { const d = new Date(Date.now() + 8 * 3600 * 1000); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
   const getTodayIsoString = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
@@ -41,32 +40,21 @@
   }
   function playWakeupSynthFallback() {
     try {
-      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      const ctx = new AC(); if (ctx.state === 'suspended') ctx.resume(); const now = ctx.currentTime;
-      [{f:523.25,s:0,d:.28,p:.14},{f:659.25,s:.08,d:.3,p:.15},{f:783.99,s:.16,d:.34,p:.16},{f:1046.5,s:.24,d:.65,p:.19}].forEach(n => {
-        const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(n.f, now + n.s);
-        g.gain.setValueAtTime(0.0001, now + n.s); g.gain.exponentialRampToValueAtTime(n.p, now + n.s + 0.018); g.gain.exponentialRampToValueAtTime(0.0001, now + n.s + n.d);
-        o.connect(g); g.connect(ctx.destination); o.start(now + n.s); o.stop(now + n.s + n.d + 0.02);
-      });
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; const ctx = new AC(); if (ctx.state === 'suspended') ctx.resume(); const now = ctx.currentTime;
+      [{f:523.25,s:0,d:.28,p:.14},{f:659.25,s:.08,d:.3,p:.15},{f:783.99,s:.16,d:.34,p:.16},{f:1046.5,s:.24,d:.65,p:.19}].forEach(n => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(n.f, now + n.s); g.gain.setValueAtTime(0.0001, now + n.s); g.gain.exponentialRampToValueAtTime(n.p, now + n.s + 0.018); g.gain.exponentialRampToValueAtTime(0.0001, now + n.s + n.d); o.connect(g); g.connect(ctx.destination); o.start(now + n.s); o.stop(now + n.s + n.d + 0.02); });
     } catch (_) {}
   }
-  function playRetrieveDoneWakeup() {
-    const a = ensureWakeupAudioEl();
-    if (a) { try { a.pause(); a.currentTime = 0; a.volume = 0.85; const p = a.play(); if (p && p.catch) p.catch(playWakeupSynthFallback); return; } catch (_) {} }
-    playWakeupSynthFallback();
-  }
+  function playRetrieveDoneWakeup() { const a = ensureWakeupAudioEl(); if (a) try { a.pause(); a.currentTime = 0; a.volume = 0.85; const p = a.play(); if (p?.catch) p.catch(playWakeupSynthFallback); return; } catch (_) {} playWakeupSynthFallback(); }
 
   function syncExcelBtnState() {
     const btn = document.getElementById('srRepExcelBtn'); if (!btn) return;
     const ok = srState.hasQueried && srState.filteredRecords.length > 0 && srState.loadedCount >= srState.filteredRecords.length && !srState.isBusy;
-    btn.disabled = !ok;
-    btn.className = ok ? 'px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs transition-colors' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-not-allowed';
+    btn.disabled = !ok; btn.className = ok ? 'cr-btn px-2.5 py-1 text-[10.5px] font-bold' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold cursor-not-allowed';
   }
   function setSummarizeButtonEnabled(enabled) {
     const btn = document.getElementById('srRepSummarizeBtn'); if (!btn) return;
     const ok = Boolean(enabled) && srState.hasQueried && srState.filteredRecords.length > 0 && srState.loadedCount >= srState.filteredRecords.length && !srState.isBusy;
-    btn.disabled = !ok;
-    btn.className = ok ? 'px-2.5 py-1 bg-[#2B547E] hover:bg-[#1E3A5F] text-white border border-[#1E3A5F] text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-pointer shadow-xs transition-colors' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed';
+    btn.disabled = !ok; btn.className = ok ? 'cr-btn-primary px-2.5 py-1 text-[10.5px] font-bold flex items-center gap-1' : 'px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold flex items-center gap-1 cursor-not-allowed';
   }
   function syncAddInquiryBtnState() {
     const btn = document.getElementById('srRepAddInquiryBtn');
@@ -75,14 +63,14 @@
       btn.disabled = srState.isBusy || !more;
       btn.textContent = more ? (rem > srState.pageSize ? `Additional Inquiry (+${next.toLocaleString('id-ID')} • Sisa ${rem.toLocaleString('id-ID')})` : `Additional Inquiry (+${rem.toLocaleString('id-ID')} sisa)`) : `Additional Inquiry (+${srState.pageSize.toLocaleString('id-ID')})`;
       btn.title = more ? `Masih ada ${rem.toLocaleString('id-ID')} baris belum dimuat.` : 'Seluruh data telah dimuat';
-      btn.className = (!srState.isBusy && more) ? 'px-2.5 py-0.5 bg-[#3A5F85] hover:bg-[#2B547E] text-white border border-[#3A5F85] text-[10px] font-bold rounded-xs cursor-pointer shrink-0' : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0';
+      btn.className = (!srState.isBusy && more) ? 'cr-btn-dark px-2.5 py-0.5 text-[10px] font-bold shrink-0' : 'px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-400 text-[10px] font-bold cursor-not-allowed shrink-0';
     }
     syncExcelBtnState(); setSummarizeButtonEnabled(srState.summaryExportRows?.length > 0);
   }
   function setAssistantPlayButtonEnabled(enabled) {
     const btn = document.getElementById('srRepDashToggleBtn'); if (!btn) return;
     const ok = Boolean(enabled) && !srState.isBusy; btn.disabled = !ok;
-    btn.className = ok ? 'px-2.5 py-0.5 bg-gradient-to-r from-[#2B547E] to-[#0284C7] hover:opacity-95 text-white border border-sky-700 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-pointer shrink-0 shadow-2xs transition-all' : 'px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0';
+    btn.className = ok ? 'cr-btn-primary px-2.5 py-0.5 text-[10px] font-extrabold flex items-center gap-1 shrink-0' : 'px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold flex items-center gap-1 cursor-not-allowed shrink-0';
   }
   function setPageLocked(locked) {
     srState.isBusy = Boolean(locked); document.getElementById('srPageLockOverlay')?.classList.toggle('hidden', !locked);
@@ -104,40 +92,31 @@
   window.closeSalesBioSummaryModal = () => { const m = document.getElementById('srBioSummaryModal'); if (m) { m.classList.add('hidden'); m.classList.remove('flex'); } };
 
   function computeRowDatesFast(row, expMo) {
-    const raw = String(pickField(row, ['Sales Date','sales_date','Date'], '')).trim();
-    if (!raw) { row._dispDate = '-'; row._isoDate = ''; return; }
-    const im = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-    if (im) { const mm = im[2].padStart(2,'0'), dd = im[3].padStart(2,'0'); row._dispDate = `${dd}/${mm}/${im[1]}`; row._isoDate = `${im[1]}-${mm}-${dd}`; return; }
+    const raw = String(pickField(row, ['Sales Date','sales_date','Date'], '')).trim(); if (!raw) { row._dispDate = '-'; row._isoDate = ''; return; }
+    const im = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/); if (im) { const mm = im[2].padStart(2,'0'), dd = im[3].padStart(2,'0'); row._dispDate = `${dd}/${mm}/${im[1]}`; row._isoDate = `${im[1]}-${mm}-${dd}`; return; }
     const sm = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
     if (sm) {
       const p1 = +sm[1], p2 = +sm[2]; let d = p1, m = p2;
-      if (p1 > 12) { d = p1; m = p2; } else if (p2 > 12) { m = p1; d = p2; }
-      else if (expMo && p1 === expMo && p2 !== expMo) { m = p1; d = p2; } else if (expMo && p2 === expMo && p1 !== expMo) { d = p1; m = p2; } else { m = p1; d = p2; }
+      if (p1 > 12) { d = p1; m = p2; } else if (p2 > 12) { m = p1; d = p2; } else if (expMo && p1 === expMo && p2 !== expMo) { m = p1; d = p2; } else if (expMo && p2 === expMo && p1 !== expMo) { d = p1; m = p2; } else { m = p1; d = p2; }
       const dd = String(d).padStart(2,'0'), mm = String(m).padStart(2,'0'); row._dispDate = `${dd}/${mm}/${sm[3]}`; row._isoDate = `${sm[3]}-${mm}-${dd}`; return;
     }
     row._dispDate = raw; row._isoDate = '';
   }
   function normalizeRow(raw, headersRef = RAW_HEADERS_12, expMo = 0) {
-    if (!raw) return null; let obj = raw;
-    if (Array.isArray(raw)) { obj = {}; for (let i = 0; i < headersRef.length; i++) obj[headersRef[i]] = raw[i]; }
-    if (!obj['Brand']) obj['Brand'] = obj['Prod. Name'] || '-';
-    if (obj['Bio'] === undefined || obj['Bio'] === null || obj['Bio'] === '') obj['Bio'] = obj['BIO'] ?? 0;
-    obj['Pita Cukai'] = extractPitaCukai(pickField(obj, ['Batch No.','batch_no','Batch No'], ''));
-    obj._pitaCukai = obj['Pita Cukai']; obj._fileMonth = expMo;
-    obj._whProper = formatProperWh(pickField(obj, ['Ws. Name','ws_name'], '-'));
-    obj._chGroup = normalizeChGroup(pickField(obj, ['CH','Channel(Mid)','channel_mid'], 'NON WS'));
+    if (!raw) return null; let obj = raw; if (Array.isArray(raw)) { obj = {}; for (let i = 0; i < headersRef.length; i++) obj[headersRef[i]] = raw[i]; }
+    if (!obj['Brand']) obj['Brand'] = obj['Prod. Name'] || '-'; if (obj['Bio'] === undefined || obj['Bio'] === null || obj['Bio'] === '') obj['Bio'] = obj['BIO'] ?? 0;
+    obj['Pita Cukai'] = extractPitaCukai(pickField(obj, ['Batch No.','batch_no','Batch No'], '')); obj._pitaCukai = obj['Pita Cukai']; obj._fileMonth = expMo;
+    obj._whProper = formatProperWh(pickField(obj, ['Ws. Name','ws_name'], '-')); obj._chGroup = normalizeChGroup(pickField(obj, ['CH','Channel(Mid)','channel_mid'], 'NON WS'));
     computeRowDatesFast(obj, expMo); return obj;
   }
   const formatSalesDateDisplay = r => { if (r && r._dispDate !== undefined) return r._dispDate; computeRowDatesFast(r, +(r?._fileMonth || 0)); return r?._dispDate || '-'; };
   const toIsoDateComparable = r => { if (r && r._isoDate !== undefined) return r._isoDate; computeRowDatesFast(r, +(r?._fileMonth || 0)); return r?._isoDate || ''; };
   function getMonthKeysInRange(f, t) {
-    const a = f || getTodayIsoString(), b = t || a; let [sY, sM] = a.split('-').map(Number), [eY, eM] = b.split('-').map(Number);
-    if (!sY || !sM || !eY || !eM) return [a.slice(0,7)];
+    const a = f || getTodayIsoString(), b = t || a; let [sY, sM] = a.split('-').map(Number), [eY, eM] = b.split('-').map(Number); if (!sY || !sM || !eY || !eM) return [a.slice(0,7)];
     const out = []; while ((sY < eY || (sY === eY && sM <= eM)) && out.length < 60) { out.push(`${sY}-${String(sM).padStart(2,'0')}`); if (++sM > 12) { sM = 1; sY++; } } return out;
   }
   function syncDynamicBatchSizeByDateRange() {
-    srState.pageSize = 100000;
-    const info = document.getElementById('srRepBatchNoticeText');
+    srState.pageSize = 100000; const info = document.getElementById('srRepBatchNoticeText');
     if (info) info.textContent = '※ Data is retrieved upto 100,000 rows. Click "Add Inquiry" if total count is more than 100,000 rows.';
     syncAddInquiryBtnState(); return srState.pageSize;
   }
@@ -161,16 +140,11 @@
   }
   function computeTop10BrandTrends(list, sortedDates) {
     if (!Array.isArray(list) || !list.length) return { topRisingBrand:null, topDecliningBrand:null, top10SharePct:0, familyGrowthMap:{} };
-    const tot = list.reduce((a, b) => a + b.bio, 0) || 1, single = !sortedDates || sortedDates.length < 2;
-    const t10 = list.slice(0, 10).map((it, i) => ({ ...it, brand:it.name, total:it.bio, rank:i+1 }));
+    const tot = list.reduce((a, b) => a + b.bio, 0) || 1, single = !sortedDates || sortedDates.length < 2, t10 = list.slice(0, 10).map((it, i) => ({ ...it, brand:it.name, total:it.bio, rank:i+1 }));
     const bks = { ESSE:{f:0,s:0}, JUARA:{f:0,s:0}, 'OTHER TSPM':{f:0,s:0}, WIN:{f:0,s:0}, CLIMAX:{f:0,s:0}, 'OTHER PARTNER':{f:0,s:0} };
     list.forEach(r => { const u = r.name.toUpperCase(), k = u.includes('ESSE')?'ESSE':u.includes('JUARA')?'JUARA':u.includes('WIN')?'WIN':u.includes('CLIMAX')?'CLIMAX':'OTHER TSPM'; bks[k].f += r.firstHalf; bks[k].s += r.secondHalf; });
     const familyGrowthMap = {}; Object.keys(bks).forEach(k => { const d = bks[k].s - bks[k].f; familyGrowthMap[k] = { delta:d, pct:bks[k].f>0?(d/bks[k].f)*100:(bks[k].s>0?100:0) }; });
-    return {
-      topRisingBrand: single ? (t10[0] || null) : (t10.filter(x => x.delta > 0).sort((a, b) => b.delta - a.delta || b.growthPct - a.growthPct)[0] || null),
-      topDecliningBrand: single ? (t10.length > 1 ? t10.at(-1) : null) : (t10.filter(x => x.delta < 0).sort((a, b) => a.delta - b.delta || a.growthPct - b.growthPct)[0] || null),
-      top10SharePct: (t10.reduce((a, b) => a + b.bio, 0) / tot) * 100, familyGrowthMap
-    };
+    return { topRisingBrand:single?(t10[0]||null):(t10.filter(x=>x.delta>0).sort((a,b)=>b.delta-a.delta||b.growthPct-a.growthPct)[0]||null), topDecliningBrand:single?(t10.length>1?t10.at(-1):null):(t10.filter(x=>x.delta<0).sort((a,b)=>a.delta-b.delta||a.growthPct-b.growthPct)[0]||null), top10SharePct:(t10.reduce((a,b)=>a+b.bio,0)/tot)*100, familyGrowthMap };
   }
   function buildActiveFilterContextSummary() {
     const p = [], l = [], mf = srState.multiFilters;
@@ -188,20 +162,19 @@
     const facs = Object.keys(facTot || {}).filter(f => facTot[f] > 0).sort((a, b) => getFacOrder(a) - getFacOrder(b) || facTot[b] - facTot[a]);
     const fams = Object.keys(famTot || {}).filter(fm => famTot[fm] > 0).sort((a, b) => getFamOrder(a) - getFamOrder(b) || famTot[b] - famTot[a]);
     const selCh = srState.multiFilters.ch, chShow = selCh?.size ? ALLOWED_CH_LIST.filter(ch => [...selCh].some(x => normalizeChGroup(x) === ch)) : ALLOWED_CH_LIST;
-    thead.innerHTML = `<tr class="bg-[#1E3A5F] text-[10px] uppercase tracking-wider border-b border-slate-500"><th rowspan="2" style="width:16%;" class="px-2 py-1 border-r border-slate-400 text-left align-middle">Warehouse / CH</th><th colspan="${Math.max(1,facs.length)}" class="px-2 py-0.5 border-r border-slate-400 text-center bg-[#264B77] text-amber-200">Volume Bio by Factory</th><th rowspan="2" style="width:10%;" class="px-2 py-1 border-r border-slate-400 text-right align-middle bg-[#173254] text-amber-300">Total Volume<br/>(Bio)</th><th colspan="${Math.max(1,fams.length)}" class="px-2 py-0.5 border-r border-slate-400 text-center bg-[#2B547E] text-sky-200">Volume Bio by Brand FAM</th><th colspan="${Math.max(1,facs.length)}" class="px-2 py-0.5 text-center bg-[#193354] text-emerald-200">% Contribution by Factory</th></tr><tr class="bg-[#2B547E] text-[10px]">${facs.map(f=>`<th class="px-1.5 py-0.5 border-r border-slate-500 text-right">${f}</th>`).join('')}${fams.map(fm=>`<th class="px-1.5 py-0.5 border-r border-slate-500 text-right">${fm}</th>`).join('')}${facs.map(f=>`<th class="px-1.5 py-0.5 border-r border-slate-600 text-right">% ${f}</th>`).join('')}</tr>`;
+    thead.innerHTML = `<tr class="bg-[#143568] text-[10px] uppercase tracking-wider border-b border-slate-500"><th rowspan="2" style="width:16%;" class="px-2 py-1 border-r border-slate-400 text-left align-middle">Warehouse / CH</th><th colspan="${Math.max(1,facs.length)}" class="px-2 py-0.5 border-r border-slate-400 text-center bg-[#1e4d8e] text-amber-200">Volume Bio by Factory</th><th rowspan="2" style="width:10%;" class="px-2 py-1 border-r border-slate-400 text-right align-middle bg-[#0d274d] text-amber-300">Total Volume<br/>(Bio)</th><th colspan="${Math.max(1,fams.length)}" class="px-2 py-0.5 border-r border-slate-400 text-center bg-[#255ba1] text-sky-200">Volume Bio by Brand FAM</th><th colspan="${Math.max(1,facs.length)}" class="px-2 py-0.5 text-center bg-[#081833] text-emerald-200">% Contribution by Factory</th></tr><tr class="bg-[#1e4d8e] text-[10px]">${facs.map(f=>`<th class="px-1.5 py-0.5 border-r border-slate-500 text-right">${f}</th>`).join('')}${fams.map(fm=>`<th class="px-1.5 py-0.5 border-r border-slate-500 text-right">${fm}</th>`).join('')}${facs.map(f=>`<th class="px-1.5 py-0.5 border-r border-slate-600 text-right">% ${f}</th>`).join('')}</tr>`;
     const flat = [];
     whList.forEach(w => { flat.push({ ...w, rowType:'WH', csvLabel:w.whDisp }); chShow.forEach(ch => flat.push({ whDisp:ch, csvLabel:`${w.whDisp} - ${ch}`, rowType:'WH_CH', chName:ch, ...(w.byCh[ch] || { totalBio:0, byFactory:{}, byFam:{} }) })); });
-    flat.push({ ...grandAcc, rowType:'GRAND', csvLabel:grandAcc.whDisp });
-    chShow.forEach(ch => flat.push({ whDisp:`Total ${ch}`, csvLabel:`TOTAL ALL WH - ${ch}`, rowType:'GRAND_CH', chName:ch, ...(grandAcc.byCh[ch] || { totalBio:0, byFactory:{}, byFam:{} }) }));
+    flat.push({ ...grandAcc, rowType:'GRAND', csvLabel:grandAcc.whDisp }); chShow.forEach(ch => flat.push({ whDisp:`Total ${ch}`, csvLabel:`TOTAL ALL WH - ${ch}`, rowType:'GRAND_CH', chName:ch, ...(grandAcc.byCh[ch] || { totalBio:0, byFactory:{}, byFam:{} }) }));
     srState.summaryExportRows = flat.map(r => { const pf = {}; facs.forEach(f => { pf[f] = r.totalBio > 0 ? ((r.byFactory[f] || 0) / r.totalBio) * 100 : 0; }); return { label:r.csvLabel, totalBio:r.totalBio, byFactory:r.byFactory, byFam:r.byFam, pctFactory:pf }; });
     srState.summaryExportFactories = facs; srState.summaryExportFams = fams;
     const fmtB = v => (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 }), fmtP = v => `${(Number(v) || 0).toFixed(1).replace('.', ',')}%`;
     tbody.innerHTML = flat.map(row => {
       const isG = row.rowType === 'GRAND', isGC = row.rowType === 'GRAND_CH', isWC = row.rowType === 'WH_CH', bCls = (isG || isGC) ? 'border-slate-600' : 'border-slate-300';
-      const rCls = isG ? 'bg-[#0F294A] text-white font-extrabold border-t-2 border-amber-400' : isGC ? 'bg-[#163660] text-slate-100 font-semibold' : isWC ? 'bg-white hover:bg-blue-50/50 text-slate-700 font-semibold' : 'bg-[#E6F0FA] hover:bg-sky-100/80 text-[#1E3A5F] font-extrabold border-t border-slate-300';
+      const rCls = isG ? 'bg-[#081833] text-white font-extrabold border-t-2 border-amber-400' : isGC ? 'bg-[#143568] text-slate-100 font-semibold' : isWC ? 'bg-white hover:bg-blue-50/50 text-slate-700 font-semibold' : 'bg-[#dce6f2] hover:bg-sky-100/80 text-[#16345d] font-extrabold border-t border-slate-300';
       let lbl = row.whDisp, lCls = `px-2 py-0.5 border-r ${bCls} text-left` + (isG ? ' text-amber-300' : '');
-      if (isGC || isWC) { const bg = isGC ? (row.chName==='WS'?'bg-sky-400/20 text-sky-200 border-sky-400/40':'bg-amber-400/20 text-amber-200 border-amber-400/40') : (row.chName==='WS'?'bg-sky-50 text-sky-800 border-sky-300':'bg-slate-100 text-slate-700 border-slate-300'); lCls = `pl-5 pr-2 py-0.5 border-r ${bCls} text-left`; lbl = `<span class="px-1.5 py-0.2 rounded-xs border text-[9.5px] font-bold ${bg}">${row.whDisp}</span>`; }
-      const totBg = isG ? 'text-amber-300 bg-[#173863]' : isGC ? 'text-amber-200' : isWC ? 'text-[#1E3A5F] bg-slate-50 font-bold' : 'text-slate-900 bg-[#D5E6F7] font-extrabold';
+      if (isGC || isWC) { const bg = isGC ? (row.chName==='WS'?'bg-sky-400/20 text-sky-200 border-sky-400/40':'bg-amber-400/20 text-amber-200 border-amber-400/40') : (row.chName==='WS'?'bg-sky-50 text-sky-800 border-sky-300':'bg-slate-100 text-slate-700 border-slate-300'); lCls = `pl-5 pr-2 py-0.5 border-r ${bCls} text-left`; lbl = `<span class="px-1.5 py-0.2 border text-[9.5px] font-bold ${bg}">${row.whDisp}</span>`; }
+      const totBg = isG ? 'text-amber-300 bg-[#0d274d]' : isGC ? 'text-amber-200' : isWC ? 'text-[#16345d] bg-slate-50 font-bold' : 'text-slate-900 bg-[#c7d6ea] font-extrabold';
       return `<tr class="${rCls}"><td class="${lCls}">${lbl}</td>${facs.map(f=>`<td class="px-1.5 py-0.5 border-r ${bCls} text-right font-mono">${fmtB(row.byFactory[f])}</td>`).join('')}<td class="px-2 py-0.5 border-r ${bCls} text-right font-mono ${totBg}">${fmtB(row.totalBio)}</td>${fams.map(fm=>`<td class="px-1.5 py-0.5 border-r ${bCls} text-right font-mono">${fmtB(row.byFam[fm])}</td>`).join('')}${facs.map(f=>`<td class="px-1.5 py-0.5 border-r ${bCls} text-right font-bold ${(isG||isGC)?'text-emerald-300':'text-emerald-700'}">${fmtP(row.totalBio>0?((row.byFactory[f]||0)/row.totalBio)*100:0)}</td>`).join('')}</tr>`;
     }).join('');
     setSummarizeButtonEnabled(true);
@@ -225,7 +198,7 @@
     { label:'FACTORY', width:'5.6%', align:'center', getVal:r => pickField(r,['FACTORY']) }, { label:'FAM', width:'6.6%', align:'center', wrap:true, getVal:r => pickField(r,['FAM']) }
   ];
 
-  const buildMultiSelectHtml = (k, label, hi = false) => `<div class="flex items-center gap-1.5 relative" data-ms-wrap="${k}"><label class="w-20 text-right font-semibold text-slate-700 shrink-0 truncate" title="${label}">${label}</label><div class="relative w-full"><button type="button" id="srMsBtn_${k}" onclick="toggleSrMultiDropdown('${k}',event)" class="w-full px-1.5 py-0.5 ${hi?'bg-[#FFF9DB] border-amber-400 font-bold':'bg-white border-slate-300'} border rounded-xs text-left text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate"><span id="srMsLabel_${k}" class="truncate">ALL</span><span class="text-[8px] text-slate-500 shrink-0">▾</span></button><div id="srMsPanel_${k}" onclick="event.stopPropagation()" class="hidden absolute left-0 mt-0.5 w-56 max-h-64 bg-white border border-slate-400 rounded-xs shadow-xl z-50 flex-col overflow-hidden text-[10px]"><div class="p-1.5 bg-[#E9EEF4] border-b border-slate-300 space-y-1"><input type="text" id="srMsSearch_${k}" oninput="renderSrMultiOptions('${k}')" placeholder="Cari ${label}..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-[10px] focus:outline-none focus:border-blue-500"/><div class="flex items-center justify-between gap-1 text-[9.5px] font-bold"><button type="button" onclick="selectAllSrMulti('${k}',true)" class="px-1.5 py-0.5 bg-[#3A5F85] text-white rounded-xs cursor-pointer">Select All</button><button type="button" onclick="selectAllSrMulti('${k}',false)" class="px-1.5 py-0.5 bg-white border border-slate-300 text-slate-700 rounded-xs cursor-pointer">Clear (ALL)</button></div></div><div id="srMsList_${k}" class="flex-1 overflow-y-auto p-1 space-y-0.5 max-h-44"></div></div></div></div>`;
+  const buildMultiSelectHtml = (k, label, hi = false) => `<div class="flex items-center gap-1.5 relative" data-ms-wrap="${k}"><label class="w-20 text-right font-semibold text-[#16345d] shrink-0 truncate" title="${label}">${label}</label><div class="relative w-full"><button type="button" id="srMsBtn_${k}" onclick="toggleSrMultiDropdown('${k}',event)" class="cr-input w-full px-1.5 py-0.5 ${hi?'bg-[#FFF9DB] font-bold':'bg-white'} text-left text-slate-800 flex items-center justify-between gap-1 cursor-pointer truncate"><span id="srMsLabel_${k}" class="truncate">ALL</span><span class="text-[8px] text-slate-500 shrink-0">▾</span></button><div id="srMsPanel_${k}" onclick="event.stopPropagation()" class="hidden absolute left-0 mt-0.5 w-56 max-h-64 bg-white border border-[#7d93ae] shadow-xl z-50 flex-col overflow-hidden text-[10px]"><div class="p-1.5 bg-[#dce6f2] border-b border-[#7d93ae] space-y-1"><input type="text" id="srMsSearch_${k}" oninput="renderSrMultiOptions('${k}')" placeholder="Cari ${label}..." class="cr-input w-full px-1.5 py-0.5 text-[10px] focus:outline-none focus:border-sky-500"/><div class="flex items-center justify-between gap-1 text-[9.5px] font-bold"><button type="button" onclick="selectAllSrMulti('${k}',true)" class="cr-btn-primary px-1.5 py-0.5">Select All</button><button type="button" onclick="selectAllSrMulti('${k}',false)" class="cr-btn px-1.5 py-0.5">Clear (ALL)</button></div></div><div id="srMsList_${k}" class="flex-1 overflow-y-auto p-1 space-y-0.5 max-h-44"></div></div></div></div>`;
   window.toggleSrMultiDropdown = (k, e) => { if (srState.isBusy) return; e?.stopPropagation(); const p = document.getElementById(`srMsPanel_${k}`), open = p?.classList.contains('hidden'); document.querySelectorAll('[id^="srMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); if (open && p) { p.classList.remove('hidden'); p.classList.add('flex'); window.renderSrMultiOptions(k); setTimeout(() => document.getElementById(`srMsSearch_${k}`)?.focus(), 40); } };
   document.addEventListener('click', e => { if (!e.target.closest('[data-ms-wrap]')) document.querySelectorAll('[id^="srMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); });
   const updateSrMultiLabel = k => { const el = document.getElementById(`srMsLabel_${k}`); if (!el) return; const s = [...(srState.multiFilters[k] || [])]; el.textContent = !s.length ? 'ALL' : s.length === 1 ? s[0] : `${s.length} dipilih (${s[0]}...)`; };
@@ -234,81 +207,78 @@
   window.renderSrMultiOptions = k => {
     const el = document.getElementById(`srMsList_${k}`); if (!el) return;
     const q = (document.getElementById(`srMsSearch_${k}`)?.value || '').trim().toLowerCase(), opts = (srState.optionsCache[k] || []).filter(v => !q || v.toLowerCase().includes(q)), sel = srState.multiFilters[k] || new Set();
-    el.innerHTML = opts.length ? opts.map(v => { const ev = v.replace(/"/g, '&quot;'); return `<label class="flex items-center gap-1.5 px-1.5 py-1 rounded-xs hover:bg-blue-50 cursor-pointer select-none"><input type="checkbox" ${sel.has(v)?'checked':''} onchange="toggleSrMultiOption('${k}',this.value,this.checked)" value="${ev}" class="rounded-xs accent-[#3A5F85]"/><span class="truncate text-slate-700" title="${ev}">${ev}</span></label>`; }).join('') : '<div class="py-2 text-center text-slate-400">Tidak ada opsi tersedia</div>';
+    el.innerHTML = opts.length ? opts.map(v => { const ev = v.replace(/"/g, '&quot;'); return `<label class="flex items-center gap-1.5 px-1.5 py-1 hover:bg-blue-50 cursor-pointer select-none"><input type="checkbox" ${sel.has(v)?'checked':''} onchange="toggleSrMultiOption('${k}',this.value,this.checked)" value="${ev}" class="accent-[#143568]"/><span class="truncate text-slate-700" title="${ev}">${ev}</span></label>`; }).join('') : '<div class="py-2 text-center text-slate-400">Tidak ada opsi tersedia</div>';
   };
 
   function injectSalesReportSection() {
     if (document.getElementById('tab-salesreport')) return;
     const mainEl = document.querySelector('#appShell main') || document.body; mainEl?.classList.add('relative');
     const maxD = srState.latestDataDateIso || getTodayIsoString(), sec = document.createElement('section');
-    sec.id = 'tab-salesreport'; sec.className = 'hidden relative flex-1 flex-col min-w-0 overflow-hidden p-2 gap-1.5 bg-[#F8FAFC]';
+    sec.id = 'tab-salesreport'; sec.className = 'hidden relative flex-1 flex-col min-w-0 overflow-hidden p-2 gap-1.5 bg-[#eef3f8]';
     sec.innerHTML = `
-      <div class="bg-[#E9EEF4] border border-slate-300 rounded-xs px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <span class="text-[11.5px] font-extrabold text-[#2B547E]">📈 Sales Detail View</span>
+      <div class="cr-panel px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <span class="text-[11px] font-extrabold text-[#16345d]">▸ Sales Detail View</span>
         <div class="flex items-center gap-1.5">
-          <button type="button" id="srRepInquiryBtn" onclick="runSalesReportInquiry(false)" class="px-2.5 py-1 bg-[#4A5568] hover:bg-slate-700 text-white border border-slate-500 text-[10.5px] font-bold rounded-xs flex items-center gap-1.5 cursor-pointer shadow-xs"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="15.5" y1="15.5" x2="20.5" y2="20.5"></line></svg><span id="srRepInquiryLabel">Inquiry</span></button>
-          <button type="button" id="srRepSummarizeBtn" disabled onclick="openSalesBioSummaryModal()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs flex items-center gap-1 cursor-not-allowed"><span>∑</span><span>Summarize</span></button>
-          <button type="button" id="srRepExcelBtn" disabled onclick="exportSalesReportCsv()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold rounded-xs cursor-not-allowed">Excel</button>
-          <button type="button" onclick="if(!window.__SR_IS_BUSY__){resetSalesDetailViewState();switchTab('utama');}" class="px-2.5 py-1 bg-[#D96B6B] hover:bg-rose-600 text-white text-[10.5px] font-bold rounded-xs cursor-pointer shadow-xs">Close</button>
+          <button type="button" id="srRepInquiryBtn" onclick="runSalesReportInquiry(false)" class="cr-btn-dark px-2.5 py-1 text-[10.5px] font-bold flex items-center gap-1.5"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="15.5" y1="15.5" x2="20.5" y2="20.5"></line></svg><span id="srRepInquiryLabel">Inquiry</span></button>
+          <button type="button" id="srRepSummarizeBtn" disabled onclick="openSalesBioSummaryModal()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold flex items-center gap-1 cursor-not-allowed"><span>∑</span><span>Summarize</span></button>
+          <button type="button" id="srRepExcelBtn" disabled onclick="exportSalesReportCsv()" class="px-2.5 py-1 bg-slate-200 text-slate-400 border border-slate-300 text-[10.5px] font-bold cursor-not-allowed">Excel</button>
+          <button type="button" onclick="if(!window.__SR_IS_BUSY__){resetSalesDetailViewState();switchTab('utama');}" class="px-2.5 py-1 bg-[#d65a5a] hover:bg-rose-600 text-white text-[10.5px] font-bold cursor-pointer">Close</button>
         </div>
       </div>
-      <div class="bg-[#EDF2F7] border border-slate-300 rounded-xs p-1.5 grid grid-cols-1 md:grid-cols-5 gap-x-2.5 gap-y-1 text-[10.5px] shrink-0">
+      <div class="cr-panel p-1.5 grid grid-cols-1 md:grid-cols-5 gap-x-2.5 gap-y-1 text-[10.5px] shrink-0">
         ${buildMultiSelectHtml('wh','Ws. Name',true)}${buildMultiSelectHtml('region','Region',false)}
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">CUSTOMER</label><input type="text" id="srRepFilterCust" onkeyup="if(event.key==='Enter')runSalesReportInquiry(false)" placeholder="Customer Code..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800"/></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-[#16345d] shrink-0">CUSTOMER</label><input type="text" id="srRepFilterCust" onkeyup="if(event.key==='Enter')runSalesReportInquiry(false)" placeholder="Customer Code..." class="cr-input w-full px-1.5 py-0.5 text-slate-800"/></div>
         ${buildMultiSelectHtml('factory','FACTORY',false)}
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">Start Date</label><input type="date" id="srRepFilterDateFrom" value="" max="${maxD}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800"/></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-[#16345d] shrink-0">Start Date</label><input type="date" id="srRepFilterDateFrom" value="" max="${maxD}" onchange="preloadMonthOptionsOnDateChange()" class="cr-input w-full px-1.5 py-0.5 bg-[#FFF9DB] font-semibold text-slate-800"/></div>
         ${buildMultiSelectHtml('ch','CH',true)}${buildMultiSelectHtml('brand','Brand',false)}
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">COMPANY</label><input type="text" id="srRepFilterCompany" onkeyup="if(event.key==='Enter')runSalesReportInquiry(false)" placeholder="Customer Name..." class="w-full px-1.5 py-0.5 bg-white border border-slate-300 rounded-xs text-slate-800"/></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-[#16345d] shrink-0">COMPANY</label><input type="text" id="srRepFilterCompany" onkeyup="if(event.key==='Enter')runSalesReportInquiry(false)" placeholder="Customer Name..." class="cr-input w-full px-1.5 py-0.5 text-slate-800"/></div>
         ${buildMultiSelectHtml('fam','FAM',false)}
-        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-slate-700 shrink-0">End Date</label><input type="date" id="srRepFilterDateTo" value="" max="${maxD}" onchange="preloadMonthOptionsOnDateChange()" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-amber-400 rounded-xs font-semibold text-slate-800"/></div>
+        <div class="flex items-center gap-1.5"><label class="w-20 text-right font-semibold text-[#16345d] shrink-0">End Date</label><input type="date" id="srRepFilterDateTo" value="" max="${maxD}" onchange="preloadMonthOptionsOnDateChange()" class="cr-input w-full px-1.5 py-0.5 bg-[#FFF9DB] font-semibold text-slate-800"/></div>
       </div>
-      <div class="bg-white border border-slate-300 rounded-md px-2.5 py-1 flex items-center justify-between gap-2 text-[10.5px] shrink-0">
-        <div class="flex items-center gap-2 min-w-0"><button type="button" id="srRepDashToggleBtn" disabled onclick="toggleBioSalesDashboard()" class="px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold rounded-xs flex items-center gap-1 cursor-not-allowed shrink-0"><span>▼</span><span>PLAY</span></button><span class="text-[11px] font-black tracking-wide text-slate-800 uppercase truncate">ANALYTICAL ASSISTANT</span></div>
-        <span id="srRepDashPeriodPill" class="px-2.5 py-0.5 bg-slate-50 border border-slate-200 rounded-sm font-mono font-bold text-[10px] text-slate-600 flex items-center gap-1.5 shrink-0"><span>📅</span><span>Pilih Start Date / End Date lalu klik Inquiry</span></span>
+      <div class="cr-panel px-2.5 py-1 flex items-center justify-between gap-2 text-[10.5px] shrink-0">
+        <div class="flex items-center gap-2 min-w-0"><button type="button" id="srRepDashToggleBtn" disabled onclick="toggleBioSalesDashboard()" class="px-2.5 py-0.5 bg-slate-200 text-slate-400 border border-slate-300 text-[10px] font-extrabold flex items-center gap-1 cursor-not-allowed shrink-0"><span>▼</span><span>PLAY</span></button><span class="text-[11px] font-black tracking-wide text-[#16345d] uppercase truncate">ANALYTICAL ASSISTANT</span></div>
+        <span id="srRepDashPeriodPill" class="cr-input px-2.5 py-0.5 font-mono font-bold text-[10px] text-[#16345d] flex items-center gap-1.5 shrink-0"><span>📅</span><span>Pilih Start Date / End Date lalu klik Inquiry</span></span>
       </div>
-      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] shrink-0">
-        <div class="flex items-center gap-1.5 font-extrabold text-[#2B547E]"><span class="bg-[#3A5F85] text-white px-1 rounded-xs text-[9.5px]">▶</span><span>Sales Detail View</span><span id="srRepShowingLabel" class="ml-1 font-semibold text-slate-600">(0 / 0 rows loaded)</span><span id="srRepProgressiveProgress" class="ml-1 font-semibold text-slate-500 text-[10px]"></span></div>
-        <div class="flex items-center gap-2 ml-auto"><span id="srRepBatchNoticeText" class="text-[10px] font-semibold text-blue-700 hidden xl:inline">※ Data is retrieved upto 100,000 rows. Click "Add Inquiry" if total count is more than 100,000 rows.</span><button type="button" id="srRepAddInquiryBtn" disabled onclick="runSalesReportInquiry(true)" class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-300 text-[10px] font-bold rounded-xs cursor-not-allowed shrink-0">Additional Inquiry (+100.000)</button></div>
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] shrink-0">
+        <div class="flex items-center gap-1.5 font-extrabold text-[#16345d]"><span class="bg-[#143568] text-white px-1 text-[9px]">▶</span><span>Sales Detail View</span><span id="srRepShowingLabel" class="ml-1 font-semibold text-slate-600">(0 / 0 rows loaded)</span><span id="srRepProgressiveProgress" class="ml-1 font-semibold text-slate-500 text-[9.5px]"></span></div>
+        <div class="flex items-center gap-2 ml-auto"><span id="srRepBatchNoticeText" class="text-[9.5px] font-semibold text-[#1d4b8a] hidden xl:inline">※ Data is retrieved upto 100,000 rows.</span><button type="button" id="srRepAddInquiryBtn" disabled onclick="runSalesReportInquiry(true)" class="px-2.5 py-0.5 bg-slate-300 text-slate-500 border border-slate-400 text-[10px] font-bold cursor-not-allowed shrink-0">Additional Inquiry (+100.000)</button></div>
       </div>
-      <div id="srPeriodPromptBox" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;" class="flex-1 min-h-[200px] bg-white border border-dashed border-slate-400 rounded-xs flex flex-col items-center justify-center gap-1.5 text-slate-500 p-6 select-none">
+      <div id="srPeriodPromptBox" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;" class="flex-1 min-h-[200px] bg-white border border-dashed border-[#7d93ae] flex flex-col items-center justify-center gap-1.5 text-slate-500 p-6 select-none">
         <img src="assets/inquiry.gif" alt="Inquiry" onerror="if(!this.dataset.f){this.dataset.f='1';this.src='/assets/inquiry.gif';}else if(this.dataset.f==='1'){this.dataset.f='2';this.src='qmaps/assets/inquiry.gif';}" style="width:150px;max-width:45vw;height:auto;object-fit:contain;margin:0 auto 10px auto;display:block;"/>
-        <span class="text-[12.5px] font-extrabold text-[#2B547E]">📅 Filter Periode Wajib Dipilih</span>
+        <span class="text-[12.5px] font-extrabold text-[#16345d]">📅 Filter Periode Wajib Dipilih</span>
         <span class="text-[11px] max-w-md">Silakan tentukan <b>Start Date / End Date</b> terlebih dahulu, kemudian klik tombol <b>Inquiry</b> untuk menampilkan tabel ringkasan dan rincian penjualan.</span>
       </div>
-      <div id="srDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[150px] bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs">
+      <div id="srDetailSectionWrap" class="hidden relative w-full flex-1 min-h-[150px] bg-white border border-[#7d93ae] overflow-hidden">
         <div id="srRepLoadingOverlay" style="display:none;" class="hidden absolute inset-0 z-30 bg-white/95 flex-col items-center justify-center gap-2.5 px-4">
           <div class="relative w-20 h-20 flex items-center justify-center"><div class="absolute inset-0 rounded-full border-4 border-sky-200/70 border-t-[#0284C7] border-r-[#22C55E] animate-spin"></div><svg viewBox="0 0 100 100" class="w-14 h-14 animate-pulse"><circle cx="50" cy="50" r="44" fill="#0F172A" stroke="#38BDF8" stroke-width="2" stroke-dasharray="10 4 3 4"/><polygon points="35,20 65,20 80,35 80,65 65,80 35,80 20,65 20,35" fill="none" stroke="#0284C7" stroke-width="7" stroke-linejoin="round"/><polygon points="48,50 58,50 86,78 76,86" fill="#22C55E" stroke="#DCFCE7" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
-          <span id="srRepLoadingText" class="text-[11px] font-extrabold text-[#2B547E] tracking-wide">Retrieving Sales Detail...</span>
-          <div class="w-56 space-y-1 text-center"><div class="flex items-center justify-between text-[10px] font-mono font-extrabold"><span id="srRepLoadingRowCounter" class="text-slate-700">0 / 0 rows</span><span id="srRepLoadingPercentText" class="text-[#0284C7]">0%</span></div><div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden border border-slate-300/70"><div id="srRepLoadingProgressBar" class="h-full bg-gradient-to-r from-[#0284C7] to-[#22C55E]" style="width:0%;"></div></div></div>
+          <span id="srRepLoadingText" class="text-[11px] font-extrabold text-[#16345d] tracking-wide">Retrieving Sales Detail...</span>
+          <div class="w-56 space-y-1 text-center"><div class="flex items-center justify-between text-[10px] font-mono font-extrabold"><span id="srRepLoadingRowCounter" class="text-slate-700">0 / 0 rows</span><span id="srRepLoadingPercentText" class="text-[#0284C7]">0%</span></div><div class="w-full h-1.5 bg-slate-200 overflow-hidden border border-slate-300/70"><div id="srRepLoadingProgressBar" class="h-full bg-gradient-to-r from-[#0284C7] to-[#22C55E]" style="width:0%;"></div></div></div>
         </div>
-        <div id="srRepTableScrollWrap" onscroll="onSrVirtualTableScroll()" class="w-full h-full overflow-x-auto lg:overflow-x-hidden overflow-y-auto"><table class="w-full table-fixed border-collapse text-[10px]"><thead id="srRepTableHead" class="sticky top-0 z-10 bg-[#D9E2EC] text-[#1E3A5F] font-extrabold border-b border-slate-300 select-none"></thead><tbody id="srRepTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody></table></div>
+        <div id="srRepTableScrollWrap" onscroll="onSrVirtualTableScroll()" class="w-full h-full overflow-auto"><table class="w-full table-fixed border-collapse text-[10px]"><thead id="srRepTableHead" class="sticky top-0 z-10 font-extrabold select-none"></thead><tbody id="srRepTableBody" class="divide-y divide-slate-200 text-slate-700"></tbody></table></div>
       </div>
-      <div id="srBioSummaryModal" onclick="closeSalesBioSummaryModal()" class="hidden fixed inset-0 z-[120] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4"><div onclick="event.stopPropagation()" class="w-full max-w-[1280px] max-h-[85vh] bg-white border border-slate-400 rounded-md shadow-2xl overflow-hidden flex flex-col"><div class="px-3 py-2 bg-[#1E3A5F] text-white flex items-center justify-between gap-2 shrink-0"><div class="flex items-center gap-2 font-extrabold text-[11.5px]"><span>∑</span><span>Summarize — Volume Bio by Warehouse & Channel</span></div><button type="button" onclick="closeSalesBioSummaryModal()" class="w-6 h-6 rounded bg-white/15 hover:bg-rose-500 text-white text-xs font-bold flex items-center justify-center cursor-pointer">✕</button></div><div class="p-2.5 overflow-auto bg-[#F8FAFC]"><div class="w-full bg-white border border-slate-400 rounded-xs overflow-hidden shadow-xs"><div class="w-full overflow-x-auto"><table class="w-full table-fixed border-collapse text-[10.5px]"><thead id="srBioSummaryHead" class="bg-[#2B547E] text-white font-extrabold border-b border-slate-300 select-none"></thead><tbody id="srBioSummaryBody" class="divide-y divide-slate-200 text-slate-800"></tbody></table></div></div></div></div></div>
+      <div id="srBioSummaryModal" onclick="closeSalesBioSummaryModal()" class="hidden fixed inset-0 z-[120] bg-slate-950/60 backdrop-blur-[2px] items-center justify-center p-4"><div onclick="event.stopPropagation()" class="cr-panel w-full max-w-[1280px] max-h-[85vh] overflow-hidden flex flex-col"><div class="cr-bar px-3 py-2 flex items-center justify-between gap-2 shrink-0"><div class="flex items-center gap-2 font-extrabold text-[11.5px]"><span>∑</span><span>Summarize — Volume Bio by Warehouse & Channel</span></div><button type="button" onclick="closeSalesBioSummaryModal()" class="w-6 h-6 bg-white/15 hover:bg-rose-500 text-white text-xs font-bold flex items-center justify-center cursor-pointer">✕</button></div><div class="p-2.5 overflow-auto bg-[#eef3f8]"><div class="w-full bg-white border border-[#7d93ae] overflow-auto"><table class="w-full table-fixed border-collapse text-[10.5px]"><thead id="srBioSummaryHead" class="font-extrabold select-none"></thead><tbody id="srBioSummaryBody" class="divide-y divide-slate-200 text-slate-800"></tbody></table></div></div></div></div>
       <div id="srPageLockOverlay" class="hidden absolute inset-0 z-[100] bg-slate-900/10 cursor-wait"></div>`;
     mainEl.appendChild(sec);
-    const th = document.getElementById('srRepTableHead'); if (th) th.innerHTML = `<tr>${TABLE_COLUMNS.map(c => `<th style="width:${c.width};text-align:${c.align};" class="px-1 py-1 border-r border-slate-300 whitespace-normal break-words leading-tight text-[9.5px]">${c.label}</th>`).join('')}</tr>`;
+    const th = document.getElementById('srRepTableHead'); if (th) th.innerHTML = `<tr>${TABLE_COLUMNS.map(c => `<th style="width:${c.width};text-align:${c.align};" class="px-1 py-1 whitespace-normal break-words leading-tight text-[9.5px]">${c.label}</th>`).join('')}</tr>`;
     ensureWakeupAudioEl();
   }
 
-  function buildRowHtml(r, idx) {
+  function buildRowHtml(r) {
     let cells = '';
     for (let i = 0; i < TABLE_COLUMNS.length; i++) {
       const c = TABLE_COLUMNS[i]; let v = c.getVal(r);
-      if (c.isCurrency) v = 'Rp ' + (Number(v) || 0).toLocaleString('id-ID');
-      else if (c.isNum) v = (Number(v) || 0).toLocaleString('id-ID');
-      else if (c.isBio) v = (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 });
-      cells += `<td style="width:${c.width};text-align:${c.align};" class="px-1 py-0.5 border-r border-slate-200 ${c.wrap?'whitespace-normal break-words leading-tight':'whitespace-nowrap'} ${c.bold?'font-bold text-slate-900':''}" title="${v}">${v}</td>`;
+      if (c.isCurrency) v = 'Rp ' + (Number(v) || 0).toLocaleString('id-ID'); else if (c.isNum) v = (Number(v) || 0).toLocaleString('id-ID'); else if (c.isBio) v = (Number(v) || 0).toLocaleString('id-ID', { minimumFractionDigits:2, maximumFractionDigits:2 });
+      cells += `<td style="width:${c.width};text-align:${c.align};" class="px-1 py-0.5 ${c.wrap?'whitespace-normal break-words leading-tight':'whitespace-nowrap'} ${c.bold?'font-bold text-slate-900':''}" title="${v}">${v}</td>`;
     }
-    return `<tr class="${idx % 2 ? 'bg-slate-50/70' : 'bg-white'} hover:bg-blue-50/70">${cells}</tr>`;
+    return `<tr>${cells}</tr>`;
   }
-  const updateProgressiveLabel = () => { const el = document.getElementById('srRepProgressiveProgress'); if (el) el.textContent = (!srState.hasQueried || !srState.loadedCount) ? '' : srState.renderedCount < srState.loadedCount ? `• Tergambar ${srState.renderedCount.toLocaleString('id-ID')} dari ${srState.loadedCount.toLocaleString('id-ID')} baris (scroll ke bawah untuk memuat lanjutan)` : `• Seluruh ${srState.loadedCount.toLocaleString('id-ID')} baris telah tergambar`; };
+  const updateProgressiveLabel = () => { const el = document.getElementById('srRepProgressiveProgress'); if (el) el.textContent = (!srState.hasQueried || !srState.loadedCount) ? '' : srState.renderedCount < srState.loadedCount ? `• Tergambar ${srState.renderedCount.toLocaleString('id-ID')} dari ${srState.loadedCount.toLocaleString('id-ID')} baris` : `• Seluruh ${srState.loadedCount.toLocaleString('id-ID')} baris telah tergambar`; };
   function appendNextSalesBatch(reset = false) {
-    const tb = document.getElementById('srRepTableBody'); if (!tb) return;
-    if (reset) { tb.innerHTML = ''; srState.renderedCount = 0; }
+    const tb = document.getElementById('srRepTableBody'); if (!tb) return; if (reset) { tb.innerHTML = ''; srState.renderedCount = 0; }
     if (srState.loadedCount <= 0) { if (srState.hasQueried) tb.innerHTML = `<tr><td colspan="${TABLE_COLUMNS.length}" class="py-10 text-center text-slate-400 font-semibold">Tidak ada data di qmaps-server maupun Arsip R2 pada rentang tanggal/filter yang dipilih.</td></tr>`; return updateProgressiveLabel(); }
     if (srState.renderedCount >= srState.loadedCount) return updateProgressiveLabel();
     const end = Math.min(srState.loadedCount, srState.renderedCount + BATCH_RENDER_SIZE); let html = '';
-    for (let i = srState.renderedCount; i < end; i++) html += buildRowHtml(srState.filteredRecords[i], i);
+    for (let i = srState.renderedCount; i < end; i++) html += buildRowHtml(srState.filteredRecords[i]);
     tb.insertAdjacentHTML('beforeend', html); srState.renderedCount = end; updateProgressiveLabel();
   }
   window.onSrVirtualTableScroll = () => { if (!srState.isBusy && srState.hasQueried && srState.renderedCount < srState.loadedCount) { const w = document.getElementById('srRepTableScrollWrap'); if (w && w.scrollTop + w.clientHeight >= w.scrollHeight - 120) appendNextSalesBatch(false); } };
@@ -325,11 +295,8 @@
     const s = { wh:new Set(), ch:new Set(ALLOWED_CH_LIST), region:new Set(), factory:new Set(), brand:new Set(), fam:new Set() };
     for (let i = 0; i < records.length; i++) {
       const r = records[i], w = r._whProper || formatProperWh(r['Ws. Name']);
-      if (w && w !== '-' && w !== 'KA_Wh') s.wh.add(w);
-      if (r['Region'] && r['Region'] !== '-') s.region.add(String(r['Region']).trim());
-      if (r['FACTORY'] && r['FACTORY'] !== '-') s.factory.add(String(r['FACTORY']).trim());
-      if (r['Brand'] && r['Brand'] !== '-') s.brand.add(String(r['Brand']).trim());
-      if (r['FAM'] && r['FAM'] !== '-') s.fam.add(String(r['FAM']).trim());
+      if (w && w !== '-' && w !== 'KA_Wh') s.wh.add(w); if (r['Region'] && r['Region'] !== '-') s.region.add(String(r['Region']).trim());
+      if (r['FACTORY'] && r['FACTORY'] !== '-') s.factory.add(String(r['FACTORY']).trim()); if (r['Brand'] && r['Brand'] !== '-') s.brand.add(String(r['Brand']).trim()); if (r['FAM'] && r['FAM'] !== '-') s.fam.add(String(r['FAM']).trim());
     }
     srState.optionsCache.wh = [...s.wh].sort(compareWh); srState.optionsCache.ch = ALLOWED_CH_LIST;
     ['region','factory','brand','fam'].forEach(k => { srState.optionsCache[k] = [...s[k]].sort(); });
@@ -338,14 +305,12 @@
   async function ensureProductMapLoaded() {
     if (__productMapCache && Object.keys(__productMapCache).length) return __productMapCache;
     const map = {}, ingest = raw => {
-      if (!raw || typeof raw !== 'object') return;
-      const list = Array.isArray(raw) ? raw : (raw.rows || raw.data || raw.records || raw.items || null);
+      if (!raw || typeof raw !== 'object') return; const list = Array.isArray(raw) ? raw : (raw.rows || raw.data || raw.records || raw.items || null);
       if (Array.isArray(list)) list.forEach(p => { const code = String(p?.['Prod. Code'] || p?.prod_code || '').trim().toUpperCase(); if (code) map[code] = { brand:String(p['Prod. Name'] || p.prod_name || p.brand || '').trim(), stick:Number(String(p['Stick'] ?? p.stick ?? p.sticks ?? '0').replace(/,/g, '').trim()) || 0, factory:String(p['FACTORY'] || p.factory || '').trim(), fam:String(p['FAM'] || p.fam || '').trim() }; });
       else Object.entries(raw).forEach(([k, m]) => { const code = String(k || '').trim().toUpperCase(); if (m && typeof m === 'object' && !Array.isArray(m) && code && !['RECORDS','DATA','ITEMS','ROWS','COLUMNS','HEADERS','META','UPDATEDAT','VERSION'].includes(code)) map[code] = { brand:String(m.brand ?? m['Prod. Name'] ?? m.prod_name ?? '').trim(), stick:Number(String(m.sticks ?? m['Stick'] ?? m.stick ?? '0').replace(/,/g, '').trim()) || 0, factory:String(m.factory ?? m['FACTORY'] ?? '').trim(), fam:String(m.fam ?? m['FAM'] ?? '').trim() }; });
     };
     try { const r = await fetch('/api/product_detail', { cache:'no-store' }); if (r.ok) ingest(await r.json()); } catch (_) {}
-    if (Object.keys(map).length) __productMapCache = map;
-    return map;
+    if (Object.keys(map).length) __productMapCache = map; return map;
   }
 
   function mapR2RowToUi(raw, pMap) {
@@ -366,18 +331,13 @@
     while (true) {
       let res = null, lastErr = '';
       for (let a = 0; a < 3; a++) {
-        try {
-          res = await fetch(`${SALES_API_URL}?date_from=${encodeURIComponent(dateFrom)}&date_to=${encodeURIComponent(dateTo)}&limit=${limit}&offset=${offset}${offset === 0 ? '&include_total=1' : ''}&_t=${Date.now()}`, { cache:'no-store' });
-          if (res.ok) break; lastErr = `HTTP ${res.status}`;
-        } catch (e) { lastErr = e.message || 'Network error'; }
-        await new Promise(r => setTimeout(r, 400 * (a + 1)));
+        try { res = await fetch(`${SALES_API_URL}?date_from=${encodeURIComponent(dateFrom)}&date_to=${encodeURIComponent(dateTo)}&limit=${limit}&offset=${offset}${offset === 0 ? '&include_total=1' : ''}&_t=${Date.now()}`, { cache:'no-store' }); if (res.ok) break; lastErr = `HTTP ${res.status}`; }
+        catch (e) { lastErr = e.message || 'Network error'; } await new Promise(r => setTimeout(r, 400 * (a + 1)));
       }
       if (!res || !res.ok) throw new Error(`Gagal memuat ${dateFrom} s/d ${dateTo} (offset ${offset}): ${lastErr}`);
-      const j = await res.json(), arr = Array.isArray(j.rows) ? j.rows : [];
-      if (offset === 0 && j.total != null) total = Number(j.total);
+      const j = await res.json(), arr = Array.isArray(j.rows) ? j.rows : []; if (offset === 0 && j.total != null) total = Number(j.total);
       for (let i = 0; i < arr.length; i++) { const n = normalizeRow(arr[i], RAW_HEADERS_12, expMo); if (n) rows.push(n); }
-      offset += arr.length;
-      if (arr.length < limit || (total !== null && offset >= total)) break;
+      offset += arr.length; if (arr.length < limit || (total !== null && offset >= total)) break;
     }
     return rows;
   }
@@ -390,18 +350,10 @@
       try {
         if (mk < curYm) { const r2 = await fetchSingleMonthFromR2(mk, expMo); if (r2.ok && r2.rows.length) { srState.monthCache[mk] = r2.rows; return r2.rows; } }
         const lastDay = new Date(yy, mm, 0).getDate();
-        for (let d = 1; d <= lastDay; d += 7) {
-          const part = await fetchRangeChunkFromD1(`${mk}-${String(d).padStart(2,'0')}`, `${mk}-${String(Math.min(d + 6, lastDay)).padStart(2,'0')}`, expMo);
-          rows.push(...part);
-        }
+        for (let d = 1; d <= lastDay; d += 7) rows.push(...await fetchRangeChunkFromD1(`${mk}-${String(d).padStart(2,'0')}`, `${mk}-${String(Math.min(d + 6, lastDay)).padStart(2,'0')}`, expMo));
         if (!rows.length && mk >= curYm) { const r2 = await fetchSingleMonthFromR2(mk, expMo); if (r2.ok && r2.rows.length) rows.push(...r2.rows); }
-        if (rows.length) srState.monthCache[mk] = rows; else delete srState.monthCache[mk];
-        return rows;
-      } catch (e) {
-        delete srState.monthCache[mk]; console.error(`[SalesDetail] Gagal memuat bulan ${mk}:`, e);
-        if (typeof showToast === 'function') showToast(e.message, 'error');
-        return rows;
-      }
+        if (rows.length) srState.monthCache[mk] = rows; else delete srState.monthCache[mk]; return rows;
+      } catch (e) { delete srState.monthCache[mk]; console.error(`[SalesDetail] Gagal memuat bulan ${mk}:`, e); if (typeof showToast === 'function') showToast(e.message, 'error'); return rows; }
     })();
     __monthInflight[mk] = job; try { return await job; } finally { delete __monthInflight[mk]; }
   }
@@ -414,8 +366,7 @@
 
   async function fetchMonthlyRecordsForRange(f, t, upd = false, skipOpts = false, force = false) {
     const keys = getMonthKeysInRange(f, t); if (!keys.length) return [];
-    const curYm = getCurrentYmWitaClient(); if (upd) setRetrieveProgress(25, 0, 0, `Memuat ${keys.length} bulan (qmaps-server / R2 Archive)...`);
-    let done = 0;
+    const curYm = getCurrentYmWitaClient(); if (upd) setRetrieveProgress(25, 0, 0, `Memuat ${keys.length} bulan (qmaps-server / R2 Archive)...`); let done = 0;
     const chunks = await Promise.all(keys.map(async mk => { const r = await fetchSingleMonthFromD1(mk, force); done++; if (upd) setRetrieveProgress(Math.round(25 + (done / keys.length) * 45), 0, 0, `Loaded ${done}/${keys.length} bulan (${mk} • ${mk < curYm ? 'R2' : 'qmaps-server'})...`); return r; }));
     const out = []; for (let i = 0; i < chunks.length; i++) for (let j = 0; j < chunks[i].length; j++) out.push(chunks[i][j]);
     if (!skipOpts) rebuildChecklistOptions(out); return out;
@@ -454,8 +405,8 @@
     setRetrieveProgress(10, 0, 0, 'Retrieving Sales Detail...'); await new Promise(r => requestAnimationFrame(r));
     try {
       if (appendMore) {
-        const next = Math.min(srState.filteredRecords.length, srState.loadedCount + srState.pageSize);
-        srState.loadedCount = next; setRetrieveProgress(90, next, srState.filteredRecords.length, 'Rendering Table...'); await new Promise(r => requestAnimationFrame(r));
+        const next = Math.min(srState.filteredRecords.length, srState.loadedCount + srState.pageSize); srState.loadedCount = next;
+        setRetrieveProgress(90, next, srState.filteredRecords.length, 'Rendering Table...'); await new Promise(r => requestAnimationFrame(r));
         updateTableHeaderStatusAndRender(false, () => { setRetrieveProgress(100, next, srState.filteredRecords.length, 'Data Retrieved!'); window.__SR_IS_BUSY__ = false; showLoadingOverlay(false); requestAnimationFrame(playRetrieveDoneWakeup); });
         return;
       }
@@ -504,8 +455,7 @@
         srState.comparisonCache[ck] = { mtdTargetMonthBio, periodSameLyBio, ytdBio, ytdLastYearBio };
       }
       const eomProj = window.QmapsPredictiveEngine?.calculateEomProjection ? window.QmapsPredictiveEngine.calculateEomProjection(dateTo, mtdTargetMonthBio, dailyBioMap) : (() => { const { wdCount:totalWD } = countWorkingDaysMonToSat(tY, tM, null), { wdCount:elapsedWD } = countWorkingDaysMonToSat(tY, tM, tD), avg = mtdTargetMonthBio / Math.max(1, elapsedWD); return { monthName:`${MONTH_NAMES_ID[tM-1]} ${tY}`, elapsedWD, totalWD, remainingWD:Math.max(0, totalWD - elapsedWD), isFullMonth:elapsedWD >= totalWD, mtdBio:mtdTargetMonthBio, avgPerWd:avg, projectedBio:elapsedWD >= totalWD ? mtdTargetMonthBio : avg * totalWD }; })();
-      const totalMatched = srState.filteredRecords.length, initCount = Math.min(totalMatched, srState.pageSize);
-      setRetrieveProgress(100, initCount, totalMatched, 'Data Retrieved!');
+      const totalMatched = srState.filteredRecords.length, initCount = Math.min(totalMatched, srState.pageSize); setRetrieveProgress(100, initCount, totalMatched, 'Data Retrieved!');
       srState.lastMetrics = { sumBio, sumPack, sumAmt, uniqueCount:prodSet.size, sumTspm, sumPartner, sumEsse, sumJuara, sumOtherTspm, sumWin, sumClimax, sumOtherPartner, dailyBioMap, whDailyBioMap:wD, dateFrom, dateTo, totalRows:totalMatched, periodSameLyBio, ytdBio, ytdLastYearBio, ytdYear, ytdPrevYear, eomProj, topRisingBrand, topDecliningBrand, top10SharePct, familyGrowthMap, chList, regionList, whList, allBrandList, famList, regWsList, regNonWsList, whBrandFamList, filterInfo:buildActiveFilterContextSummary() };
       window.QmapsAnalyticalAssistant?.updateMetrics(srState.lastMetrics); srState.loadedCount = initCount;
       updateTableHeaderStatusAndRender(true, () => { window.__SR_IS_BUSY__ = false; showLoadingOverlay(false); requestAnimationFrame(playRetrieveDoneWakeup); });

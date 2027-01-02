@@ -1,4 +1,3 @@
-
 import { jsonWithCors, isAuthorizedAdmin, normKey, toSalesNumber } from "../utils.js";
 import { ensureStockReservationTable, ensureDepStockWeeklyTable, ensureProgramDetailTable, getProgramDetailQtyColIndex, syncRealizationFromProgramDetail } from "../db.js";
 
@@ -68,6 +67,19 @@ export async function handleStockReservation(request, env, url, p, m) {
       }
       let realizationSync = null; try { realizationSync = await syncRealizationFromProgramDetail(env); } catch (_) {}
       return jsonWithCors({ ok:true, success:true, id, realizationSync });
+    } catch (e) { return jsonWithCors({ ok:false, success:false, message:e.message }, 500); }
+  }
+
+  if (isSrItem && m === "DELETE") {
+    try {
+      if (!isAuthorizedAdmin(request, env)) return jsonWithCors({ ok:false, success:false, message:"Unauthorized" }, 401);
+      await ensureStockReservationTable(env);
+      const id = Number(p.replace(/^\/api\/(stock_reservation|stock-reservation)\//, "").trim());
+      if (!id) return jsonWithCors({ ok:false, success:false, message:"ID tidak valid." }, 400);
+      const res = await env.DB.prepare("DELETE FROM stock_reservation WHERE id=?").bind(id).run();
+      if (!res.meta?.changes) return jsonWithCors({ ok:false, success:false, message:"Data tidak ditemukan." }, 404);
+      let realizationSync = null; try { realizationSync = await syncRealizationFromProgramDetail(env); } catch (_) {}
+      return jsonWithCors({ ok:true, success:true, deleted:res.meta.changes, id, realizationSync });
     } catch (e) { return jsonWithCors({ ok:false, success:false, message:e.message }, 500); }
   }
 

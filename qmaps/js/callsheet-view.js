@@ -1,11 +1,11 @@
 // =========================================================================
-// QMAPS MODULE: CALLSHEET (CUST_DETAIL + WS. NAME + CHECKLIST PERIOD MMM-YYYY)
+// QMAPS MODULE: CALLSHEET (CUST_DETAIL + CITY/CYCLE + ACTIVE + BRAND FOCUS)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_CALLSHEET_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
-  const K_CFG = 'qm_cs_cfg_v3', K_DATA = 'qm_cs_entries_v3';
+  const K_CFG = 'qm_cs_cfg_v4', K_DATA = 'qm_cs_entries_v4';
   const MONS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   const $ = id => document.getElementById(id);
@@ -28,19 +28,22 @@
       { id:'cm', label:'CM', target:1, unit:'Call', on:true },
       { id:'ec', label:'EC', target:1, unit:'Call', on:true }
     ],
+    brandFocus: [],
     breakdowns: ['Target Harian', 'Target Bulanan']
   });
   const loadCfg = () => {
     try {
       const v = JSON.parse(localStorage.getItem(K_CFG) || 'null');
-      return v && Array.isArray(v.extraCols) ? { ...defCfg(), ...v, periods: Array.isArray(v.periods) && v.periods.length ? v.periods : [curLabel] } : defCfg();
+      return v && Array.isArray(v.extraCols)
+        ? { ...defCfg(), ...v, periods: Array.isArray(v.periods) && v.periods.length ? v.periods : [curLabel], brandFocus: Array.isArray(v.brandFocus) ? v.brandFocus : [] }
+        : defCfg();
     } catch { return defCfg(); }
   };
   const saveCfg = c => { try { localStorage.setItem(K_CFG, JSON.stringify(c)); } catch {} };
   const loadEntries = () => { try { return JSON.parse(localStorage.getItem(K_DATA) || '{}'); } catch { return {}; } };
   const saveEntries = d => { try { localStorage.setItem(K_DATA, JSON.stringify(d)); } catch {} };
 
-  let cfg = loadCfg(), entries = loadEntries(), rows = [], filtered = [];
+  let cfg = loadCfg(), entries = loadEntries(), rows = [], filtered = [], brandsLoaded = false;
   const pKey = () => cfg.periods.slice().sort().join('_') || curLabel;
   const pText = () => cfg.periods.length === 1 ? cfg.periods[0] : cfg.periods.length === PERIOD_OPTS.length ? 'ALL PERIODE' : `${cfg.periods.length} Periode`;
   const getVal = (custId, colId, field, fb = 0) => entries[pKey()]?.[custId]?.[colId]?.[field] ?? fb;
@@ -49,6 +52,7 @@
     entries[pk][custId][colId] = entries[pk][custId][colId] || {};
     entries[pk][custId][colId][field] = Number(val) || 0; saveEntries(entries);
   };
+  const isTruthy = v => v === true || v === 1 || /^(1|true|yes|y|active|aktif|on)$/i.test(String(v ?? '').trim());
 
   function ensureSection() {
     let sec = $('tab-callsheet');
@@ -74,7 +78,7 @@
           <div><label class="block text-[9px] font-bold text-[#1c3557]">BREAKDOWN</label><select id="csBd" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"></select></div>
           <div><label class="block text-[9px] font-bold text-[#1c3557]">WH</label><select id="csWh" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
           <div><label class="block text-[9px] font-bold text-[#1c3557]">REGION</label><select id="csReg" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">CARI OUTLET</label><input id="csQ" type="text" placeholder="Customer / Company..." class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"></div>
+          <div><label class="block text-[9px] font-bold text-[#1c3557]">CARI OUTLET</label><input id="csQ" type="text" placeholder="Customer / Company / City..." class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"></div>
         </div>
         <div id="csSummary" class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-bold text-[#16345d] shrink-0"></div>
         <div class="relative flex-1 min-h-0 bg-white border border-[#9eb1c8] rounded-xs overflow-hidden">
@@ -88,10 +92,17 @@
       </section>
       <div id="csCfgModal" class="hidden fixed inset-0 z-[9995] bg-slate-950/55 flex items-center justify-center p-3">
         <div class="w-full max-w-lg bg-white border border-[#7c98ba] rounded-xs shadow-2xl overflow-hidden text-[10.5px]">
-          <div class="bg-[#1d4b8a] text-white px-3 py-2 flex items-center justify-between font-bold"><span>⚙ Setting Kolom Tambahan &amp; Target Breakdown</span><button type="button" id="csCfgClose" class="cursor-pointer">✕</button></div>
-          <div class="p-3 space-y-2.5 max-h-[75vh] overflow-y-auto">
-            <div class="flex items-center justify-between gap-2"><span class="font-bold text-[#16345d]">Daftar Kolom KPI (Volume / Distribusi / CM / EC / Custom)</span><button type="button" id="csAddCol" class="sap-btn px-2 py-0.5 text-[9.5px] font-bold rounded-xs cursor-pointer">+ Tambah Kolom</button></div>
-            <div id="csColList" class="space-y-1.5"></div>
+          <div class="bg-[#1d4b8a] text-white px-3 py-2 flex items-center justify-between font-bold"><span>⚙ Setting Kolom KPI, Brand Focus &amp; Target Breakdown</span><button type="button" id="csCfgClose" class="cursor-pointer">✕</button></div>
+          <div class="p-3 space-y-3 max-h-[75vh] overflow-y-auto">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1.5"><span class="font-bold text-[#16345d]">Daftar Kolom KPI (Volume / Distribusi / CM / EC / Custom)</span><button type="button" id="csAddCol" class="sap-btn px-2 py-0.5 text-[9.5px] font-bold rounded-xs cursor-pointer">+ Tambah Kolom</button></div>
+              <div id="csColList" class="space-y-1.5"></div>
+            </div>
+            <div class="border-t pt-2">
+              <div class="flex items-center justify-between gap-2 mb-1.5"><span class="font-bold text-[#16345d]">Dist Brand Focus (centang untuk tampilkan kolom)</span><button type="button" id="csSyncBrandBtn" class="sap-btn px-2 py-0.5 text-[9.5px] font-bold rounded-xs cursor-pointer">↻ Tarik Brand</button></div>
+              <div class="flex gap-1 mb-1.5"><input id="csNewBrand" type="text" placeholder="Tambah nama brand manual..." class="flex-1 px-2 py-0.5 border border-[#9eb1c8] rounded-xs"><button type="button" id="csAddBrand" class="px-2 py-0.5 bg-[#1d4b8a] text-white font-bold rounded-xs cursor-pointer">+ Brand</button></div>
+              <div id="csBrandList" class="grid grid-cols-2 gap-1 max-h-36 overflow-y-auto p-1 bg-[#f8fafc] border border-[#cbd5e1] rounded-xs"></div>
+            </div>
             <div class="border-t pt-2"><label class="block font-bold text-[#16345d] mb-1">Target Breakdown (pisahkan koma)</label><input id="csBdInput" class="w-full px-2 py-1 border border-[#9eb1c8] rounded-xs" placeholder="Target Harian, Target Mingguan, Target Bulanan"></div>
           </div>
           <div class="bg-[#f4f7fb] border-t px-3 py-2 flex justify-end gap-2"><button type="button" id="csCfgSave" class="px-3 py-1 bg-[#1d4b8a] text-white font-bold rounded-xs cursor-pointer">Simpan Setting</button></div>
@@ -105,6 +116,12 @@
     $('csCfgBtn').onclick = openCfgModal;
     $('csCfgClose').onclick = () => $('csCfgModal').classList.add('hidden');
     $('csAddCol').onclick = () => { cfg.extraCols.push({ id:'c'+Date.now(), label:'KPI '+(cfg.extraCols.length+1), target:0, unit:'', on:true }); renderCfgCols(); };
+    $('csSyncBrandBtn').onclick = () => loadBrandsFromApi(true);
+    $('csAddBrand').onclick = () => {
+      const nm = ($('csNewBrand').value || '').trim(); if (!nm) return;
+      if (!cfg.brandFocus.some(b => b.name.toLowerCase() === nm.toLowerCase())) cfg.brandFocus.push({ id:'b'+Date.now(), name:nm, on:true });
+      $('csNewBrand').value = ''; renderCfgBrands();
+    };
     $('csCfgSave').onclick = saveCfgModal;
     $('csExpBtn').onclick = exportCsv;
     $('csBd').onchange = () => { cfg.targetMode = $('csBd').value; saveCfg(cfg); renderTable(); };
@@ -140,7 +157,37 @@
     $('csColList').querySelectorAll('[data-ci]').forEach(el => el.oninput = () => { const c = cfg.extraCols[el.dataset.ci], f = el.dataset.f; c[f] = f === 'on' ? el.checked : f === 'target' ? (Number(el.value) || 0) : el.value; });
     $('csColList').querySelectorAll('[data-del]').forEach(el => el.onclick = () => { cfg.extraCols.splice(Number(el.dataset.del), 1); renderCfgCols(); });
   }
-  function openCfgModal() { renderCfgCols(); $('csBdInput').value = cfg.breakdowns.join(', '); $('csCfgModal').classList.remove('hidden'); }
+
+  function renderCfgBrands() {
+    const el = $('csBrandList'); if (!el) return;
+    if (!cfg.brandFocus.length) { el.innerHTML = `<div class="col-span-2 text-center text-slate-400 py-2">Belum ada brand. Klik "↻ Tarik Brand" atau tambah manual.</div>`; return; }
+    el.innerHTML = cfg.brandFocus.map((b, i) => `
+      <div class="flex items-center justify-between gap-1 px-1.5 py-0.5 bg-white border border-slate-200 rounded-xs">
+        <label class="flex items-center gap-1.5 min-w-0 cursor-pointer flex-1"><input type="checkbox" data-bi="${i}" ${b.on ? 'checked' : ''}><span class="truncate font-semibold">${esc(b.name)}</span></label>
+        <button type="button" data-bdel="${i}" class="text-rose-600 font-bold cursor-pointer px-1">✕</button>
+      </div>`).join('');
+    el.querySelectorAll('[data-bi]').forEach(cb => cb.onchange = () => { cfg.brandFocus[cb.dataset.bi].on = cb.checked; });
+    el.querySelectorAll('[data-bdel]').forEach(btn => btn.onclick = () => { cfg.brandFocus.splice(Number(btn.dataset.bdel), 1); renderCfgBrands(); });
+  }
+
+  async function loadBrandsFromApi(showMsg = false) {
+    try {
+      const r = await fetch(`${API_BASE}/api/product_detail?_t=${Date.now()}`, { cache:'no-store' });
+      const j = await r.json().catch(() => ({}));
+      const list = Array.isArray(j) ? j : (j.rows || j.data || []);
+      const names = [...new Set(list.map(p => String(p.prod_name || p['Prod. Name'] || p.brand || p.prod_code || '').trim()).filter(Boolean))].sort();
+      let added = 0;
+      names.forEach(nm => { if (!cfg.brandFocus.some(b => b.name.toLowerCase() === nm.toLowerCase())) { cfg.brandFocus.push({ id: 'b_' + nm.toLowerCase().replace(/[^a-z0-9]+/g, '_'), name: nm, on: false }); added++; } });
+      brandsLoaded = true; saveCfg(cfg); renderCfgBrands();
+      if (showMsg) window.showToast?.(`Brand diperbarui (+${added} baru)`, 'success');
+    } catch { if (showMsg) window.showToast?.('Gagal tarik daftar brand', 'warning'); }
+  }
+
+  function openCfgModal() {
+    renderCfgCols(); renderCfgBrands(); $('csBdInput').value = cfg.breakdowns.join(', ');
+    $('csCfgModal').classList.remove('hidden');
+    if (!brandsLoaded && !cfg.brandFocus.length) loadBrandsFromApi(false);
+  }
   function saveCfgModal() {
     cfg.breakdowns = ($('csBdInput').value || 'Target Harian').split(',').map(s => s.trim()).filter(Boolean);
     if (!cfg.breakdowns.length) cfg.breakdowns = ['Target Harian'];
@@ -154,15 +201,19 @@
   const normRow = r => ({
     wh: String(r['Ws. Name'] || r.ws_name || r.wsName || r['WH'] || r.wh || r.warehouse || '-').trim(),
     region: String(r.region || r.Region || r.REGION || r.reg || '-').trim(),
+    city: String(r.city || r.City || r.CITY || r.kota || r.kabupaten || '-').trim(),
+    cycle: String(r.cycle || r.Cycle || r.CYCLE || r.visit_cycle || r.route || '-').trim(),
     customer: fmtCust8(r.customer ?? r.Customer ?? r['Customer'] ?? r.cust_id ?? r['Cust. ID'] ?? r.outlet_id ?? ''),
     company: String(r.company || r.Company || r['Company'] || r.cust_name || r['Cust. Name'] || r.outlet_name || '-').trim(),
+    outletActive: isTruthy(r.outlet_active ?? r['Outlet Active'] ?? r.is_active ?? r.active ?? r.status),
+    tspmActive: isTruthy(r.tspm_active ?? r['Tspm Active'] ?? r['TSPM Active'] ?? r.tspm),
     vol: Number(r.volume || r.vol || 0), dist: Number(r.distribution || r.dist || 0),
     cm: Number(r.cm || 0), ec: Number(r.ec || 0)
   });
 
   window.runCallsheetInquiry = async function (showMsg = false) {
     const rng = periodToRange(cfg.periods), pVals = PERIOD_OPTS.filter(o => cfg.periods.includes(o.label)).map(o => o.val).join(',');
-    $('csBody').innerHTML = `<tr><td colspan="20" class="p-4 text-center text-slate-500">Memuat data cust_detail...</td></tr>`;
+    $('csBody').innerHTML = `<tr><td colspan="40" class="p-4 text-center text-slate-500">Memuat data cust_detail...</td></tr>`;
     try {
       const qs = `periods=${encodeURIComponent(pVals)}&start_date=${rng.start}&end_date=${rng.end}&limit=5000&_t=${Date.now()}`;
       const res = await fetch(`${API_BASE}/api/cust_detail?${qs}`, { cache:'no-store' });
@@ -176,30 +227,42 @@
       applyFilter();
       if (showMsg) window.showToast?.(`Callsheet dimuat (${rows.length} outlet)`, 'success');
     } catch (e) {
-      $('csBody').innerHTML = `<tr><td colspan="20" class="p-4 text-center text-rose-600 font-bold">Gagal memuat cust_detail: ${esc(e.message)}</td></tr>`;
+      $('csBody').innerHTML = `<tr><td colspan="40" class="p-4 text-center text-rose-600 font-bold">Gagal memuat cust_detail: ${esc(e.message)}</td></tr>`;
     }
   };
 
   function applyFilter() {
     const wh = $('csWh')?.value || 'ALL', reg = $('csReg')?.value || 'ALL', q = ($('csQ')?.value || '').trim().toLowerCase();
-    filtered = rows.filter(r => (wh === 'ALL' || r.wh === wh) && (reg === 'ALL' || r.region === reg) && (!q || r.customer.toLowerCase().includes(q) || r.company.toLowerCase().includes(q)));
+    filtered = rows.filter(r => (wh === 'ALL' || r.wh === wh) && (reg === 'ALL' || r.region === reg) && (!q || r.customer.toLowerCase().includes(q) || r.company.toLowerCase().includes(q) || r.city.toLowerCase().includes(q)));
     renderTable();
   }
 
   function renderTable() {
-    const cols = cfg.extraCols.filter(c => c.on);
+    const cols = cfg.extraCols.filter(c => c.on), bf = cfg.brandFocus.filter(b => b.on);
     $('csHead').innerHTML = `<tr>
-      <th class="px-2 py-1 border-r border-[#a5b7cd] text-left">WH</th>
-      <th class="px-2 py-1 border-r border-[#a5b7cd] text-left">REGION</th>
-      <th class="px-2 py-1 border-r border-[#a5b7cd] text-left">CUSTOMER</th>
-      <th class="px-2 py-1 border-r border-[#a5b7cd] text-left">COMPANY</th>
+      <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">WH</th>
+      <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">REGION</th>
+      <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">CITY</th>
+      <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">CYCLE</th>
+      <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">CUSTOMER</th>
+      <th rowspan="2" class="px-2 py-1 border-r border-[#a5b7cd] text-left">COMPANY</th>
+      <th rowspan="2" class="px-1.5 py-1 border-r border-[#a5b7cd] text-center">OUTLET<br>ACTIVE</th>
+      <th rowspan="2" class="px-1.5 py-1 border-r border-[#a5b7cd] text-center">TSPM<br>ACTIVE</th>
+      ${bf.length ? `<th colspan="${bf.length}" class="px-2 py-1 border-r border-[#a5b7cd] text-center bg-[#cfe0f5]">DIST BRAND FOCUS</th>` : ''}
       ${cols.map(c => `<th class="px-2 py-1 border-r border-[#a5b7cd] text-center" colspan="3">${esc(c.label)} (${esc(cfg.targetMode)})</th>`).join('')}
     </tr><tr class="bg-[#e8eff7] text-[9px]">
-      <th colspan="4" class="border-r border-[#a5b7cd]"></th>
+      ${bf.map(b => `<th class="px-1.5 py-0.5 border-r border-[#a5b7cd] text-center max-w-[90px] truncate" title="${esc(b.name)}">${esc(b.name)}</th>`).join('')}
       ${cols.map(() => `<th class="px-1 py-0.5 border-r border-[#c2d0e0]">TGT</th><th class="px-1 py-0.5 border-r border-[#c2d0e0]">ACT</th><th class="px-1 py-0.5 border-r border-[#a5b7cd]">ACH%</th>`).join('')}
     </tr>`;
+
     let sumT = 0, sumA = 0;
     const html = filtered.slice(0, 500).map(r => {
+      const oa = Boolean(getVal(r.customer, '_sys', 'oa', r.outletActive ? 1 : 0));
+      const ta = Boolean(getVal(r.customer, '_sys', 'ta', r.tspmActive ? 1 : 0));
+      const bfCells = bf.map(b => {
+        const on = Boolean(getVal(r.customer, '_bf', b.id, 0));
+        return `<td class="px-1 py-0.5 border-r border-[#a5b7cd] text-center"><input type="checkbox" data-chk="1" data-id="${esc(r.customer)}" data-c="_bf" data-f="${esc(b.id)}" ${on ? 'checked' : ''} class="cursor-pointer"></td>`;
+      }).join('');
       const cells = cols.map(c => {
         const apiAct = c.id === 'vol' ? r.vol : c.id === 'dist' ? r.dist : c.id === 'cm' ? r.cm : c.id === 'ec' ? r.ec : 0;
         const tgt = getVal(r.customer, c.id, 't', c.target), act = getVal(r.customer, c.id, 'a', apiAct);
@@ -210,24 +273,40 @@
                 <td class="p-0 border-r border-[#e2e8f0]"><input type="number" data-id="${esc(r.customer)}" data-c="${esc(c.id)}" data-f="a" value="${act}" class="w-12 px-1 py-0.5 text-right bg-transparent focus:bg-sky-50 outline-none"></td>
                 <td class="px-1.5 py-0.5 border-r border-[#a5b7cd] text-right font-bold ${cls}">${pct}%</td>`;
       }).join('');
-      return `<tr class="hover:bg-[#f4f8fc]"><td class="px-2 py-0.5 border-r">${esc(r.wh)}</td><td class="px-2 py-0.5 border-r">${esc(r.region)}</td><td class="px-2 py-0.5 border-r font-mono font-bold">${esc(r.customer)}</td><td class="px-2 py-0.5 border-r font-bold">${esc(r.company)}</td>${cells}</tr>`;
+      return `<tr class="hover:bg-[#f4f8fc]">
+        <td class="px-2 py-0.5 border-r">${esc(r.wh)}</td>
+        <td class="px-2 py-0.5 border-r">${esc(r.region)}</td>
+        <td class="px-2 py-0.5 border-r">${esc(r.city)}</td>
+        <td class="px-2 py-0.5 border-r text-center">${esc(r.cycle)}</td>
+        <td class="px-2 py-0.5 border-r font-mono font-bold">${esc(r.customer)}</td>
+        <td class="px-2 py-0.5 border-r font-bold">${esc(r.company)}</td>
+        <td class="px-1 py-0.5 border-r text-center"><input type="checkbox" data-chk="1" data-id="${esc(r.customer)}" data-c="_sys" data-f="oa" ${oa ? 'checked' : ''} class="cursor-pointer"></td>
+        <td class="px-1 py-0.5 border-r border-[#a5b7cd] text-center"><input type="checkbox" data-chk="1" data-id="${esc(r.customer)}" data-c="_sys" data-f="ta" ${ta ? 'checked' : ''} class="cursor-pointer"></td>
+        ${bfCells}${cells}
+      </tr>`;
     }).join('');
-    $('csBody').innerHTML = html || `<tr><td colspan="20" class="p-4 text-center text-slate-400">Tidak ada outlet sesuai filter.</td></tr>`;
-    $('csBody').querySelectorAll('input[data-id]').forEach(inp => inp.onchange = () => { setVal(inp.dataset.id, inp.dataset.c, inp.dataset.f, inp.value); renderTable(); });
+    $('csBody').innerHTML = html || `<tr><td colspan="40" class="p-4 text-center text-slate-400">Tidak ada outlet sesuai filter.</td></tr>`;
+    $('csBody').querySelectorAll('input[data-id]').forEach(inp => inp.onchange = () => {
+      setVal(inp.dataset.id, inp.dataset.c, inp.dataset.f, inp.dataset.chk ? (inp.checked ? 1 : 0) : inp.value);
+      if (!inp.dataset.chk) renderTable();
+    });
     const totPct = sumT > 0 ? ((sumA / sumT) * 100).toFixed(1) : '0.0';
-    $('csSummary').innerHTML = `<span>Outlet: ${filtered.length} / ${rows.length} | Periode: ${esc(cfg.periods.join(', '))} | Kolom Aktif: ${cols.length}</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">Total Target: ${sumT.toLocaleString('id-ID')} • Actual: ${sumA.toLocaleString('id-ID')} (${totPct}%)</span>`;
+    $('csSummary').innerHTML = `<span>Outlet: ${filtered.length} / ${rows.length} | Periode: ${esc(cfg.periods.join(', '))} | Brand Focus: ${bf.length} | KPI: ${cols.length}</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">Total Target: ${sumT.toLocaleString('id-ID')} • Actual: ${sumA.toLocaleString('id-ID')} (${totPct}%)</span>`;
   }
 
   function exportCsv() {
-    const cols = cfg.extraCols.filter(c => c.on);
-    const hdr = ['WH','REGION','CUSTOMER','COMPANY', ...cols.flatMap(c => [`${c.label}_TGT`,`${c.label}_ACT`,`${c.label}_ACH%`])];
+    const cols = cfg.extraCols.filter(c => c.on), bf = cfg.brandFocus.filter(b => b.on);
+    const hdr = ['WH','REGION','CITY','CYCLE','CUSTOMER','COMPANY','OUTLET_ACTIVE','TSPM_ACTIVE', ...bf.map(b => `DBF_${b.name}`), ...cols.flatMap(c => [`${c.label}_TGT`,`${c.label}_ACT`,`${c.label}_ACH%`])];
     const lines = [hdr.join(',')];
     filtered.forEach(r => {
+      const oa = getVal(r.customer, '_sys', 'oa', r.outletActive ? 1 : 0) ? 'YES' : 'NO';
+      const ta = getVal(r.customer, '_sys', 'ta', r.tspmActive ? 1 : 0) ? 'YES' : 'NO';
+      const bfV = bf.map(b => getVal(r.customer, '_bf', b.id, 0) ? 'YES' : 'NO');
       const vals = cols.flatMap(c => {
         const tgt = getVal(r.customer, c.id, 't', c.target), act = getVal(r.customer, c.id, 'a', c.id==='vol'?r.vol:c.id==='dist'?r.dist:c.id==='cm'?r.cm:c.id==='ec'?r.ec:0);
         return [tgt, act, tgt > 0 ? Math.round((act / tgt) * 100) + '%' : '0%'];
       });
-      lines.push([r.wh, r.region, r.customer, r.company, ...vals].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
+      lines.push([r.wh, r.region, r.city, r.cycle, r.customer, r.company, oa, ta, ...bfV, ...vals].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
     });
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type:'text/csv;charset=utf-8;' }));
     a.download = `Callsheet_${pKey()}.csv`; a.click();

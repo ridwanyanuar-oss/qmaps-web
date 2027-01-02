@@ -1,4 +1,3 @@
-
 import { CORS_HEADERS, jsonWithCors, getCacheHeader, isAuthorizedAdmin, buildNormalizedKeyMap, pickSalesField, normSalesDate, toSalesNumber, getCurrentYmWita } from "../utils.js";
 import { ensureCmEcTable } from "../db.js";
 import { archiveCmEcMonthToR2, archiveOneOldCmEcMonthToR2 } from "../r2.js";
@@ -18,17 +17,22 @@ export async function handleCmEc(request, env, url, p, m) {
         return { r2Archive };
       };
       if (!rows.length) return jsonWithCors({ ok:true, success:true, inserted:0, ...await doPost() });
-      const stmt = env.DB.prepare(`INSERT INTO cm_ec (sales_date,sales_ym,org_code,org_name,region_code,employee_id,employee_name,tetap_outlet,cm_tetap,ec_tetap,cm_dummy,ec_dummy,cm_total,ec_total,channel_high,channel_mid,channel_low,sales_qty,sales_price,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(sales_date,org_code,region_code,employee_id,channel_high,channel_mid,channel_low) DO UPDATE SET org_name=excluded.org_name,employee_name=excluded.employee_name,tetap_outlet=excluded.tetap_outlet,cm_tetap=excluded.cm_tetap,ec_tetap=excluded.ec_tetap,cm_dummy=excluded.cm_dummy,ec_dummy=excluded.ec_dummy,cm_total=excluded.cm_total,ec_total=excluded.ec_total,sales_qty=excluded.sales_qty,sales_price=excluded.sales_price,updated_at=datetime('now')`);
+      const stmt = env.DB.prepare(`INSERT INTO cm_ec (sales_date,sales_ym,org_code,org_name,region_code,employee_id,employee_name,tetap_outlet,cm_tetap,ec_tetap,cm_dummy,ec_dummy,cm_total,ec_total,channel_high,channel_mid,channel_low,sales_qty,sales_price,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now')) ON CONFLICT(sales_date,org_code,region_code,employee_id,channel_high,channel_mid,channel_low) DO UPDATE SET sales_ym=excluded.sales_ym,org_name=excluded.org_name,employee_name=excluded.employee_name,tetap_outlet=excluded.tetap_outlet,cm_tetap=excluded.cm_tetap,ec_tetap=excluded.ec_tetap,cm_dummy=excluded.cm_dummy,ec_dummy=excluded.ec_dummy,cm_total=excluded.cm_total,ec_total=excluded.ec_total,sales_qty=excluded.sales_qty,sales_price=excluded.sales_price,updated_at=datetime('now')`);
       let inserted = 0;
       for (let i = 0; i < rows.length; i += 100) {
         const batch = rows.slice(i, i + 100).map(raw => {
           const r = raw && typeof raw === "object" ? raw : {}, nm = buildNormalizedKeyMap(r);
           const dt = normSalesDate(pickSalesField(r, nm, ["Sales Date","sales_date","Date"]));
+          const ym = dt.ym || (dt.iso ? dt.iso.slice(0, 7) : "");
           const f = (...ks) => String(pickSalesField(r, nm, ks, "")).trim();
           const n = (...ks) => toSalesNumber(pickSalesField(r, nm, ks, 0));
-          const cmT = n("CM(Tetap)(1)","cm_tetap","CM Tetap(1)"), ecT = n("EC(Tetap)(2)","ec_tetap","EC Tetap(2)");
-          const cmD = n("CM(Dummy)(3)","cm_dummy","CM Dum(3)"), ecD = n("EC(Dummy)(4)","ec_dummy","EC Dum(4)");
-          return stmt.bind(dt.iso,dt.ym,f("Org. Code","org_code"),f("Org. Name","org_name"),f("Region Code","region_code","Reg","Region"),f("Employee ID","employee_id","Emp. ID","nik"),f("Employee Name","employee_name"),n("Tetap outlet","tetap_outlet","Outlet Tetap"),cmT,ecT,cmD,ecD,n("CM Total (1+3)","cm_total","CM Total")||(cmT+cmD),n("EC Total (2+4)","ec_total","EC Total")||(ecT+ecD),f("Channel(High)","channel_high"),f("Channel(Mid)","channel_mid"),f("Channel(Low)","channel_low","Ch. Low"),n("Sales Qty.","sales_qty","Vol Pack"),n("Sales Price","sales_price"));
+          const cmT = n("CM(Tetap)(1)","CM (Tetap)(1)","CM(Tetap)","CM Tetap(1)","CM Tetap","cm_tetap");
+          const ecT = n("EC(Tetap)(2)","EC (Tetap)(2)","EC(Tetap)","EC Tetap(2)","EC Tetap","ec_tetap");
+          const cmD = n("CM(Dummy)(3)","CM (Dummy)(3)","CM(Dummy)","CM Dummy(3)","CM Dum(3)","CM Dummy","cm_dummy");
+          const ecD = n("EC(Dummy)(4)","EC (Dummy)(4)","EC(Dummy)","EC Dummy(4)","EC Dum(4)","EC Dummy","ec_dummy");
+          const cmTot = n("CM Total (1+3)","CM Total(1+3)","CM Total","cm_total") || (cmT + cmD);
+          const ecTot = n("EC Total (2+4)","EC Total(2+4)","EC Total","ec_total") || (ecT + ecD);
+          return stmt.bind(dt.iso,ym,f("Org. Code","org_code"),f("Org. Name","org_name"),f("Region Code","region_code","Reg","Region"),f("Employee ID","employee_id","Emp. ID","nik"),f("Employee Name","employee_name"),n("Tetap outlet","Tetap Outlet","tetap_outlet","Outlet Tetap"),cmT,ecT,cmD,ecD,cmTot,ecTot,f("Channel(High)","channel_high"),f("Channel(Mid)","channel_mid"),f("Channel(Low)","channel_low","Ch. Low"),n("Sales Qty.","Sales Qty","sales_qty","Vol Pack"),n("Sales Price","sales_price"));
         });
         if (batch.length) { const res = await env.DB.batch(batch); inserted += res.reduce((a, b) => a + (b?.meta?.changes || 0), 0); }
       }

@@ -1,25 +1,27 @@
 // =========================================================================
-// QMAPS MODULE: CALLSHEET (CUST_DETAIL + WS. NAME + MM-YY PERIOD)
+// QMAPS MODULE: CALLSHEET (CUST_DETAIL + WS. NAME + CHECKLIST PERIOD MMM-YYYY)
 // File: qmaps/js/callsheet-view.js
 // =========================================================================
 (function () {
   window.__QMAPS_CALLSHEET_LOADED__ = true;
   const API_BASE = location.hostname === 'ktng.asia' ? '' : 'https://ktng.asia';
-  const K_CFG = 'qm_cs_cfg_v2', K_DATA = 'qm_cs_entries_v2';
+  const K_CFG = 'qm_cs_cfg_v3', K_DATA = 'qm_cs_entries_v3';
+  const MONS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   const $ = id => document.getElementById(id);
-  const curPeriod = () => { const d = new Date(Date.now() + 8 * 36e5); return `${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCFullYear()).slice(-2)}`; };
-  const periodToRange = mmYy => {
-    const m = /^(\d{2})-(\d{2})$/.exec(String(mmYy || '').trim());
-    if (!m) return null;
-    const mm = Number(m[1]), yy = 2000 + Number(m[2]);
-    if (mm < 1 || mm > 12) return null;
-    const last = new Date(Date.UTC(yy, mm, 0)).getUTCDate(), p = String(mm).padStart(2, '0');
-    return { start: `${yy}-${p}-01`, end: `${yy}-${p}-${String(last).padStart(2, '0')}` };
+
+  const nowD = new Date(Date.now() + 8 * 36e5), curY = nowD.getUTCFullYear(), curM = nowD.getUTCMonth();
+  const PERIOD_OPTS = [curY, curY - 1].flatMap(y => MONS.map((mn, i) => ({ val: `${String(i + 1).padStart(2, '0')}-${String(y).slice(-2)}`, label: `${mn}-${y}`, y, m: i })));
+  const curLabel = `${MONS[curM]}-${curY}`;
+  const periodToRange = list => {
+    const picked = PERIOD_OPTS.filter(o => list.includes(o.label)).sort((a, b) => a.y - b.y || a.m - b.m);
+    if (!picked.length) return { start: `${curY}-${String(curM + 1).padStart(2, '0')}-01`, end: `${curY}-${String(curM + 1).padStart(2, '0')}-31` };
+    const f = picked[0], l = picked[picked.length - 1], last = new Date(Date.UTC(l.y, l.m + 1, 0)).getUTCDate();
+    return { start: `${f.y}-${String(f.m + 1).padStart(2, '0')}-01`, end: `${l.y}-${String(l.m + 1).padStart(2, '0')}-${String(last).padStart(2, '0')}` };
   };
 
   const defCfg = () => ({
-    period: curPeriod(), targetMode: 'Target Harian',
+    periods: [curLabel], targetMode: 'Target Harian',
     extraCols: [
       { id:'vol', label:'Volume', target:10, unit:'Pack', on:true },
       { id:'dist', label:'Distribusi', target:1, unit:'SKU', on:true },
@@ -28,13 +30,19 @@
     ],
     breakdowns: ['Target Harian', 'Target Bulanan']
   });
-  const loadCfg = () => { try { const v = JSON.parse(localStorage.getItem(K_CFG) || 'null'); return v && Array.isArray(v.extraCols) ? { ...defCfg(), ...v } : defCfg(); } catch { return defCfg(); } };
+  const loadCfg = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem(K_CFG) || 'null');
+      return v && Array.isArray(v.extraCols) ? { ...defCfg(), ...v, periods: Array.isArray(v.periods) && v.periods.length ? v.periods : [curLabel] } : defCfg();
+    } catch { return defCfg(); }
+  };
   const saveCfg = c => { try { localStorage.setItem(K_CFG, JSON.stringify(c)); } catch {} };
   const loadEntries = () => { try { return JSON.parse(localStorage.getItem(K_DATA) || '{}'); } catch { return {}; } };
   const saveEntries = d => { try { localStorage.setItem(K_DATA, JSON.stringify(d)); } catch {} };
 
   let cfg = loadCfg(), entries = loadEntries(), rows = [], filtered = [];
-  const pKey = () => cfg.period || curPeriod();
+  const pKey = () => cfg.periods.slice().sort().join('_') || curLabel;
+  const pText = () => cfg.periods.length === 1 ? cfg.periods[0] : cfg.periods.length === PERIOD_OPTS.length ? 'ALL PERIODE' : `${cfg.periods.length} Periode`;
   const getVal = (custId, colId, field, fb = 0) => entries[pKey()]?.[custId]?.[colId]?.[field] ?? fb;
   const setVal = (custId, colId, field, val) => {
     const pk = pKey(); entries[pk] = entries[pk] || {}; entries[pk][custId] = entries[pk][custId] || {};
@@ -58,7 +66,11 @@
           </div>
         </div>
         <div class="bg-[#f4f7fb] border border-[#a5b7cd] rounded-xs p-2 grid grid-cols-2 md:grid-cols-5 gap-2 shrink-0">
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">PERIODE (MM-YY)</label><input id="csPeriod" type="text" maxlength="5" placeholder="01-27" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-[#9eb1c8] rounded-xs font-bold font-mono text-center"></div>
+          <div class="relative" id="csPerWrap">
+            <label class="block text-[9px] font-bold text-[#1c3557]">PERIODE</label>
+            <button type="button" id="csPerBtn" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-[#9eb1c8] rounded-xs font-bold flex items-center justify-between gap-1 cursor-pointer"><span id="csPerLbl" class="truncate">${esc(pText())}</span><span class="text-[8px]">▼</span></button>
+            <div id="csPerMenu" class="hidden absolute left-0 top-full mt-1 w-44 max-h-56 overflow-y-auto bg-white border border-[#7c98ba] rounded-xs shadow-xl z-50 p-1 space-y-0.5"></div>
+          </div>
           <div><label class="block text-[9px] font-bold text-[#1c3557]">BREAKDOWN</label><select id="csBd" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"></select></div>
           <div><label class="block text-[9px] font-bold text-[#1c3557]">WH</label><select id="csWh" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
           <div><label class="block text-[9px] font-bold text-[#1c3557]">REGION</label><select id="csReg" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
@@ -86,25 +98,34 @@
         </div>
       </div>`);
 
+    renderPerMenu();
+    $('csPerBtn').onclick = e => { e.stopPropagation(); $('csPerMenu').classList.toggle('hidden'); };
+    document.addEventListener('pointerdown', e => { if (!e.target.closest('#csPerWrap')) $('csPerMenu')?.classList.add('hidden'); });
     $('csInqBtn').onclick = () => window.runCallsheetInquiry(true);
     $('csCfgBtn').onclick = openCfgModal;
     $('csCfgClose').onclick = () => $('csCfgModal').classList.add('hidden');
     $('csAddCol').onclick = () => { cfg.extraCols.push({ id:'c'+Date.now(), label:'KPI '+(cfg.extraCols.length+1), target:0, unit:'', on:true }); renderCfgCols(); };
     $('csCfgSave').onclick = saveCfgModal;
     $('csExpBtn').onclick = exportCsv;
-    $('csPeriod').oninput = e => {
-      let v = e.target.value.replace(/\D/g, '').slice(0, 4);
-      e.target.value = v.length > 2 ? `${v.slice(0, 2)}-${v.slice(2)}` : v;
-    };
-    $('csPeriod').onchange = () => {
-      const val = $('csPeriod').value.trim();
-      if (periodToRange(val)) { cfg.period = val; saveCfg(cfg); renderTable(); }
-      else { $('csPeriod').value = cfg.period; window.showToast?.('Format periode harus MM-YY (mis. 01-27)', 'warning'); }
-    };
     $('csBd').onchange = () => { cfg.targetMode = $('csBd').value; saveCfg(cfg); renderTable(); };
     ['csWh','csReg'].forEach(id => $(id).onchange = applyFilter);
     $('csQ').oninput = applyFilter;
     return $('tab-callsheet');
+  }
+
+  function renderPerMenu() {
+    const m = $('csPerMenu'); if (!m) return;
+    const allOn = cfg.periods.length === PERIOD_OPTS.length;
+    m.innerHTML = `<label class="flex items-center gap-1.5 px-1.5 py-1 border-b border-slate-200 font-bold text-[#1d4b8a] cursor-pointer hover:bg-sky-50"><input type="checkbox" id="csPerAll" ${allOn ? 'checked' : ''}><span>Pilih Semua</span></label>` +
+      PERIOD_OPTS.map(o => `<label class="flex items-center gap-1.5 px-1.5 py-0.5 rounded-xs cursor-pointer hover:bg-[#eef4fb]"><input type="checkbox" data-per="${o.label}" ${cfg.periods.includes(o.label) ? 'checked' : ''}><span>${o.label}</span></label>`).join('');
+    $('csPerLbl').textContent = pText();
+    $('csPerAll').onchange = e => { cfg.periods = e.target.checked ? PERIOD_OPTS.map(o => o.label) : [curLabel]; saveCfg(cfg); renderPerMenu(); renderTable(); };
+    m.querySelectorAll('input[data-per]').forEach(cb => cb.onchange = () => {
+      const sel = [...m.querySelectorAll('input[data-per]:checked')].map(x => x.dataset.per);
+      if (!sel.length) { cb.checked = true; return; }
+      cfg.periods = sel; saveCfg(cfg); $('csPerLbl').textContent = pText();
+      $('csPerAll').checked = sel.length === PERIOD_OPTS.length; renderTable();
+    });
   }
 
   function renderCfgCols() {
@@ -140,10 +161,10 @@
   });
 
   window.runCallsheetInquiry = async function (showMsg = false) {
-    const rng = periodToRange(cfg.period) || periodToRange(curPeriod());
+    const rng = periodToRange(cfg.periods), pVals = PERIOD_OPTS.filter(o => cfg.periods.includes(o.label)).map(o => o.val).join(',');
     $('csBody').innerHTML = `<tr><td colspan="20" class="p-4 text-center text-slate-500">Memuat data cust_detail...</td></tr>`;
     try {
-      const qs = `period=${encodeURIComponent(cfg.period)}&start_date=${rng.start}&end_date=${rng.end}&limit=5000&_t=${Date.now()}`;
+      const qs = `periods=${encodeURIComponent(pVals)}&start_date=${rng.start}&end_date=${rng.end}&limit=5000&_t=${Date.now()}`;
       const res = await fetch(`${API_BASE}/api/cust_detail?${qs}`, { cache:'no-store' });
       const data = await res.json().catch(() => ({}));
       const list = Array.isArray(data) ? data : (data.rows || data.data || []);
@@ -194,7 +215,7 @@
     $('csBody').innerHTML = html || `<tr><td colspan="20" class="p-4 text-center text-slate-400">Tidak ada outlet sesuai filter.</td></tr>`;
     $('csBody').querySelectorAll('input[data-id]').forEach(inp => inp.onchange = () => { setVal(inp.dataset.id, inp.dataset.c, inp.dataset.f, inp.value); renderTable(); });
     const totPct = sumT > 0 ? ((sumA / sumT) * 100).toFixed(1) : '0.0';
-    $('csSummary').innerHTML = `<span>Outlet: ${filtered.length} / ${rows.length} | Periode: ${cfg.period} | Kolom Aktif: ${cols.length}</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">Total Target: ${sumT.toLocaleString('id-ID')} • Actual: ${sumA.toLocaleString('id-ID')} (${totPct}%)</span>`;
+    $('csSummary').innerHTML = `<span>Outlet: ${filtered.length} / ${rows.length} | Periode: ${esc(cfg.periods.join(', '))} | Kolom Aktif: ${cols.length}</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">Total Target: ${sumT.toLocaleString('id-ID')} • Actual: ${sumA.toLocaleString('id-ID')} (${totPct}%)</span>`;
   }
 
   function exportCsv() {
@@ -209,13 +230,13 @@
       lines.push([r.wh, r.region, r.customer, r.company, ...vals].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
     });
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type:'text/csv;charset=utf-8;' }));
-    a.download = `Callsheet_${cfg.period}.csv`; a.click();
+    a.download = `Callsheet_${pKey()}.csv`; a.click();
   }
 
   window.mountCallsheetView = function () {
     const sec = ensureSection(); if (!sec) return;
     sec.classList.remove('hidden'); sec.classList.add('flex');
-    $('csPeriod').value = cfg.period; fillBdSelect();
+    renderPerMenu(); fillBdSelect();
     window.setSafeText?.('gnisBreadcrumbTitle', '[RMUM20102A] Field Operation > Callsheet');
     if (!rows.length) window.runCallsheetInquiry(false); else renderTable();
   };

@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: TARGET GOAL MNT. (ORG_USERS TARGETS 2027 + BIO 2 DECIMAL)
+// QMAPS MODULE: TARGET GOAL MNT. (ORG_USERS TARGETS 2027 + L3M DEFAULT BIO)
 // File: qmaps/js/org-targets-2027.js
 // =========================================================================
 (function () {
@@ -10,6 +10,7 @@
   const FAC_KEYS = ['TSPM', 'PARTNER'];
   const FAM_KEYS = ['ESSE_FAM', 'JUARA_FAM', 'OTHER_TSPM', 'WIN_FAM', 'CLIMAX_FAM', 'OTHER_PARTNER'];
   const ALL_KEYS = [...FAC_KEYS, ...FAM_KEYS];
+  const KEY_LABEL = { TSPM:'TSPM', PARTNER:'PARTNER', ESSE_FAM:'ESSE FAM', JUARA_FAM:'JUARA FAM', OTHER_TSPM:'OTHER TSPM', WIN_FAM:'WIN FAM', CLIMAX_FAM:'CLIMAX FAM', OTHER_PARTNER:'OTHER PARTNER' };
 
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
@@ -20,6 +21,7 @@
   const sumFam = o => FAM_KEYS.reduce((a, k) => a + n(o?.[k]), 0);
   const zeroObj = () => Object.fromEntries(ALL_KEYS.map(k => [k, 0]));
   const addInto = (dst, src) => ALL_KEYS.forEach(k => { dst[k] = n(dst[k]) + n(src?.[k]); });
+  const hasManualVal = (u, ym, k) => { const v = u?._t?.[ym]?.[k]; return v !== undefined && v !== null && v !== ''; };
 
   const uName = u => String(u.name_sr || u.name || u.sr_name || '').trim();
   const uPos = u => String(u.position || u.role || '').trim().toUpperCase();
@@ -35,57 +37,74 @@
     return raw ? raw.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : 'Other_Wh';
   };
   const whRank = w => w === 'Banjarmasin_Wh' ? 1 : w === 'Batulicin_Wh' ? 2 : w === 'Hulu Sungai_Wh' ? 3 : w === 'AMO Banjarmasin' ? 4 : 9;
-  const normCh = c => {
-    const u = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    return (u === 'WS' || u.includes('WHOLESALER') || u.includes('SRWS')) ? 'WS' : 'NON WS';
-  };
+  const normCh = c => { const u = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return (u === 'WS' || u.includes('WHOLESALER') || u.includes('SRWS')) ? 'WS' : 'NON WS'; };
 
   const roleStyle = u => {
     const p = uPos(u);
-    if (isAreaMgr(u)) return {
-      trStyle: 'background:#15803d;color:#ffffff;font-weight:800;',
-      badgeStyle: 'background:#14532d;color:#fef08a;',
-      numStyle: 'background:#15803d;color:#ffffff;',
-      totStyle: 'background:#166534;color:#fef08a;',
-      brd: '#14532d', label: 'TOTAL AMO'
-    };
+    if (isAreaMgr(u)) return { trStyle:'background:#15803d;color:#ffffff;font-weight:800;', badgeStyle:'background:#14532d;color:#fef08a;', numStyle:'background:#15803d;color:#ffffff;', totStyle:'background:#166534;color:#fef08a;', brd:'#14532d', label:'TOTAL AMO' };
     if (isSubTotal(u)) {
       const lbl = p.includes('SPV-WS') ? 'SUB SPV-WS' : p.includes('SPV-RT') ? 'SUB SPV-RT' : p.includes('HOD') ? 'SUB HOD' : `SUB ${p || 'LDR'}`;
-      return {
-        trStyle: 'background:#1d4b8a;color:#ffffff;font-weight:700;',
-        badgeStyle: 'background:#0f294a;color:#bae6fd;',
-        numStyle: 'background:#1d4b8a;color:#ffffff;',
-        totStyle: 'background:#16345d;color:#fde68a;',
-        brd: '#0f294a', label: lbl
-      };
+      return { trStyle:'background:#1d4b8a;color:#ffffff;font-weight:700;', badgeStyle:'background:#0f294a;color:#bae6fd;', numStyle:'background:#1d4b8a;color:#ffffff;', totStyle:'background:#16345d;color:#fde68a;', brd:'#0f294a', label:lbl };
     }
-    return {
-      trStyle: 'background:#ffffff;color:#334155;',
-      badgeStyle: '',
-      numStyle: '',
-      totStyle: 'background:#dcfce7;color:#065f46;',
-      brd: '#cbd5e1', label: p || 'SR'
-    };
+    return { trStyle:'background:#ffffff;color:#334155;', badgeStyle:'', numStyle:'', totStyle:'background:#dcfce7;color:#065f46;', brd:'#cbd5e1', label:p || 'SR' };
   };
 
-  let users = [], filtered = [], curYm = MONTHS[0].ym;
+  let users = [], filtered = [], curYm = MONTHS[0].ym, editCtx = null, stickPerPack = 20;
+  let l3mMap = {}, l3mLoaded = false, l3mLabel = '-';
   const fSel = { wh: new Set(), reg: new Set(), ldr: new Set() };
   const fOpts = { wh: [], reg: [], ldr: [] };
+
+  const getL3mObj = u => {
+    const keys = [u.nik, uName(u), u.region].map(v => String(v || '').trim().toUpperCase()).filter(Boolean);
+    for (const k of keys) if (l3mMap[k]) return l3mMap[k];
+    return zeroObj();
+  };
+  const getEffVal = (u, ym, k) => hasManualVal(u, ym, k) ? n(u._t[ym][k]) : n(getL3mObj(u)[k]);
+  const getEffObj = (u, ym) => Object.fromEntries(ALL_KEYS.map(k => [k, getEffVal(u, ym, k)]));
+
+  async function loadL3mSummary() {
+    l3mMap = {}; l3mLabel = '-';
+    const urls = [`${API_BASE}/api/sales_l3m_summary?_t=${Date.now()}`, `${API_BASE}/api/sales_detail/l3m_summary?_t=${Date.now()}`];
+    let rows = [];
+    for (const u of urls) {
+      try {
+        const r = await fetch(u, { cache:'no-store' }); if (!r.ok) continue;
+        const j = await r.json().catch(() => ({}));
+        const arr = Array.isArray(j) ? j : (j.rows || j.data || j.items || []);
+        if (arr.length) { rows = arr; l3mLabel = j.window_label || arr[0]?.window_label || 'L3M'; break; }
+      } catch {}
+    }
+    const push = (key, src) => {
+      const k = String(key || '').trim().toUpperCase(); if (!k) return;
+      l3mMap[k] = l3mMap[k] || zeroObj();
+      ALL_KEYS.forEach(c => {
+        const v = src[c] ?? src[c.toLowerCase()] ?? src[c.replace(/_/g, ' ')];
+        if (v !== undefined) l3mMap[k][c] = n(l3mMap[k][c]) + n(v);
+      });
+      if (!sumFac(l3mMap[k]) && src.total_vol_l3m !== undefined) {
+        const tv = n(src.total_vol_l3m);
+        l3mMap[k].TSPM = tv;
+      }
+    };
+    rows.forEach(r => {
+      const id = r.nik || r.sales_man || r.sr_nik || r.sales_man_name || r.sr_name || r.region || r.customer_code;
+      if (id) push(id, r);
+    });
+    l3mLoaded = true;
+  }
 
   function buildAggs(srList, ym) {
     const byLeader = {}, byWh = {}, grand = zeroObj();
     srList.forEach(u => {
-      const m = u._t?.[ym] || {};
+      const m = getEffObj(u, ym);
       addInto(grand, m);
       [u.leader, u.leader_name, u.nik_leader].forEach(raw => {
         const k = String(raw || '').trim().toUpperCase(); if (!k) return;
-        byLeader[k] = byLeader[k] || zeroObj();
-        addInto(byLeader[k], m);
+        byLeader[k] = byLeader[k] || zeroObj(); addInto(byLeader[k], m);
       });
       const wh = normWh(u.wh), ch = normCh(u.chanel || u.position);
       byWh[wh] = byWh[wh] || { total: zeroObj(), WS: zeroObj(), 'NON WS': zeroObj() };
-      addInto(byWh[wh].total, m);
-      addInto(byWh[wh][ch], m);
+      addInto(byWh[wh].total, m); addInto(byWh[wh][ch], m);
     });
     return { byLeader, byWh, grand };
   }
@@ -116,8 +135,7 @@
 
   const updateMsLabel = k => {
     const el = $(`otMsLbl_${k}`); if (!el) return;
-    const arr = [...fSel[k]];
-    el.textContent = !arr.length ? 'ALL' : arr.length === 1 ? arr[0] : `${arr.length} dipilih`;
+    const arr = [...fSel[k]]; el.textContent = !arr.length ? 'ALL' : arr.length === 1 ? arr[0] : `${arr.length} dipilih`;
   };
 
   function renderMsList(k) {
@@ -128,9 +146,103 @@
       ? opts.map(v => `<label class="flex items-center gap-1.5 px-1.5 py-0.5 rounded-xs hover:bg-[#eef4fb] cursor-pointer"><input type="checkbox" data-k="${k}" value="${esc(v)}" ${fSel[k].has(v) ? 'checked' : ''} class="accent-[#1d4b8a]"><span class="truncate" title="${esc(v)}">${esc(v)}</span></label>`).join('')
       : `<div class="py-2 text-center text-slate-400">Tidak ditemukan</div>`;
     listEl.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.onchange = () => {
-      cb.checked ? fSel[k].add(cb.value) : fSel[k].delete(cb.value);
-      updateMsLabel(k); applyFilter();
+      cb.checked ? fSel[k].add(cb.value) : fSel[k].delete(cb.value); updateMsLabel(k); applyFilter();
     });
+  }
+
+  function ensureEditPopup() {
+    if ($('otEditPop')) return;
+    document.body.insertAdjacentHTML('beforeend', `
+      <div id="otEditPop" class="hidden fixed inset-0 z-[9998]" style="background:rgba(15,23,42,.28);">
+        <div id="otEditCard" class="fixed bg-white rounded-sm shadow-2xl border border-[#7c98ba] w-[240px] overflow-hidden text-[10.5px]">
+          <div class="px-2.5 py-1.5 font-extrabold text-white flex items-center justify-between gap-2" style="background:#1d4b8a;">
+            <span id="otEdTitle" class="truncate">Edit Target</span>
+            <button type="button" id="otEdX" class="cursor-pointer font-bold">✕</button>
+          </div>
+          <div class="p-2.5 space-y-2">
+            <div id="otEdSub" class="text-[9.5px] font-bold text-slate-600 truncate"></div>
+            <div>
+              <label class="block text-[9px] font-bold text-[#1c3557] mb-0.5">BIO (1 Bio = 10.000 stick)</label>
+              <input id="otEdBio" type="number" step="0.01" class="w-full px-2 py-1 border border-[#9eb1c8] rounded-xs font-mono text-right outline-none focus:border-[#1d4b8a]" placeholder="0.00">
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-0.5">
+                <label class="text-[9px] font-bold text-[#1c3557]">PACK (Konversi otomatis)</label>
+                <select id="otEdStick" class="text-[9px] border border-[#cbd5e1] rounded-xs px-1 bg-slate-50 font-bold" title="Stick per Pack">
+                  <option value="20" selected>20 stk/pk</option>
+                  <option value="16">16 stk/pk</option>
+                  <option value="12">12 stk/pk</option>
+                </select>
+              </div>
+              <input id="otEdPack" type="number" step="1" class="w-full px-2 py-1 border border-[#9eb1c8] rounded-xs font-mono text-right outline-none focus:border-[#1d4b8a]" placeholder="0">
+            </div>
+          </div>
+          <div class="px-2.5 py-1.5 border-t border-slate-200 flex justify-end gap-1.5" style="background:#f4f7fb;">
+            <button type="button" id="otEdCancel" class="px-2.5 py-1 border border-slate-300 bg-white text-slate-700 font-bold rounded-xs text-[10px] cursor-pointer">Cancel</button>
+            <button type="button" id="otEdSave" disabled class="px-2.5 py-1 font-bold rounded-xs text-[10px] text-white cursor-not-allowed" style="background:#94a3b8;">Save</button>
+          </div>
+        </div>
+      </div>`);
+
+    const syncSaveBtn = () => {
+      const btn = $('otEdSave'); if (!btn || !editCtx) return;
+      const dirty = Math.abs(n($('otEdBio').value) - editCtx.origBio) > 0.0001;
+      btn.disabled = !dirty;
+      btn.style.background = dirty ? '#1d4b8a' : '#94a3b8';
+      btn.style.cursor = dirty ? 'pointer' : 'not-allowed';
+    };
+    const bioToPack = () => {
+      const b = n($('otEdBio').value), stk = n($('otEdStick').value) || 20;
+      $('otEdPack').value = b ? Math.round((b * 10000) / stk) : '';
+      syncSaveBtn();
+    };
+    const packToBio = () => {
+      const pk = n($('otEdPack').value), stk = n($('otEdStick').value) || 20;
+      $('otEdBio').value = pk ? ((pk * stk) / 10000).toFixed(2) : '';
+      syncSaveBtn();
+    };
+
+    $('otEdBio').oninput = bioToPack;
+    $('otEdPack').oninput = packToBio;
+    $('otEdStick').onchange = () => { stickPerPack = n($('otEdStick').value) || 20; bioToPack(); };
+    const closePop = () => { $('otEditPop').classList.add('hidden'); editCtx = null; };
+    $('otEdX').onclick = closePop;
+    $('otEdCancel').onclick = closePop;
+    $('otEditPop').onclick = e => { if (e.target.id === 'otEditPop') closePop(); };
+    $('otEdSave').onclick = async () => {
+      if (!editCtx) return;
+      const { idx, key } = editCtx, u = users[idx], val = Math.round(n($('otEdBio').value) * 100) / 100;
+      u._t[curYm] = u._t[curYm] || {}; u._t[curYm][key] = val;
+      const btn = $('otEdSave'); btn.disabled = true; btn.textContent = 'Saving...';
+      try {
+        const r = await fetch(`${API_BASE}/api/org_users/targets`, {
+          method:'POST', headers:{ 'Content-Type':'application/json' },
+          body: JSON.stringify({ items: [{ nik: u.nik, targets_2027: u._t }] })
+        });
+        if (r.ok) window.showToast?.(`Tersimpan: ${uName(u)} • ${KEY_LABEL[key]} = ${fmt(val)} Bio`, 'success');
+        else window.showToast?.('Gagal menyimpan ke Cloudflare D1', 'error');
+      } catch (err) { window.showToast?.('Error simpan: ' + err.message, 'error'); }
+      finally { btn.textContent = 'Save'; closePop(); renderTable(); }
+    };
+  }
+
+  function openEditPop(btnEl, idx, key) {
+    ensureEditPopup();
+    const u = users[idx]; if (!u) return;
+    const origBio = getEffVal(u, curYm, key);
+    editCtx = { idx, key, origBio };
+    $('otEdTitle').textContent = `Edit ${KEY_LABEL[key] || key}`;
+    $('otEdSub').textContent = `${uName(u) || u.nik} • ${MONTHS.find(m => m.ym === curYm)?.label || curYm}${hasManualVal(u, curYm, key) ? '' : ' (Default L3M)'}`;
+    $('otEdStick').value = String(stickPerPack);
+    $('otEdBio').value = origBio ? origBio.toFixed(2) : '';
+    $('otEdPack').value = origBio ? Math.round((origBio * 10000) / stickPerPack) : '';
+    const sv = $('otEdSave'); sv.disabled = true; sv.style.background = '#94a3b8'; sv.style.cursor = 'not-allowed';
+    const pop = $('otEditPop'), card = $('otEditCard');
+    pop.classList.remove('hidden');
+    const r = btnEl.getBoundingClientRect();
+    card.style.left = `${Math.max(8, Math.min(window.innerWidth - 252, r.left - 180))}px`;
+    card.style.top = `${Math.max(8, Math.min(window.innerHeight - 210, r.bottom + 4))}px`;
+    setTimeout(() => $('otEdBio').focus(), 20);
   }
 
   function ensureSection() {
@@ -142,8 +254,7 @@
           <span class="text-[11px] font-extrabold text-[#16345d]">▸ Target Goal MNT. — Acuan Target org_users (Jan-2027 s/d Dec-2027 • Satuan Bio)</span>
           <div class="flex items-center gap-1.5 flex-wrap">
             <button type="button" id="otInqBtn" class="px-2.5 py-1 bg-[#1d4b8a] text-white text-[10px] font-bold rounded-xs cursor-pointer">Inquiry</button>
-            <button type="button" id="otSaveBtn" class="px-2.5 py-1 text-white text-[10px] font-bold rounded-xs cursor-pointer" style="background:#15803d;">💾 Simpan ke D1</button>
-            <button type="button" id="otExpBtn" class="sap-btn px-2.5 py-1 text-[10px] font-bold rounded-xs cursor-pointer">Export CSV</button>
+            <button type="button" id="otExpBtn" class="sap-btn px-2.5 py-1 text-[10px] font-bold rounded-xs cursor-pointer">Excel</button>
             <button type="button" onclick="window.switchTab('utama')" class="px-2.5 py-1 bg-[#d65a5a] text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
           </div>
         </div>
@@ -184,10 +295,11 @@
         </div>
       </section>`);
 
+    sec = $('tab-target-goal');
+    if (!sec) return null;
     $('otMonthSel').onchange = e => { curYm = e.target.value; renderTable(); };
     $('otInqBtn').onclick = () => loadUsers(true);
-    $('otSaveBtn').onclick = saveTargets;
-    $('otExpBtn').onclick = exportCsv;
+    $('otExpBtn').onclick = exportExcel;
     ['wh','reg','ldr'].forEach(k => {
       $(`otMsBtn_${k}`).onclick = e => {
         e.stopPropagation();
@@ -200,7 +312,7 @@
     sec.querySelectorAll('[data-ot-all]').forEach(b => b.onclick = () => { const k = b.dataset.otAll; fSel[k] = new Set(fOpts[k]); updateMsLabel(k); renderMsList(k); applyFilter(); });
     sec.querySelectorAll('[data-ot-clr]').forEach(b => b.onclick = () => { const k = b.dataset.otClr; fSel[k].clear(); updateMsLabel(k); renderMsList(k); applyFilter(); });
     document.addEventListener('pointerdown', e => { if (!e.target.closest('[data-ot-ms]')) document.querySelectorAll('[id^="otMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); });
-    return $('tab-target-goal');
+    return sec;
   }
 
   function fillOptions() {
@@ -211,13 +323,16 @@
   }
 
   async function loadUsers(showMsg = false) {
-    $('otBody').innerHTML = `<tr><td colspan="15" class="p-4 text-center text-slate-500">Memuat data org_users dari Cloudflare D1...</td></tr>`;
+    $('otBody').innerHTML = `<tr><td colspan="15" class="p-4 text-center text-slate-500">Memuat org_users &amp; sales_l3m_summary dari Cloudflare D1...</td></tr>`;
     if ($('otFoot')) $('otFoot').innerHTML = '';
     try {
-      const d = await fetch(`${API_BASE}/api/org-structure?_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json());
+      const [d] = await Promise.all([
+        fetch(`${API_BASE}/api/org-structure?_t=${Date.now()}`, { cache:'no-store' }).then(r => r.json()),
+        loadL3mSummary()
+      ]);
       users = (d.users || []).filter(u => isSr(u) || isSubTotal(u) || isAreaMgr(u)).map(u => ({ ...u, _t: parseT(u.targets_2027) }));
       fillOptions(); applyFilter();
-      if (showMsg) window.showToast?.(`Target Goal dimuat (${users.length} baris)`, 'success');
+      if (showMsg) window.showToast?.(`Target Goal dimuat (${users.length} baris • L3M: ${l3mLabel})`, 'success');
     } catch (e) {
       $('otBody').innerHTML = `<tr><td colspan="15" class="p-4 text-center text-rose-600 font-bold">Gagal memuat org_users: ${esc(e.message)}</td></tr>`;
     }
@@ -241,11 +356,14 @@
     $('otBody').innerHTML = filtered.map(u => {
       const idx = users.indexOf(u), am = isAreaMgr(u), sub = isSubTotal(u), auto = am || sub;
       const st = roleStyle(u), nm = uName(u) || u.region || '-';
-      const obj = am ? grand : sub ? getLeaderScopeSum(u, byLeader) : (u._t[curYm] || {});
+      const obj = am ? grand : sub ? getLeaderScopeSum(u, byLeader) : getEffObj(u, curYm);
       if (auto) subCnt++; else srCnt++;
-      const cell = k => auto
-        ? `<td class="px-1.5 py-0.5 text-right font-mono" style="border-right:1px solid ${st.brd};${st.numStyle}">${fmt(obj[k])}</td>`
-        : `<td class="p-0" style="border-right:1px solid #cbd5e1;"><input type="number" step="0.01" data-i="${idx}" data-k="${k}" value="${n(obj[k]) ? n(obj[k]).toFixed(2) : ''}" placeholder="0.00" class="w-16 px-1 py-0.5 text-right bg-transparent outline-none focus:bg-[#FFF9DB]"></td>`;
+      const cell = k => {
+        if (auto) return `<td class="px-1.5 py-0.5 text-right font-mono" style="border-right:1px solid ${st.brd};${st.numStyle}">${fmt(obj[k])}</td>`;
+        const isManual = hasManualVal(u, curYm, k);
+        const valStyle = isManual ? 'color:#0f172a;font-weight:700;' : 'color:#94a3b8;';
+        return `<td class="px-1 py-0.5" style="border-right:1px solid #cbd5e1;" title="${isManual ? 'Target manual tersimpan' : 'Default Last 3 Month (belum diedit)'}"><div class="flex items-center justify-end gap-1"><span class="font-mono" style="${valStyle}">${fmt(obj[k])}</span><button type="button" data-ed-i="${idx}" data-ed-k="${k}" title="Edit ${KEY_LABEL[k]}" class="px-0.5 text-[9.5px] leading-none text-[#1d4b8a] hover:bg-sky-100 rounded-xs cursor-pointer">✎</button></div></td>`;
+      };
       return `<tr style="${st.trStyle}border-bottom:1px solid ${st.brd};">
         <td class="px-2 py-0.5" style="border-right:1px solid ${st.brd};">${esc(normWh(u.wh))}</td>
         <td class="px-2 py-0.5" style="border-right:1px solid ${st.brd};">${esc(u.region || '-')}</td>
@@ -258,6 +376,10 @@
         <td class="px-1.5 py-0.5 text-right font-mono font-extrabold" style="${st.totStyle}">${fmt(sumFam(obj))}</td>
       </tr>`;
     }).join('') || `<tr><td colspan="15" class="p-4 text-center text-slate-400">Tidak ada user sesuai filter.</td></tr>`;
+
+    $('otBody').querySelectorAll('button[data-ed-i]').forEach(btn => {
+      btn.onclick = e => { e.stopPropagation(); openEditPop(btn, Number(btn.dataset.edI), btn.dataset.edK); };
+    });
 
     const whNames = Object.keys(byWh).sort((a, b) => (whRank(a) - whRank(b)) || a.localeCompare(b));
     const numRow = (o, cellBg, totBg, brd = '#334155', txt = '#ffffff', totTxt = '#fde68a') =>
@@ -293,34 +415,17 @@
         ${numRow(grand, '#15803d', '#166534', '#14532d', '#ffffff', '#fef08a')}
       </tr>`;
 
-    $('otBody').querySelectorAll('input[data-i]').forEach(inp => inp.onchange = () => {
-      const u = users[Number(inp.dataset.i)];
-      u._t[curYm] = u._t[curYm] || {};
-      u._t[curYm][inp.dataset.k] = Math.round(n(inp.value) * 100) / 100;
-      renderTable();
-    });
-    $('otSummary').innerHTML = `<span>Menampilkan: ${filtered.length}/${users.length} baris (SR: ${srCnt} • Subtotal/AMO: ${subCnt}) | Periode: ${esc(mLbl)}</span><span class="px-2 py-0.5 rounded-xs text-white" style="background:#15803d;">TOTAL AMO Factory: ${fmt(sumFac(grand))} • FAM: ${fmt(sumFam(grand))}</span>`;
+    $('otSummary').innerHTML = `<span>Menampilkan: ${filtered.length}/${users.length} baris (SR: ${srCnt} • Subtotal/AMO: ${subCnt}) | Periode: ${esc(mLbl)} | Default L3M: <span style="color:#475569;">${esc(l3mLabel)}</span></span><span class="px-2 py-0.5 rounded-xs text-white" style="background:#15803d;">TOTAL AMO Factory: ${fmt(sumFac(grand))} • FAM: ${fmt(sumFam(grand))}</span>`;
   }
 
-  async function saveTargets() {
-    const btn = $('otSaveBtn'); if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
-    try {
-      const payload = users.filter(isSr).map(u => ({ nik: u.nik, targets_2027: u._t }));
-      const r = await fetch(`${API_BASE}/api/org_users/targets`, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ items: payload }) });
-      if (r.ok) window.showToast?.('Target 2027 tersimpan ke Cloudflare D1!', 'success');
-      else window.showToast?.('Gagal menyimpan target ke D1', 'error');
-    } catch (e) { window.showToast?.('Error simpan: ' + e.message, 'error'); }
-    finally { if (btn) { btn.disabled = false; btn.textContent = '💾 Simpan ke D1'; } }
-  }
-
-  function exportCsv() {
+  function exportExcel() {
     const mLbl = MONTHS.find(m => m.ym === curYm)?.label || curYm;
     const { byLeader, byWh, grand } = buildAggs(users.filter(isSr), curYm);
     const hdr = ['WH','REGION','LEADER','NIK','NAMA','POSISI','TSPM','PARTNER','TOTAL_FACTORY','ESSE_FAM','JUARA_FAM','OTHER_TSPM','WIN_FAM','CLIMAX_FAM','OTHER_PARTNER','TOTAL_FAM'];
     const rowArr = (wh, reg, ldr, nik, nm, pos, o) => [wh, reg, ldr, nik, nm, pos, n(o.TSPM).toFixed(2), n(o.PARTNER).toFixed(2), sumFac(o).toFixed(2), n(o.ESSE_FAM).toFixed(2), n(o.JUARA_FAM).toFixed(2), n(o.OTHER_TSPM).toFixed(2), n(o.WIN_FAM).toFixed(2), n(o.CLIMAX_FAM).toFixed(2), n(o.OTHER_PARTNER).toFixed(2), sumFam(o).toFixed(2)].map(v => `"${String(v ?? '').replace(/"/g,'""')}"`).join(',');
     const lines = [hdr.join(',')];
     filtered.forEach(u => {
-      const o = isAreaMgr(u) ? grand : isSubTotal(u) ? getLeaderScopeSum(u, byLeader) : (u._t[curYm] || {});
+      const o = isAreaMgr(u) ? grand : isSubTotal(u) ? getLeaderScopeSum(u, byLeader) : getEffObj(u, curYm);
       lines.push(rowArr(normWh(u.wh), u.region||'', u.leader||u.leader_name||'', u.nik||'', uName(u)||u.region||'', isAreaMgr(u)?'TOTAL AMO':isSubTotal(u)?`SUB ${uPos(u)}`:uPos(u), o));
     });
     lines.push('');
@@ -340,6 +445,7 @@
     sec.classList.remove('hidden'); sec.classList.add('flex');
     window.setSafeText?.('gnisBreadcrumbTitle', '[RMUM20103A] Field Operation > Target Goal MNT.');
     if (Array.isArray(seedUsers) && seedUsers.length) {
+      if (!l3mLoaded) await loadL3mSummary();
       users = seedUsers.filter(u => isSr(u) || isSubTotal(u) || isAreaMgr(u)).map(u => ({ ...u, _t: parseT(u.targets_2027) }));
       fillOptions(); applyFilter();
     } else if (!users.length) await loadUsers(false);

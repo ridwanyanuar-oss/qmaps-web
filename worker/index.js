@@ -1,5 +1,4 @@
-
-import { CORS_HEADERS } from "./utils.js";
+import { CORS_HEADERS, jsonWithCors } from "./utils.js";
 import { handleProxyPdf } from "./routes/proxy_pdf.js";
 import { handleCfProxy } from "./routes/cf_proxy.js";
 import { handleCmEc } from "./routes/cm_ec.js";
@@ -28,13 +27,18 @@ const ROUTES = [
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url), p = url.pathname.replace(/\/+$/, ""), m = request.method;
-    if (m === "OPTIONS" && url.pathname.startsWith("/api/")) return new Response(null, { status:204, headers:CORS_HEADERS });
-    for (const handler of ROUTES) {
-      const res = await handler(request, env, url, p, m);
-      if (res) return res;
+    const url = new URL(request.url), p = url.pathname.replace(/\/+$/, "") || "/", m = request.method;
+    if (m === "OPTIONS" && p.startsWith("/api/")) return new Response(null, { status: 204, headers: CORS_HEADERS });
+    try {
+      for (const handler of ROUTES) {
+        const res = await handler(request, env, url, p, m);
+        if (res) return res;
+      }
+      return env?.ASSETS ? env.ASSETS.fetch(request) : new Response("Not Found", { status: 404 });
+    } catch (e) {
+      return p.startsWith("/api/")
+        ? jsonWithCors({ success: false, message: e?.message || "Internal Server Error" }, 500)
+        : new Response("Internal Server Error", { status: 500 });
     }
-    if (env?.ASSETS) return env.ASSETS.fetch(request);
-    return new Response("Not Found", { status:404 });
   }
 };

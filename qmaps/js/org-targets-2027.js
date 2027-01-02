@@ -1,5 +1,5 @@
 // =========================================================================
-// QMAPS MODULE: TARGET GOAL MNT. (ORG_USERS TARGETS 2027 - INLINE PAGE)
+// QMAPS MODULE: TARGET GOAL MNT. (ORG_USERS TARGETS 2027 + MULTI-CHECKLIST)
 // File: qmaps/js/org-targets-2027.js
 // =========================================================================
 (function () {
@@ -18,20 +18,96 @@
   const fmt = v => n(v).toLocaleString('id-ID', { maximumFractionDigits: 2 });
   const sumFac = o => n(o?.TSPM) + n(o?.PARTNER);
   const sumFam = o => FAM_KEYS.reduce((a, k) => a + n(o?.[k]), 0);
-  const isLeaderRow = u => /LEADER|SPV|SUPERVISOR|MANAGER|ASM|RSM|CHIEF/i.test(String(u.position || u.role || ''));
+  const zeroObj = () => Object.fromEntries(ALL_KEYS.map(k => [k, 0]));
+  const addInto = (dst, src) => ALL_KEYS.forEach(k => { dst[k] = n(dst[k]) + n(src?.[k]); });
+
+  const uName = u => String(u.name_sr || u.name || u.sr_name || '').trim();
+  const uPos = u => String(u.position || u.role || '').trim().toUpperCase();
+  const isAreaMgr = u => /^(AREA MANAGER|ASM|RSM|MANAGER)$/.test(uPos(u)) || String(u.nik || '') === '20210005' || uName(u).toUpperCase().includes('RIDWAN YANUAR') || String(u.region || '').toUpperCase().includes('RIDWAN YANUAR');
+  const isSubTotal = u => !isAreaMgr(u) && /^(SPV-WS|SPV-RT|HOD|SPV|SUPERVISOR|LEADER)$/.test(uPos(u));
+  const isSr = u => /^(SR-WS|SR-MO|SR-RT|SR)$/.test(uPos(u));
+  const normWh = w => {
+    const u = String(w || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return u.includes('BANJARMASIN') ? 'Banjarmasin_Wh' : u.includes('BATULICIN') ? 'Batulicin_Wh' : u.includes('HULUSUNGAI') ? 'Hulu Sungai_Wh' : (String(w || '-').trim() || 'OTHER_WH');
+  };
+  const whRank = w => w === 'Banjarmasin_Wh' ? 1 : w === 'Batulicin_Wh' ? 2 : w === 'Hulu Sungai_Wh' ? 3 : 9;
+  const normCh = c => {
+    const u = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return (u === 'WS' || u.includes('WHOLESALER') || u.includes('SRWS')) ? 'WS' : 'NON WS';
+  };
+  const roleBadge = u => {
+    const p = uPos(u);
+    if (isAreaMgr(u)) return { tr: 'bg-[#16345d] text-white font-extrabold', badge: 'bg-amber-400 text-[#0f294a]', label: 'TOTAL AM', numCls: 'bg-[#1f4478] text-amber-200', totCls: 'bg-[#0f294a] text-emerald-300' };
+    if (p.includes('SPV-WS')) return { tr: 'bg-sky-100/80 text-sky-950 font-bold', badge: 'bg-sky-700 text-white', label: 'SUB SPV-WS', numCls: 'bg-sky-100/90 text-sky-950', totCls: 'bg-[#bae6fd] text-sky-950' };
+    if (p.includes('SPV-RT')) return { tr: 'bg-indigo-100/80 text-indigo-950 font-bold', badge: 'bg-indigo-700 text-white', label: 'SUB SPV-RT', numCls: 'bg-indigo-100/90 text-indigo-950', totCls: 'bg-[#c7d2fe] text-indigo-950' };
+    if (p.includes('HOD')) return { tr: 'bg-amber-100/80 text-amber-950 font-bold', badge: 'bg-amber-600 text-white', label: 'SUB HOD', numCls: 'bg-amber-100/90 text-amber-950', totCls: 'bg-[#fde68a] text-amber-950' };
+    if (isSubTotal(u)) return { tr: 'bg-slate-200/80 text-slate-900 font-bold', badge: 'bg-slate-700 text-white', label: `SUB ${p || 'LDR'}`, numCls: 'bg-slate-200/90', totCls: 'bg-emerald-100 text-emerald-900' };
+    return { tr: 'bg-white hover:bg-[#f4f8fc]', badge: '', label: p || 'SR', numCls: '', totCls: 'bg-[#dcfce7] text-emerald-900' };
+  };
 
   let users = [], filtered = [], curYm = MONTHS[0].ym;
+  const fSel = { wh: new Set(), reg: new Set(), ldr: new Set() };
+  const fOpts = { wh: [], reg: [], ldr: [] };
 
-  function buildLeaderTotals(list, ym) {
-    const map = {};
-    list.forEach(u => {
-      if (isLeaderRow(u)) return;
-      const m = u._t?.[ym] || {}, lk = String(u.leader || u.leader_name || u.leader_nik || '').trim().toUpperCase();
-      if (!lk) return;
-      map[lk] = map[lk] || {};
-      ALL_KEYS.forEach(k => { map[lk][k] = n(map[lk][k]) + n(m[k]); });
+  function buildAggs(srList, ym) {
+    const byLeader = {}, byWh = {}, grand = zeroObj();
+    srList.forEach(u => {
+      const m = u._t?.[ym] || {};
+      addInto(grand, m);
+      [u.leader, u.leader_name, u.nik_leader].forEach(raw => {
+        const k = String(raw || '').trim().toUpperCase(); if (!k) return;
+        byLeader[k] = byLeader[k] || zeroObj();
+        addInto(byLeader[k], m);
+      });
+      const wh = normWh(u.wh), ch = normCh(u.chanel || u.position);
+      byWh[wh] = byWh[wh] || { total: zeroObj(), WS: zeroObj(), 'NON WS': zeroObj() };
+      addInto(byWh[wh].total, m);
+      addInto(byWh[wh][ch], m);
     });
-    return map;
+    return { byLeader, byWh, grand };
+  }
+
+  const getLeaderScopeSum = (u, byLeader) => {
+    const keys = [uName(u), u.region, u.nik].map(v => String(v || '').trim().toUpperCase()).filter(Boolean);
+    for (const k of keys) if (byLeader[k]) return byLeader[k];
+    return zeroObj();
+  };
+
+  const msHtml = (k, lbl) => `
+    <div class="relative min-w-0" data-ot-ms="${k}">
+      <label class="block text-[9px] font-bold text-[#1c3557]">${lbl}</label>
+      <button type="button" id="otMsBtn_${k}" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs text-left flex items-center justify-between gap-1 cursor-pointer">
+        <span id="otMsLbl_${k}" class="truncate">ALL</span><span class="text-[8px] text-slate-500">▼</span>
+      </button>
+      <div id="otMsPanel_${k}" class="hidden absolute left-0 top-full mt-0.5 w-full min-w-[200px] max-h-60 bg-white border border-[#7c98ba] rounded-xs shadow-xl z-50 flex-col overflow-hidden text-[10px]">
+        <div class="p-1.5 bg-[#e9eef4] border-b border-slate-300 space-y-1">
+          <input type="text" id="otMsSearch_${k}" placeholder="Cari ${lbl}..." class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs outline-none focus:border-[#1d4b8a]">
+          <div class="flex gap-1 text-[9px] font-bold">
+            <button type="button" data-ot-all="${k}" class="px-1.5 py-0.5 bg-[#1d4b8a] text-white rounded-xs cursor-pointer">All</button>
+            <button type="button" data-ot-clr="${k}" class="px-1.5 py-0.5 bg-white border border-slate-300 text-slate-700 rounded-xs cursor-pointer">Clear (ALL)</button>
+          </div>
+        </div>
+        <div id="otMsList_${k}" class="flex-1 overflow-y-auto p-1 space-y-0.5 max-h-40"></div>
+      </div>
+    </div>`;
+
+  const updateMsLabel = k => {
+    const el = $(`otMsLbl_${k}`); if (!el) return;
+    const arr = [...fSel[k]];
+    el.textContent = !arr.length ? 'ALL' : arr.length === 1 ? arr[0] : `${arr.length} dipilih`;
+  };
+
+  function renderMsList(k) {
+    const listEl = $(`otMsList_${k}`); if (!listEl) return;
+    const q = ($(`otMsSearch_${k}`)?.value || '').trim().toLowerCase();
+    const opts = fOpts[k].filter(v => !q || v.toLowerCase().includes(q));
+    listEl.innerHTML = opts.length
+      ? opts.map(v => `<label class="flex items-center gap-1.5 px-1.5 py-0.5 rounded-xs hover:bg-[#eef4fb] cursor-pointer"><input type="checkbox" data-k="${k}" value="${esc(v)}" ${fSel[k].has(v) ? 'checked' : ''} class="accent-[#1d4b8a]"><span class="truncate" title="${esc(v)}">${esc(v)}</span></label>`).join('')
+      : `<div class="py-2 text-center text-slate-400">Tidak ditemukan</div>`;
+    listEl.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.onchange = () => {
+      cb.checked ? fSel[k].add(cb.value) : fSel[k].delete(cb.value);
+      updateMsLabel(k); applyFilter();
+    });
   }
 
   function ensureSection() {
@@ -48,13 +124,9 @@
             <button type="button" onclick="window.switchTab('utama')" class="px-2.5 py-1 bg-[#d65a5a] text-white text-[10px] font-bold rounded-xs cursor-pointer">Close</button>
           </div>
         </div>
-        <div class="bg-[#f4f7fb] border border-[#a5b7cd] rounded-xs p-2 grid grid-cols-2 md:grid-cols-6 gap-2 shrink-0">
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">BULAN</label><select id="otMonthSel" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-[#9eb1c8] rounded-xs font-bold">${MONTHS.map(m => `<option value="${m.ym}">${m.label}</option>`).join('')}</select></div>
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">WH</label><select id="otWh" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">REGION</label><select id="otReg" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">LEADER</label><select id="otLdr" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option></select></div>
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">POSISI</label><select id="otPos" class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"><option value="ALL">ALL</option><option value="SR">SALESMAN / SR</option><option value="LEADER">LEADER (AUTO)</option></select></div>
-          <div><label class="block text-[9px] font-bold text-[#1c3557]">CARI USER</label><input id="otQ" type="text" placeholder="NIK / Nama..." class="w-full px-1.5 py-0.5 bg-white border border-[#9eb1c8] rounded-xs"></div>
+        <div class="bg-[#f4f7fb] border border-[#a5b7cd] rounded-xs p-2 grid grid-cols-4 gap-2 shrink-0">
+          <div class="min-w-0"><label class="block text-[9px] font-bold text-[#1c3557]">BULAN</label><select id="otMonthSel" class="w-full px-1.5 py-0.5 bg-[#FFF9DB] border border-[#9eb1c8] rounded-xs font-bold">${MONTHS.map(m => `<option value="${m.ym}">${m.label}</option>`).join('')}</select></div>
+          ${msHtml('wh','WH')}${msHtml('reg','REGION')}${msHtml('ldr','LEADER')}
         </div>
         <div id="otSummary" class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] font-bold text-[#16345d] shrink-0"></div>
         <div class="relative flex-1 min-h-0 bg-white border border-[#9eb1c8] rounded-xs overflow-hidden">
@@ -83,6 +155,7 @@
                 </tr>
               </thead>
               <tbody id="otBody" class="divide-y divide-slate-200 text-slate-700"></tbody>
+              <tfoot id="otFoot" class="border-t-2 border-[#16345d]"></tfoot>
             </table>
           </div>
         </div>
@@ -92,89 +165,107 @@
     $('otInqBtn').onclick = () => loadUsers(true);
     $('otSaveBtn').onclick = saveTargets;
     $('otExpBtn').onclick = exportCsv;
-    ['otWh','otReg','otLdr','otPos'].forEach(id => $(id).onchange = applyFilter);
-    let qt; $('otQ').oninput = () => { clearTimeout(qt); qt = setTimeout(applyFilter, 120); };
+    ['wh','reg','ldr'].forEach(k => {
+      $(`otMsBtn_${k}`).onclick = e => {
+        e.stopPropagation();
+        const p = $(`otMsPanel_${k}`), open = p.classList.contains('hidden');
+        document.querySelectorAll('[id^="otMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); });
+        if (open) { p.classList.remove('hidden'); p.classList.add('flex'); renderMsList(k); setTimeout(() => $(`otMsSearch_${k}`)?.focus(), 30); }
+      };
+      $(`otMsSearch_${k}`).oninput = () => renderMsList(k);
+    });
+    sec.querySelectorAll('[data-ot-all]').forEach(b => b.onclick = () => { const k = b.dataset.otAll; fSel[k] = new Set(fOpts[k]); updateMsLabel(k); renderMsList(k); applyFilter(); });
+    sec.querySelectorAll('[data-ot-clr]').forEach(b => b.onclick = () => { const k = b.dataset.otClr; fSel[k].clear(); updateMsLabel(k); renderMsList(k); applyFilter(); });
+    document.addEventListener('pointerdown', e => { if (!e.target.closest('[data-ot-ms]')) document.querySelectorAll('[id^="otMsPanel_"]').forEach(x => { x.classList.add('hidden'); x.classList.remove('flex'); }); });
     return $('tab-target-goal');
   }
 
   function fillOptions() {
-    const fill = (id, vals) => {
-      const el = $(id), prev = el?.value || 'ALL';
-      if (!el) return;
-      el.innerHTML = `<option value="ALL">ALL</option>` + [...new Set(vals.filter(Boolean))].sort().map(v => `<option value="${esc(v)}" ${v === prev ? 'selected' : ''}>${esc(v)}</option>`).join('');
-    };
-    fill('otWh', users.map(u => String(u.wh || '').trim()));
-    fill('otReg', users.map(u => String(u.region || '').trim()));
-    fill('otLdr', users.map(u => String(u.leader || u.leader_name || '').trim()));
+    fOpts.wh = [...new Set(users.map(u => normWh(u.wh)).filter(Boolean))].sort((a, b) => (whRank(a) - whRank(b)) || a.localeCompare(b));
+    fOpts.reg = [...new Set(users.map(u => String(u.region || '').trim()).filter(Boolean))].sort();
+    fOpts.ldr = [...new Set(users.map(u => String(u.leader || u.leader_name || '').trim()).filter(Boolean))].sort();
+    ['wh','reg','ldr'].forEach(k => { updateMsLabel(k); renderMsList(k); });
   }
 
   async function loadUsers(showMsg = false) {
     $('otBody').innerHTML = `<tr><td colspan="15" class="p-4 text-center text-slate-500">Memuat data org_users dari Cloudflare D1...</td></tr>`;
+    if ($('otFoot')) $('otFoot').innerHTML = '';
     try {
       const d = await fetch(`${API_BASE}/api/org-structure?_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json());
-      users = (d.users || []).map(u => ({ ...u, _t: parseT(u.targets_2027) }));
+      users = (d.users || []).filter(u => isSr(u) || isSubTotal(u) || isAreaMgr(u)).map(u => ({ ...u, _t: parseT(u.targets_2027) }));
       fillOptions(); applyFilter();
-      if (showMsg) window.showToast?.(`Target Goal dimuat (${users.length} user)`, 'success');
+      if (showMsg) window.showToast?.(`Target Goal dimuat (${users.length} baris)`, 'success');
     } catch (e) {
       $('otBody').innerHTML = `<tr><td colspan="15" class="p-4 text-center text-rose-600 font-bold">Gagal memuat org_users: ${esc(e.message)}</td></tr>`;
     }
   }
 
   function applyFilter() {
-    const wh = $('otWh')?.value || 'ALL', reg = $('otReg')?.value || 'ALL', ldr = $('otLdr')?.value || 'ALL', pos = $('otPos')?.value || 'ALL', q = ($('otQ')?.value || '').trim().toLowerCase();
-    filtered = users.filter(u => {
-      const isL = isLeaderRow(u), uNm = String(u.name || u.sr_name || ''), uNik = String(u.nik || ''), uLdr = String(u.leader || u.leader_name || '');
-      return (wh === 'ALL' || String(u.wh || '').trim() === wh)
-        && (reg === 'ALL' || String(u.region || '').trim() === reg)
-        && (ldr === 'ALL' || uLdr.trim() === ldr)
-        && (pos === 'ALL' || (pos === 'LEADER' ? isL : !isL))
-        && (!q || uNik.toLowerCase().includes(q) || uNm.toLowerCase().includes(q) || uLdr.toLowerCase().includes(q));
-    });
+    filtered = users.filter(u =>
+      (!fSel.wh.size || fSel.wh.has(normWh(u.wh))) &&
+      (!fSel.reg.size || fSel.reg.has(String(u.region || '').trim())) &&
+      (!fSel.ldr.size || fSel.ldr.has(String(u.leader || u.leader_name || '').trim()))
+    );
     renderTable();
   }
 
   function renderTable() {
     const mLbl = MONTHS.find(m => m.ym === curYm)?.label || curYm;
     if ($('otHdrMonth')) $('otHdrMonth').textContent = mLbl;
-    const leaderMap = buildLeaderTotals(users, curYm);
-    let totFac = 0, totFam = 0, srCnt = 0, ldrCnt = 0;
+    const { byLeader, byWh, grand } = buildAggs(users.filter(isSr), curYm);
+    let srCnt = 0, subCnt = 0;
 
-    const html = filtered.map(u => {
-      const idx = users.indexOf(u), isL = isLeaderRow(u);
-      const uNm = u.name || u.sr_name || '-', keyU = String(uNm || u.nik || '').trim().toUpperCase();
-      const obj = isL ? (leaderMap[keyU] || {}) : (u._t[curYm] || {});
-      const sf = sumFac(obj), sm = sumFam(obj);
-      if (isL) ldrCnt++; else { srCnt++; totFac += sf; totFam += sm; }
-      const cell = k => isL
-        ? `<td class="px-1.5 py-0.5 border-r border-[#cbd5e1] text-right font-bold bg-amber-50/70">${fmt(obj[k])}</td>`
+    $('otBody').innerHTML = filtered.map(u => {
+      const idx = users.indexOf(u), am = isAreaMgr(u), sub = isSubTotal(u), auto = am || sub;
+      const st = roleBadge(u), nm = uName(u) || u.region || '-';
+      const obj = am ? grand : sub ? getLeaderScopeSum(u, byLeader) : (u._t[curYm] || {});
+      if (auto) subCnt++; else srCnt++;
+      const cell = k => auto
+        ? `<td class="px-1.5 py-0.5 border-r border-[#cbd5e1] text-right font-mono ${st.numCls}">${fmt(obj[k])}</td>`
         : `<td class="p-0 border-r border-[#cbd5e1]"><input type="number" step="0.01" data-i="${idx}" data-k="${k}" value="${n(obj[k]) || ''}" placeholder="0" class="w-16 px-1 py-0.5 text-right bg-transparent outline-none focus:bg-[#FFF9DB]"></td>`;
-      return `<tr class="${isL ? 'bg-[#fef9c3]/45 font-bold' : 'bg-white hover:bg-[#f4f8fc]'}">
+      return `<tr class="${st.tr}">
         <td class="px-2 py-0.5 border-r border-[#cbd5e1]">${esc(u.wh || '-')}</td>
         <td class="px-2 py-0.5 border-r border-[#cbd5e1]">${esc(u.region || '-')}</td>
         <td class="px-2 py-0.5 border-r border-[#cbd5e1]">${esc(u.leader || u.leader_name || '-')}</td>
-        <td class="px-2 py-0.5 border-r border-[#cbd5e1]"><span class="font-mono text-slate-500">${esc(u.nik || '-')}</span> — ${esc(uNm)}</td>
-        <td class="px-2 py-0.5 border-r border-[#cbd5e1] text-center">${isL ? '<span class="px-1.5 py-0.5 rounded-xs bg-amber-100 text-amber-800 text-[8.5px] font-extrabold">LEADER</span>' : esc(u.position || 'SR')}</td>
+        <td class="px-2 py-0.5 border-r border-[#cbd5e1]"><span class="font-mono opacity-80">${esc(u.nik || '-')}</span> — ${esc(nm)}</td>
+        <td class="px-2 py-0.5 border-r border-[#cbd5e1] text-center">${st.badge ? `<span class="px-1.5 py-0.5 rounded-xs text-[8.5px] font-extrabold ${st.badge}">${st.label}</span>` : esc(st.label)}</td>
         ${cell('TSPM')}${cell('PARTNER')}
-        <td class="px-1.5 py-0.5 border-r border-[#a5b7cd] text-right font-extrabold bg-[#dcfce7] text-emerald-900">${fmt(sf)}</td>
+        <td class="px-1.5 py-0.5 border-r border-[#a5b7cd] text-right font-mono font-extrabold ${st.totCls}">${fmt(sumFac(obj))}</td>
         ${cell('ESSE_FAM')}${cell('JUARA_FAM')}${cell('OTHER_TSPM')}${cell('WIN_FAM')}${cell('CLIMAX_FAM')}${cell('OTHER_PARTNER')}
-        <td class="px-1.5 py-0.5 text-right font-extrabold bg-[#dcfce7] text-emerald-900">${fmt(sm)}</td>
+        <td class="px-1.5 py-0.5 text-right font-mono font-extrabold ${st.totCls}">${fmt(sumFam(obj))}</td>
       </tr>`;
-    }).join('');
+    }).join('') || `<tr><td colspan="15" class="p-4 text-center text-slate-400">Tidak ada user sesuai filter.</td></tr>`;
 
-    $('otBody').innerHTML = html || `<tr><td colspan="15" class="p-4 text-center text-slate-400">Tidak ada user sesuai filter.</td></tr>`;
+    const whNames = Object.keys(byWh).sort((a, b) => (whRank(a) - whRank(b)) || a.localeCompare(b));
+    const numRow = (o, cCls, tCls) => `<td class="px-1.5 py-0.5 border-r border-[#cbd5e1] text-right font-mono ${cCls}">${fmt(o.TSPM)}</td><td class="px-1.5 py-0.5 border-r border-[#cbd5e1] text-right font-mono ${cCls}">${fmt(o.PARTNER)}</td><td class="px-1.5 py-0.5 border-r border-[#a5b7cd] text-right font-mono font-extrabold ${tCls}">${fmt(sumFac(o))}</td>` +
+      FAM_KEYS.map(k => `<td class="px-1.5 py-0.5 border-r border-[#cbd5e1] text-right font-mono ${cCls}">${fmt(o[k])}</td>`).join('') +
+      `<td class="px-1.5 py-0.5 text-right font-mono font-extrabold ${tCls}">${fmt(sumFam(o))}</td>`;
+    $('otFoot').innerHTML = `
+      <tr class="bg-[#1e3a5f] text-amber-200 font-extrabold text-[9.5px]"><td colspan="15" class="px-2 py-1">▸ SUMMARY BY WH &amp; CHANNEL (${esc(mLbl)})</td></tr>
+      ${whNames.map(wh => `
+        <tr class="bg-white text-slate-700"><td colspan="4" class="pl-5 pr-2 py-0.5 border-r border-[#cbd5e1] font-semibold">${esc(wh)} — <span class="text-sky-700 font-bold">WS</span></td><td class="px-2 py-0.5 border-r border-[#cbd5e1] text-center text-[8.5px] font-bold text-sky-700">BY CH</td>${numRow(byWh[wh].WS, '', 'bg-slate-100 text-slate-800')}</tr>
+        <tr class="bg-slate-50/70 text-slate-700"><td colspan="4" class="pl-5 pr-2 py-0.5 border-r border-[#cbd5e1] font-semibold">${esc(wh)} — <span class="text-amber-700 font-bold">NON WS</span></td><td class="px-2 py-0.5 border-r border-[#cbd5e1] text-center text-[8.5px] font-bold text-amber-700">BY CH</td>${numRow(byWh[wh]['NON WS'], '', 'bg-slate-100 text-slate-800')}</tr>
+        <tr class="bg-[#dbeafe] text-[#16345d] font-extrabold border-b border-[#9eb1c8]"><td colspan="4" class="px-2 py-0.5 border-r border-[#a5b7cd]">SUBTOTAL ${esc(wh.toUpperCase())}</td><td class="px-2 py-0.5 border-r border-[#a5b7cd] text-center text-[8.5px]">SUBTOTAL</td>${numRow(byWh[wh].total, '', 'bg-[#dcfce7] text-emerald-900')}</tr>
+      `).join('')}
+      <tr class="bg-[#0f294a] text-white font-extrabold border-t-2 border-amber-400">
+        <td colspan="4" class="px-2 py-1 border-r border-slate-500 text-amber-300">★ TOTAL AMO BANJARMASIN</td>
+        <td class="px-2 py-1 border-r border-slate-500 text-center text-[8.5px] text-amber-200">TOTAL AMO</td>
+        ${numRow(grand, 'text-slate-100', 'bg-[#173863] text-emerald-300')}
+      </tr>`;
+
     $('otBody').querySelectorAll('input[data-i]').forEach(inp => inp.onchange = () => {
       const u = users[Number(inp.dataset.i)];
       u._t[curYm] = u._t[curYm] || {};
       u._t[curYm][inp.dataset.k] = n(inp.value);
       renderTable();
     });
-    $('otSummary').innerHTML = `<span>Menampilkan: ${filtered.length}/${users.length} user (SR: ${srCnt} • Leader: ${ldrCnt}) | Periode: ${esc(mLbl)}</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">Total SR Factory: ${fmt(totFac)} • Total SR FAM: ${fmt(totFam)}</span>`;
+    $('otSummary').innerHTML = `<span>Menampilkan: ${filtered.length}/${users.length} baris (SR: ${srCnt} • Subtotal/AM: ${subCnt}) | Periode: ${esc(mLbl)}</span><span class="px-2 py-0.5 rounded-xs bg-[#1d4b8a] text-white">TOTAL AMO Factory: ${fmt(sumFac(grand))} • FAM: ${fmt(sumFam(grand))}</span>`;
   }
 
   async function saveTargets() {
     const btn = $('otSaveBtn'); if (btn) { btn.disabled = true; btn.textContent = 'Menyimpan...'; }
     try {
-      const payload = users.filter(u => !isLeaderRow(u)).map(u => ({ nik: u.nik, targets_2027: u._t }));
+      const payload = users.filter(isSr).map(u => ({ nik: u.nik, targets_2027: u._t }));
       const r = await fetch(`${API_BASE}/api/org_users/targets`, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ items: payload }) });
       if (r.ok) window.showToast?.('Target 2027 tersimpan ke Cloudflare D1!', 'success');
       else window.showToast?.('Gagal menyimpan target ke D1', 'error');
@@ -184,14 +275,20 @@
 
   function exportCsv() {
     const mLbl = MONTHS.find(m => m.ym === curYm)?.label || curYm;
-    const leaderMap = buildLeaderTotals(users, curYm);
+    const { byLeader, byWh, grand } = buildAggs(users.filter(isSr), curYm);
     const hdr = ['WH','REGION','LEADER','NIK','NAMA','POSISI','TSPM','PARTNER','TOTAL_FACTORY','ESSE_FAM','JUARA_FAM','OTHER_TSPM','WIN_FAM','CLIMAX_FAM','OTHER_PARTNER','TOTAL_FAM'];
+    const rowArr = (wh, reg, ldr, nik, nm, pos, o) => [wh, reg, ldr, nik, nm, pos, n(o.TSPM), n(o.PARTNER), sumFac(o), n(o.ESSE_FAM), n(o.JUARA_FAM), n(o.OTHER_TSPM), n(o.WIN_FAM), n(o.CLIMAX_FAM), n(o.OTHER_PARTNER), sumFam(o)].map(v => `"${String(v ?? '').replace(/"/g,'""')}"`).join(',');
     const lines = [hdr.join(',')];
     filtered.forEach(u => {
-      const isL = isLeaderRow(u), uNm = u.name || u.sr_name || '-', keyU = String(uNm || u.nik || '').trim().toUpperCase();
-      const o = isL ? (leaderMap[keyU] || {}) : (u._t[curYm] || {});
-      lines.push([u.wh||'',u.region||'',u.leader||u.leader_name||'',u.nik||'',uNm,isL?'LEADER':(u.position||'SR'),n(o.TSPM),n(o.PARTNER),sumFac(o),n(o.ESSE_FAM),n(o.JUARA_FAM),n(o.OTHER_TSPM),n(o.WIN_FAM),n(o.CLIMAX_FAM),n(o.OTHER_PARTNER),sumFam(o)].map(v => `"${String(v).replace(/"/g,'""')}"`).join(','));
+      const o = isAreaMgr(u) ? grand : isSubTotal(u) ? getLeaderScopeSum(u, byLeader) : (u._t[curYm] || {});
+      lines.push(rowArr(u.wh||'', u.region||'', u.leader||u.leader_name||'', u.nik||'', uName(u)||u.region||'', isAreaMgr(u)?'TOTAL AM':isSubTotal(u)?`SUB ${uPos(u)}`:uPos(u), o));
     });
+    Object.keys(byWh).sort((a, b) => (whRank(a) - whRank(b)) || a.localeCompare(b)).forEach(wh => {
+      lines.push(rowArr(wh, 'WS', '', '', `${wh} - WS`, 'BY CH', byWh[wh].WS));
+      lines.push(rowArr(wh, 'NON WS', '', '', `${wh} - NON WS`, 'BY CH', byWh[wh]['NON WS']));
+      lines.push(rowArr(wh, 'SUBTOTAL', '', '', `SUBTOTAL ${wh}`, 'SUBTOTAL', byWh[wh].total));
+    });
+    lines.push(rowArr('AMO BANJARMASIN', 'TOTAL AMO', '', '', 'TOTAL AMO BANJARMASIN', 'TOTAL AMO', grand));
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\n')], { type:'text/csv;charset=utf-8;' }));
     a.download = `Target_Goal_${mLbl}.csv`; a.click();
   }
@@ -201,8 +298,10 @@
     window.hideAllWorkspaceSections?.();
     sec.classList.remove('hidden'); sec.classList.add('flex');
     window.setSafeText?.('gnisBreadcrumbTitle', '[RMUM20103A] Field Operation > Target Goal MNT.');
-    if (Array.isArray(seedUsers) && seedUsers.length) { users = seedUsers.map(u => ({ ...u, _t: parseT(u.targets_2027) })); fillOptions(); applyFilter(); }
-    else if (!users.length) await loadUsers(false);
+    if (Array.isArray(seedUsers) && seedUsers.length) {
+      users = seedUsers.filter(u => isSr(u) || isSubTotal(u) || isAreaMgr(u)).map(u => ({ ...u, _t: parseT(u.targets_2027) }));
+      fillOptions(); applyFilter();
+    } else if (!users.length) await loadUsers(false);
     else renderTable();
   };
   window.openOrgTargetsModal = orgUsers => window.mountTargetGoalMntView(orgUsers);
